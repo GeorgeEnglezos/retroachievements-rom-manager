@@ -336,7 +336,7 @@ class ConsoleLogo extends StatelessWidget {
 List<Widget> _folderStatLines(FolderStats? s) => [
       _StatLine(
         icon: Icons.videogame_asset,
-        text: s == null ? CommonStrings.loading : LibraryStrings.gameCount(s.totalGames),
+        text: s == null ? CommonStrings.loading : LibraryStrings.gameCount(s.titles),
       ),
       const SizedBox(height: 4),
       _StatLine(

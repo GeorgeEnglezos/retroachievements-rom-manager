@@ -1,10 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/rom_row.dart';
+import 'package:rarm/services/disc_grouping.dart';
 import 'package:rarm/services/storage_treemap.dart'
     show TreemapItem;
 
 void main() {
+  test('fromGroup collapses a Switch title onto its base, all paths kept', () {
+    RomResult rom(String name, int size) =>
+        RomResult(filePath: 'switch/$name', fileName: name)..fileSize = size;
+    final update = rom('Sample Game [0100AAA0BBBC4800][v65536].nsp', 2);
+    final base = rom('Sample Game [0100AAA0BBBC4000][v0].nsp', 10);
+    final solo = rom('Other Game [0100DDD0EEEF2000][v0].nsp', 5);
+    final rows = groupDiscs([update, base, solo]).map(RomRow.fromGroup).toList();
+
+    expect(rows, hasLength(2));
+    expect(rows.first.title, 'Sample Game');
+    expect(rows.first.rom, same(base)); // the bootable part leads
+    expect(rows.first.sizeBytes, 12);
+    // Delete and exclude act on these, so an update is never left behind.
+    expect(rows.first.paths, [base.filePath, update.filePath]);
+    expect(rows.last.paths, [solo.filePath]);
+  });
+
   test('fromRom carries identity, size, progress and the underlying rom', () {
     final rom = RomResult(filePath: r'C:\ROMs\GBA\Game (USA).gba',
         fileName: 'Game (USA).gba');

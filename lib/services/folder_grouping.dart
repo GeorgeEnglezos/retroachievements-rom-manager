@@ -41,6 +41,7 @@ FolderStats aggregateFolderStats(int consoleId, List<FolderStats> stats) {
   var anyUnscanned = stats.isEmpty;
   for (final s in stats) {
     agg.totalGames += s.totalGames;
+    agg.titles += s.titles;
     agg.totalSizeBytes += s.totalSizeBytes;
     agg.gamesScanned += s.gamesScanned;
     agg.gamesWithAchievements += s.gamesWithAchievements;

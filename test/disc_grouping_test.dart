@@ -86,4 +86,27 @@ void main() {
       expect(g.representative, d2);
     });
   });
+  test('a Switch title with id-less parts collapses with its base first', () {
+    final groups = groupDiscs([
+      _rom('switch/Marker Only Game [Update].nsp'),
+      _rom('switch/Marker Only Game.nsp'),
+      _rom('switch/Other Game [0100DDD0EEEF2000][v0].nsp'),
+    ]);
+    expect(groups.length, 2);
+    expect(groups.first.switchTitle, true);
+    expect(groups.first.representative.fileName, 'Marker Only Game.nsp');
+  });
+
+  test('gameCount counts a set or a Switch title once', () {
+    final paths = [
+      'psx/Quest (USA) (Disc 1).chd',
+      'psx/Quest (USA) (Disc 2).chd',
+      'psx/Solo Game (USA).chd',
+      'switch/Sample Game [0100AAA0BBBC4000][v0].nsp',
+      'switch/Sample Game [0100AAA0BBBC4800][v65536].nsp',
+      'switch/Sample Game Pack [0100AAA0BBBC5001][v0].nsp',
+    ];
+    expect(gameCount(paths), 3);
+    expect(gameCount(paths), groupDiscs(paths.map(_rom).toList()).length);
+  });
 }

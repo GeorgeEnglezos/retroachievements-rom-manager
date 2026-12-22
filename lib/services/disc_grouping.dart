@@ -51,16 +51,41 @@ String stripDiscToken(String fileName) => fileName
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
 
-// dir + normalized base (token stripped), or dir + masked Switch title id; two
-// files group only when both match. Null when the file joins no group.
-({String key, bool switchTitle})? _groupKey(String filePath) {
-  final name = p.basename(filePath);
-  final dir = p.dirname(filePath).toLowerCase();
-  if (discNumber(name) != null) {
-    return (key: '$dir|${stripDiscToken(name).toLowerCase()}', switchTitle: false);
+// Group key per path: dir + normalized base (token stripped), or dir + Switch
+// title key; two files group only when both match. A path that can join no
+// group has no entry.
+Map<String, ({String key, bool switchTitle})> _groupKeys(
+    Iterable<String> filePaths) {
+  final byDir = <String, List<String>>{};
+  for (final path in filePaths) {
+    byDir.putIfAbsent(p.dirname(path).toLowerCase(), () => []).add(path);
   }
-  final sw = switchGroupKey(name);
-  return sw == null ? null : (key: '$dir|switch:$sw', switchTitle: true);
+  final out = <String, ({String key, bool switchTitle})>{};
+  byDir.forEach((dir, paths) {
+    final sw = switchGroupKeys(paths.map(p.basename));
+    for (final path in paths) {
+      final name = p.basename(path);
+      final swKey = sw[name];
+      if (discNumber(name) != null) {
+        out[path] = (
+          key: '$dir|${stripDiscToken(name).toLowerCase()}',
+          switchTitle: false,
+        );
+      } else if (swKey != null) {
+        out[path] = (key: '$dir|switch:$swKey', switchTitle: true);
+      }
+    }
+  });
+  return out;
+}
+
+/// How many listing entries [filePaths] make: a multi-disc set or a Switch
+/// title (base + updates + DLC) counts once. Equals `groupDiscs(...).length`.
+int gameCount(List<String> filePaths) {
+  final keys = _groupKeys(filePaths);
+  return filePaths.length -
+      keys.length +
+      {for (final k in keys.values) k.key}.length;
 }
 
 /// Collapses multi-disc sets and Switch titles (base + updates + DLC) in [roms]
@@ -68,9 +93,10 @@ String stripDiscToken(String fileName) => fileName
 /// first member's position). Files with no disc token and no Switch title id,
 /// and lone members with no siblings, stay as singleton groups.
 List<DiscGroup> groupDiscs(List<RomResult> roms) {
+  final keys = _groupKeys(roms.map((r) => r.filePath));
   final buckets = <String, List<RomResult>>{};
   for (final r in roms) {
-    final k = _groupKey(r.filePath);
+    final k = keys[r.filePath];
     if (k != null) buckets.putIfAbsent(k.key, () => []).add(r);
   }
   final multi = {
@@ -80,7 +106,7 @@ List<DiscGroup> groupDiscs(List<RomResult> roms) {
   final emitted = <String>{};
   final out = <DiscGroup>[];
   for (final r in roms) {
-    final k = _groupKey(r.filePath);
+    final k = keys[r.filePath];
     if (k != null && multi.contains(k.key)) {
       if (emitted.add(k.key)) {
         final members = [...buckets[k.key]!]

@@ -3,6 +3,9 @@
 class FolderStats {
   final String path;
   int totalGames; // number of ROM files found
+  // Games as the listing shows them: a multi-disc set or a Switch title (base
+  // + updates + DLC) counts once. This is the count to display.
+  int titles;
   int totalSizeBytes; // combined size of those ROM files
   int gamesWithAchievements; // ROMs confirmed to have achievements (last scan)
   int gamesScanned; // ROMs resolved (supported + unsupported) last scan
@@ -11,11 +14,12 @@ class FolderStats {
   FolderStats({
     required this.path,
     this.totalGames = 0,
+    int? titles,
     this.totalSizeBytes = 0,
     this.gamesWithAchievements = 0,
     this.gamesScanned = 0,
     this.lastScanned,
-  });
+  }) : titles = titles ?? totalGames;
 
   // Percentage of games that have achievements, or null if never scanned.
   double? get achievementPercent => lastScanned == null || totalGames == 0

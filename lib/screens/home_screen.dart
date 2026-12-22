@@ -36,6 +36,7 @@ import '../services/settings_bus.dart';
 import '../services/want_to_play_store.dart';
 import '../widgets/home_search.dart';
 import '../services/library.dart';
+import '../services/disc_grouping.dart' show gameCount;
 import '../services/scraper/gamelist_importer.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/folder_freshness.dart';
@@ -113,7 +114,7 @@ class _HomeScreenState extends State<HomeScreen> {
         sort: _homeSort,
         name: (d) => p.basename(d.path),
         sizeBytes: (d) => _stats[d.path]?.totalSizeBytes ?? 0,
-        gameCount: (d) => _stats[d.path]?.totalGames ?? 0,
+        gameCount: (d) => _stats[d.path]?.titles ?? 0,
         consoleId: (d) => _folderConsoleIds[d.path],
       ),
     );
@@ -147,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
         sort: _homeSort,
         name: (e) => e.label,
         sizeBytes: (e) => e.agg.totalSizeBytes,
-        gameCount: (e) => e.agg.totalGames,
+        gameCount: (e) => e.agg.titles,
         consoleId: (e) => e.group.consoleId,
       ),
     );
@@ -181,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return FolderStats(
       path: result.saved.systemPath,
       totalGames: games.length,
+      titles: gameCount([for (final g in games) g.filePath]),
       totalSizeBytes: games.fold<int>(0, (sum, g) => sum + (g.fileSize ?? 0)),
       gamesScanned: games.where((g) => g.matched || g.noMatch).length,
       gamesWithAchievements: games.where((g) => g.matched).length,
@@ -574,6 +576,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _stats[s.systemPath] = FolderStats(
           path: s.systemPath,
           totalGames: s.totalGames,
+          titles: s.titles,
           totalSizeBytes: s.totalSizeBytes,
           gamesScanned: s.gamesScanned,
           gamesWithAchievements: s.gamesWithAchievements,

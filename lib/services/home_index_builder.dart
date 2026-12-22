@@ -1,6 +1,7 @@
 import '../models/game_entry.dart';
 import '../models/home_index.dart';
 import '../models/system_data.dart';
+import 'disc_grouping.dart';
 
 /// Builds the home-grid [SystemSummary] for a system. `gamesScanned` counts
 /// games that were resolved either way (matched or confirmed no-match), matching
@@ -31,6 +32,7 @@ SystemSummary buildSummary(
     name: name,
     consoleId: consoleId,
     totalGames: games.length,
+    titles: gameCount([for (final g in games) g.filePath]),
     gamesScanned: scanned,
     gamesWithAchievements: withAch,
     totalSizeBytes: bytes,

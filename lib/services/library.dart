@@ -130,6 +130,16 @@ class Library extends ChangeNotifier {
     });
   }
 
+  /// [deleteRom] for every file of one listing row (a multi-disc set or a
+  /// Switch title is several). True when at least one file is gone.
+  Future<bool> deleteRoms(List<String> paths) async {
+    var any = false;
+    for (final path in paths) {
+      if (await deleteRom(path)) any = true;
+    }
+    return any;
+  }
+
   /// Recycles the ROM file at [path] and, once it's gone, drops its entry
   /// from the owning system file, so derived views (home, search, cleanup)
   /// don't resurrect a deleted game. True when the file no longer exists.
