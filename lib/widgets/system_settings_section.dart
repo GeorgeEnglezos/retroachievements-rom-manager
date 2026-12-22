@@ -309,7 +309,7 @@ class _SystemCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   SettingsStrings.systemStats(
-                    s.totalGames,
+                    s.titles,
                     formatBytes(s.totalSizeBytes),
                   ),
                   style: Theme.of(context).textTheme.bodySmall,

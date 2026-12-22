@@ -3,12 +3,15 @@ import '../models/rom_group.dart';
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
 import '../services/console_map.dart';
+import '../services/disc_grouping.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
 import '../services/rom_filter.dart';
 import '../services/scan_settings.dart';
+import '../services/scraper/scraped_store.dart';
+import '../widgets/game_detail_dialog.dart';
 import '../widgets/playlist_toolbar.dart';
 import '../widgets/rom_list_view.dart';
 import '../widgets/row_display.dart';
@@ -111,9 +114,30 @@ class _PlaylistViewState extends State<PlaylistView> {
         RomGroup(
           label: name,
           color: Color(ConsoleMap.accentFor(grouped[name]!.first.consoleId)),
-          rows: grouped[name]!.map(RomRow.fromRom).toList(),
+          rows: _rows(grouped[name]!),
         ),
     ];
+  }
+
+  // Collapses multi-disc sets and Switch titles, as the folder view does.
+  List<RomRow> _rows(List<RomResult> roms) => [
+        for (final g in groupDiscs(roms))
+          RomRow.fromGroup(g,
+              onTap: g.isMultiDisc ? () => _openGroup(g) : null),
+      ];
+
+  void _openGroup(DiscGroup g) {
+    showDialog(
+      context: context,
+      builder: (_) => GameDetailDialog(
+        rom: g.representative,
+        discs: g.discs,
+        store: widget.playlistStore,
+        onDeleted: _load,
+        onPlaylistChanged: _loadMembership,
+        scraped: ScrapedStore.instance.get(g.representative.filePath),
+      ),
+    );
   }
 
   Future<void> _loadMembership() async {
@@ -123,9 +147,9 @@ class _PlaylistViewState extends State<PlaylistView> {
   }
 
   Future<void> _excludeRow(RomRow r) async {
-    await ScanSettings.addExcludedFiles([r.filePath!]);
+    await ScanSettings.addExcludedFiles(r.paths);
     if (!mounted) return;
-    setState(() => _roms.removeWhere((x) => x.filePath == r.filePath));
+    setState(() => _roms.removeWhere((x) => r.paths.contains(x.filePath)));
     await _loadMembership();
   }
 
@@ -157,22 +181,23 @@ class _PlaylistViewState extends State<PlaylistView> {
                       : RomListView(
                           rows: _grouped
                               ? const []
-                              : _visibleRoms.map(RomRow.fromRom).toList(),
+                              : _rows(_visibleRoms),
                           groups: _grouped ? _buildSystemGroups() : null,
                           display: RowDisplay.roms,
                           store: widget.playlistStore,
                           enableSelection: true,
-                          onDeleteRow: (r) => _lib.deleteRom(r.filePath!),
+                          onDeleteRow: (r) => _lib.deleteRoms(r.paths),
                           onRowsRemoved: (removed) => setState(() {
-                            final paths =
-                                removed.map((r) => r.filePath).toSet();
+                            final paths = {
+                              for (final r in removed) ...r.paths,
+                            };
                             _roms.removeWhere(
                                 (x) => paths.contains(x.filePath));
                           }),
                           bulkFavorites: true,
                           bulkPlaylist: true,
                           onRowsExcluded: (rows) {
-                            final paths = [for (final r in rows) r.filePath!];
+                            final paths = [for (final r in rows) ...r.paths];
                             setState(() => _roms.removeWhere(
                                 (x) => paths.contains(x.filePath)));
                           },

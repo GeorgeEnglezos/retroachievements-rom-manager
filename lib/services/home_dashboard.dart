@@ -14,7 +14,7 @@ import 'play_view.dart';
 
 /// Headline counts for the dashboard's stat strip.
 class DashboardStats {
-  final int totalGames; // every ROM across every system (matched or not)
+  final int totalGames; // every game across every system (matched or not)
   final int systems;
   final int mastered; // sets fully earned on casual
   final int achievementsEarned;
@@ -252,7 +252,7 @@ HomeDashboard buildHomeDashboard(
     closestToMastery: closest,
     popularUnplayed: popular,
     stats: DashboardStats(
-      totalGames: systems.fold(0, (s, e) => s + e.totalGames),
+      totalGames: systems.fold(0, (s, e) => s + e.titles),
       systems: systems.length,
       mastered: withSet.where(_mastered).length,
       achievementsEarned: withSet.fold(0, (s, r) => s + _earned(r)),

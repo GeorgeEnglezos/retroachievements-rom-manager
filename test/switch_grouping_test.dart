@@ -19,7 +19,7 @@ void main() {
   });
 
   test('base, update and DLC of one title share a group key', () {
-    expect(switchGroupKey(_base), '0100AAA0BBBC0000');
+    expect(switchGroupKey(_base), '0100AAA0BBBC4000');
     expect(switchGroupKey(_update), switchGroupKey(_base));
     expect(switchGroupKey(_dlc), switchGroupKey(_base));
   });
@@ -27,6 +27,61 @@ void main() {
   test('a different title gets a different key', () {
     expect(switchGroupKey('Second Title [0100DDD0EEEF2000][v0].nsp'),
         isNot(switchGroupKey(_base)));
+    // Base ids sit 0x2000 apart, so the neighbouring title differs only in
+    // the digit a 16-bit mask would throw away.
+    expect(switchGroupKey('Neighbour Title [0100AAA0BBBC6000][v0].nsp'),
+        isNot(switchGroupKey(_base)));
+  });
+
+  test('a DLC whose index ends like a base or update id is still DLC', () {
+    expect(switchPart('Sample Game Pack [0100AAA0BBBC5000][v0].nsp'),
+        SwitchPart.dlc);
+    expect(switchPart('Sample Game Pack [0100AAA0BBBC5800][v0].nsp'),
+        SwitchPart.dlc);
+  });
+
+  test('an id with a dumper wildcard digit still joins its title', () {
+    const unlocker = 'Sample Game [All DLC Unlocker] [0100AAA0BBBC500x][v1].nsp';
+    expect(switchPart(unlocker), SwitchPart.dlc);
+    expect(switchGroupKey(unlocker), switchGroupKey(_base));
+  });
+
+  group('switchGroupKeys, files with no title id', () {
+    test('an update joins the base with the same cleaned name', () {
+      final keys = switchGroupKeys(
+          ['Marker Only Game.nsp', 'Marker Only Game [Update].nsp']);
+      expect(keys['Marker Only Game [Update].nsp'],
+          keys['Marker Only Game.nsp']);
+    });
+
+    test('an update joins the one base whose name it starts', () {
+      final keys = switchGroupKeys([
+        'Marker Only Game + Extra Pass.xci',
+        'Marker Only Game [Update][v458752].nsp',
+        'Other Game [0100DDD0EEEF2000][v0].nsp',
+      ]);
+      expect(keys['Marker Only Game [Update][v458752].nsp'],
+          keys['Marker Only Game + Extra Pass.xci']);
+    });
+
+    test('an update that could belong to two bases joins neither', () {
+      final keys = switchGroupKeys([
+        'Marker Only Game Red.nsp',
+        'Marker Only Game Blue.nsp',
+        'Marker Only Game [Update].nsp',
+      ]);
+      expect(keys.values.toSet().length, 3);
+    });
+
+    test('a longer name is not a prefix match without a word break', () {
+      final keys = switchGroupKeys(
+          ['Marker Only Gamebook.nsp', 'Marker Only Game [Update].nsp']);
+      expect(keys.values.toSet().length, 2);
+    });
+
+    test('non-Switch files get no key', () {
+      expect(switchGroupKeys(['Some Old Game (USA).sfc']), isEmpty);
+    });
   });
 
   test('non-Switch files are never grouped or parted', () {
@@ -40,10 +95,8 @@ void main() {
     expect(switchPart('Marker Only Game [Update].nsp'), SwitchPart.update);
     expect(
         switchPart('Marker Only Game [Wave 1-6 DLC Unlocker]'
-            '[0100AAA0BBBC300x][v1114112].nsp'),
+            '[v1114112].nsp'),
         SwitchPart.dlc);
-    // No title id means no group: a name-only key would also collapse the
-    // region variants of ordinary ROMs.
     expect(switchGroupKey('Marker Only Game.nsp'), isNull);
   });
 
@@ -62,6 +115,18 @@ void main() {
         switchDisplayTitle(
             'Example Title™ 4꞉ Sequel [0100DDD0EEEF2000][v0][Base][XCI].xci'),
         'Example Title™ 4꞉ Sequel');
+  });
+
+  test('a title is named by its base, or by what most DLC share', () {
+    expect(switchTitleName([_dlc, _update, _base]), 'Sample Game');
+    // DLC only: the two bracketed packs clean down to the game's name.
+    expect(
+        switchTitleName([
+          'Costume A[0100AAA0BBBC5001][v0].nsp',
+          'Sample Game [Pack One] [0100AAA0BBBC5002][v0].nsp',
+          'Sample Game [Pack Two] [0100AAA0BBBC5003][v0].nsp',
+        ]),
+        'Sample Game');
   });
 
   test('part labels name updates by version and number repeated DLC', () {

@@ -576,7 +576,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         children: [
           Text(
               _switchTitle
-                  ? switchDisplayTitle(_discs.first.fileName)
+                  ? switchTitleName([for (final d in _discs) d.fileName])
                   : gameDisplayName(rom.gameTitle,
                       _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName),
               style: Theme.of(context).textTheme.titleLarge),

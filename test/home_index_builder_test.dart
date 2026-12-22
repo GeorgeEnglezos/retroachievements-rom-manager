@@ -41,6 +41,22 @@ void main() {
     expect(s.consoleId, 3);
   });
 
+  test('summary counts a Switch title once but keeps the file count', () {
+    final sw = SystemData(
+      systemId: 'id',
+      systemPath: 'roms/switch',
+      games: [
+        matched('roms/switch/Sample Game [0100AAA0BBBC4000][v0].nsp'),
+        matched('roms/switch/Sample Game [0100AAA0BBBC4800][v65536].nsp'),
+        matched('roms/switch/Other Game [0100DDD0EEEF2000][v0].nsp'),
+      ],
+      dismissedDuplicatePairs: const {},
+    );
+    final s = buildSummary(sw, systemId: 'id', name: 'Switch', consoleId: null);
+    expect(s.titles, 2);
+    expect(s.totalGames, 3); // fetch progress still compares against files
+  });
+
   test('search rows carry title, system name, icon and earned count', () {
     final rows = buildSearchRows(data, systemName: 'SNES');
     expect(rows, hasLength(2));

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/rom_result.dart' show gameDisplayName;
 import 'app_mode.dart';
 import 'rom_name.dart';
+import 'switch_grouping.dart';
 import 'pref_keys.dart';
 
 /// Whether folder listings are pinned to one layout in play mode, or keep
@@ -127,6 +128,12 @@ Future<void> savePlayView(PlayView view) async {
 /// the file name. In play mode that fallback drops the extension and
 /// `(...)`/`[...]` tags; cleaning keeps the raw name.
 String listingTitle(String? raTitle, String fileName) {
+  // A Switch file name is mostly bracketed title id, version and dumper tags;
+  // those never belong in a title, in either mode.
+  if (isSwitchFile(fileName)) {
+    final clean = switchDisplayTitle(fileName);
+    return gameDisplayName(raTitle, clean.isEmpty ? fileName : clean);
+  }
   if (!gamingMode) return gameDisplayName(raTitle, fileName);
   final clean = cleanRomName(fileName);
   return gameDisplayName(raTitle, clean.isEmpty ? fileName : clean);

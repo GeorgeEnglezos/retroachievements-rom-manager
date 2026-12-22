@@ -81,4 +81,14 @@ void main() {
     // Nothing left after cleaning: the raw name beats a blank title.
     expect(listingTitle(null, '(Beta).sfc'), '(Beta).sfc');
   });
+
+  test('a Switch file drops its bracketed id and tags in both modes', () {
+    const file = 'Sample Game [0100AAA0BBBC4000][v0][Base].nsp';
+    expect(listingTitle(null, file), 'Sample Game');
+    appModeListenable.value = AppMode.gaming;
+    expect(listingTitle(null, file), 'Sample Game');
+    // Only brackets in the name: the raw name beats a blank title.
+    expect(listingTitle(null, '[0100AAA0BBBC4000].nsp'),
+        '[0100AAA0BBBC4000].nsp');
+  });
 }

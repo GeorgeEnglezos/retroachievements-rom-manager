@@ -32,7 +32,6 @@ import '../services/rom_file_lister.dart';
 import '../services/rom_filter.dart';
 import '../services/least_played_score.dart';
 import '../services/disc_grouping.dart';
-import '../services/switch_grouping.dart';
 import '../models/folder_sort.dart';
 import '../models/rom_row.dart';
 import '../models/rom_group.dart';
@@ -662,7 +661,7 @@ class _FolderViewState extends State<FolderView> {
 
   // Every file a listing row stands for: all discs of a group, else the one
   // file. Group-wide delete/exclude act on the whole set.
-  List<String> _pathsOf(RomRow r) => r.groupPaths ?? [r.filePath!];
+  List<String> _pathsOf(RomRow r) => r.paths;
 
   Future<void> _onExcluded(List<String> paths) async {
     await ScanSettings.addExcludedFiles(paths);
@@ -694,32 +693,16 @@ class _FolderViewState extends State<FolderView> {
   RomRow _toRow(RomResult rom) =>
       RomRow.fromRom(rom, scoreLabel: _leastPlayedScoreLabel(rom));
 
-  // Collapses multi-disc sets into a single listing row; other files map 1:1.
-  List<RomRow> _listingRows() =>
-      groupDiscs(_sortedRoms).map(_groupToRow).toList();
-
-  RomRow _groupToRow(DiscGroup g) {
-    if (!g.isMultiDisc) return _toRow(g.discs.first);
-    final rep = g.representative;
-    return RomRow(
-      // A Switch title has no RA match to name it, and its filename is mostly
-      // bracketed title id / version, so the group row uses the cleaned name.
-      title: g.switchTitle
-          ? switchDisplayTitle(rep.fileName)
-          : listingTitle(rep.gameTitle, stripDiscToken(rep.fileName)),
-      filePath: rep.filePath,
-      status: rep.status,
-      imageIcon: rep.imageIcon,
-      sizeBytes: g.totalSize,
-      earnedAchievements: rep.earnedAchievements,
-      totalAchievements: rep.achievementCount,
-      rom: rep,
-      discCount: g.discs.length,
-      groupPaths: [for (final d in g.discs) d.filePath],
-      onTap: () => _openDiscGroup(g),
-      scoreLabel: _leastPlayedScoreLabel(rep),
-    );
-  }
+  // Collapses multi-disc sets and Switch titles into a single listing row;
+  // other files map 1:1.
+  List<RomRow> _listingRows() => [
+        for (final g in groupDiscs(_sortedRoms))
+          RomRow.fromGroup(
+            g,
+            onTap: g.isMultiDisc ? () => _openDiscGroup(g) : null,
+            scoreLabel: _leastPlayedScoreLabel(g.representative),
+          ),
+      ];
 
   void _openDiscGroup(DiscGroup g) {
     showDialog(
@@ -907,13 +890,7 @@ class _FolderViewState extends State<FolderView> {
                         mainAxisSpacing: 10,
                         mainAxisExtent: tileW + gridTextBlock,
                       ),
-                      onDeleteRow: (r) async {
-                        var any = false;
-                        for (final path in _pathsOf(r)) {
-                          if (await _lib.deleteRom(path)) any = true;
-                        }
-                        return any;
-                      },
+                      onDeleteRow: (r) => _lib.deleteRoms(r.paths),
                       onRowsRemoved: (removed) => setState(() {
                         final paths = {for (final r in removed) ..._pathsOf(r)};
                         _roms.removeWhere((x) => paths.contains(x.filePath));

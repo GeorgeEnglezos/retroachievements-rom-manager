@@ -12,6 +12,8 @@ import '../services/log_service.dart';
 import '../services/playlist_store.dart';
 import '../services/ra_service.dart';
 import '../services/scan_settings.dart';
+import '../models/rom_result.dart';
+import '../services/disc_grouping.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/search_service.dart';
 import '../theme/ui_tokens.dart';
@@ -301,12 +303,27 @@ class _HomeSearchState extends State<HomeSearch> {
     List<RomGroup>? groups;
     List<RomRow> rows = const [];
 
+    // One result per game: a multi-disc set or a Switch title (base + updates
+    // + DLC) collapses onto its representative, as in the folder view.
+    final hitOf = {for (final h in _searchHits) h.rom.filePath: h};
+    final grouped = [
+      for (final g in groupDiscs([for (final h in _searchHits) h.rom]))
+        (
+          hit: hitOf[g.representative.filePath]!,
+          row: RomRow.fromGroup(
+            g,
+            onTap: () => _openHit(
+              hitOf[g.representative.filePath]!,
+              discs: g.isMultiDisc ? g.discs : null,
+            ),
+          ),
+        ),
+    ];
+
     if (_searchSectioned) {
       final groupMap = <String, List<RomRow>>{};
-      for (final h in _searchHits) {
-        groupMap.putIfAbsent(h.systemName, () => []).add(
-          RomRow.fromRom(h.rom, onTap: () => _openHit(h)),
-        );
+      for (final (hit: h, :row) in grouped) {
+        groupMap.putIfAbsent(h.systemName, () => []).add(row);
       }
       final names = groupMap.keys.toList()..sort();
       groups = [
@@ -317,9 +334,7 @@ class _HomeSearchState extends State<HomeSearch> {
           ),
       ];
     } else {
-      rows = _searchHits
-          .map((h) => RomRow.fromRom(h.rom, onTap: () => _openHit(h)))
-          .toList();
+      rows = [for (final r in grouped) r.row];
     }
 
     final romList = RomListView(
@@ -329,13 +344,13 @@ class _HomeSearchState extends State<HomeSearch> {
       display: RowDisplay.roms,
       store: widget.store,
       enableSelection: true,
-      onDeleteRow: (r) => _lib.deleteRom(r.filePath!),
+      onDeleteRow: (r) => _lib.deleteRoms(r.paths),
       onRowsRemoved: (removed) =>
-          _removeFromSearch(removed.map((r) => r.filePath!).toList()),
+          _removeFromSearch([for (final r in removed) ...r.paths]),
       bulkFavorites: true,
       bulkPlaylist: true,
       onRowsExcluded: _onRowsExcluded,
-      onRowExcluded: (r) => _removeFromSearch([r.filePath!]),
+      onRowExcluded: (r) => _removeFromSearch(r.paths),
       onPlaylistChanged: widget.onPlaylistChanged,
     );
     if (_folderHits.isEmpty) return romList;
@@ -359,7 +374,7 @@ class _HomeSearchState extends State<HomeSearch> {
               dense: true,
               leading: const Icon(Icons.folder_open),
               title: Text(ConsoleMap.nameFor(s.consoleId) ?? s.name),
-              subtitle: Text(LibraryStrings.searchSystemSubtitle(s.name, s.totalGames)),
+              subtitle: Text(LibraryStrings.searchSystemSubtitle(s.name, s.titles)),
               onTap: () => widget.onOpenFolder?.call(s.systemPath),
             ),
           ),
@@ -393,7 +408,7 @@ class _HomeSearchState extends State<HomeSearch> {
   }
 
   Future<void> _onRowsExcluded(List<RomRow> rows) async {
-    final paths = [for (final r in rows) r.filePath!];
+    final paths = [for (final r in rows) ...r.paths];
     await _removeFromSearch(paths);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -402,7 +417,7 @@ class _HomeSearchState extends State<HomeSearch> {
   }
 
   // Index rows are lightweight; load the system file for full game info.
-  Future<void> _openHit(SearchHit hit) async {
+  Future<void> _openHit(SearchHit hit, {List<RomResult>? discs}) async {
     final rom = hit.rom;
     final data = await _lib.load(hit.systemPath);
     final entry =
@@ -417,6 +432,7 @@ class _HomeSearchState extends State<HomeSearch> {
       context: context,
       builder: (_) => GameDetailDialog(
         rom: rom,
+        discs: discs,
         store: widget.store,
         onPlaylistChanged: widget.onPlaylistChanged,
         // Search has no hashing pipeline, so only an already-matched game can

@@ -5,6 +5,8 @@ class SystemSummary {
   final String name;
   final int? consoleId;
   final int totalGames;
+  // Listing entries: a multi-disc set or a Switch title counts once.
+  final int titles;
   final int gamesScanned;
   final int gamesWithAchievements;
   final int totalSizeBytes;
@@ -16,11 +18,12 @@ class SystemSummary {
     required this.name,
     required this.consoleId,
     required this.totalGames,
+    int? titles,
     required this.gamesScanned,
     required this.gamesWithAchievements,
     required this.totalSizeBytes,
     required this.lastScanned,
-  });
+  }) : titles = titles ?? totalGames;
 }
 
 /// One lean row per ROM, enough to render a search result and group it by
