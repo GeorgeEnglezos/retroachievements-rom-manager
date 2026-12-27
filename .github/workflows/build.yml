@@ -1,101 +1,120 @@
 name: Build Multi-Platform
 
+# Every push to main and every pull request: analyze and tests only.
+# Release: publish a GitHub release with a tag like v1.2.0. Every platform
+# builds that tag and uploads its files to the release as soon as they're ready.
+# Pushing or moving a tag on its own builds nothing.
+# Rebuild: Run workflow with the release's tag and a platform; the new files
+# replace the old ones, without running analyze and tests again. With no tag
+# it's a test build, kept as run artifacts.
 on:
   push:
-    branches:
-      - main
-    tags:
-      - 'v*'
+    branches: [main]
   pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      build_windows:
-        description: 'Build the Windows job'
+      tag:
+        description: Release tag to rebuild, like v1.2.0. Empty for a test build.
         required: false
-        type: boolean
-        default: true
-      build_linux:
-        description: 'Build the Linux job (AppImage + Flatpak)'
-        required: false
-        type: boolean
-        default: true
-      build_macos:
-        description: 'Build the macOS job'
-        required: false
-        type: boolean
-        default: true
-      build_ios:
-        description: 'Build the iOS verification job'
-        required: false
-        type: boolean
-        default: true
-      build_android:
-        description: 'Build the Android APK job'
-        required: false
-        type: boolean
-        default: true
-      target:
-        description: 'Manual runs: upload the rebuilt platforms onto an existing release'
-        required: false
+      platform:
+        description: Platform to build
         type: choice
-        options:
-          - none
-          - latest-release
-        default: none
+        options: [all, windows, linux, macos, ios, android]
+        default: all
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 # Pinned on purpose: 'stable' floats, so a Flutter release could turn a green
 # repo red mid-release. Bump this deliberately and keep local Flutter in step.
 env:
   FLUTTER_VERSION: '3.41.1'
-
-# Cancel superseded runs on a branch/PR; never cancel tag releases mid-flight.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 jobs:
-  # Cross-platform correctness gate: static analysis + the Dart test suite.
-  # Everything downstream depends on this so a red test blocks all builds.
-  analyze-and-test:
+  # Static analysis and the Dart test suite. Every build needs this first, so a
+  # red test blocks a release.
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A new push to a pull request cancels its older run; nothing else is cancelled.
+    concurrency:
+      group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
+    outputs:
+      args: ${{ steps.version.outputs.args }}
+      version: ${{ steps.version.outputs.version }}
+      label: ${{ steps.version.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      # The run number only goes up, which Android needs: it refuses to install
+      # an APK with a lower build number over a higher one.
+      - name: Read the version from the tag
+        id: version
+        run: |
+          args="--build-number=$GITHUB_RUN_NUMBER"
+          version=""
+          label=test
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
+              { echo "::error::Tag $TAG isn't a version like v1.2.0"; exit 1; }
+            version=${BASH_REMATCH[1]}
+            label=$TAG
+            args="$args --build-name=$version"
+          fi
+          {
+            echo "args=$args"
+            echo "version=$version"
+            echo "label=$label"
+          } >> "$GITHUB_OUTPUT"
+      # A rebuild skips analyze and tests: the release already passed them.
+      - if: ${{ !inputs.tag }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: 'stable'
+          persist-credentials: false
+      - if: ${{ !inputs.tag }}
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      - name: Analyze and test
+        if: ${{ !inputs.tag }}
+        # The lockfile is enforced so CI builds the exact package versions
+        # tested locally. Style infos don't fail the run; warnings do.
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-fatal-infos
+          flutter test
 
-      - name: Install dependencies
-        # Fail instead of silently re-resolving: CI must build the exact
-        # package versions in pubspec.lock, the ones tested locally.
-        run: flutter pub get --enforce-lockfile
-
-      - name: Analyze
-        # Fail on errors and warnings, but not pre-existing style infos.
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run tests
-        run: flutter test
-
-  build-windows:
-    needs: [analyze-and-test]
-    if: |
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_windows)
+  windows:
+    needs: check
+    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-latest
+    timeout-minutes: 60
+    # Only the upload step gets the token: checkout doesn't keep it, so the
+    # build steps never see it.
+    permissions:
+      contents: write
+    # A newer build of the same tag cancels this one.
+    concurrency:
+      group: windows-${{ inputs.tag || github.ref }}
+      cancel-in-progress: true
+    env:
+      LABEL: ${{ needs.check.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: 'stable'
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
@@ -105,8 +124,10 @@ jobs:
       - name: Regenerate launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Build Windows
-        run: flutter build windows --release
+      - name: Build
+        env:
+          ARGS: ${{ needs.check.outputs.args }}
+        run: flutter build windows --release $ARGS
 
       - name: Bundle Visual C++ runtime DLLs
         shell: pwsh
@@ -127,41 +148,53 @@ jobs:
             Write-Host "Bundled $dll"
           }
 
-      - name: Build Windows installer
+      - name: Package
         shell: pwsh
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          $raw = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
-          $version = ($raw -split '\+')[0] -split '-' | Select-Object -First 1
-          Write-Host "Building installer for version $version"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $version = if ($env:VERSION) { $env:VERSION } else { '0.0.0' }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item artifacts\windows_installer\rarm-setup.exe "dist\rarm-setup-$env:LABEL.exe"
+          Move-Item build\windows\x64\runner\Release windows-build
+          Compress-Archive windows-build "dist\rarm-windows-$env:LABEL.zip"
 
-      - name: Archive Windows build
-        uses: actions/upload-artifact@v4
+      - name: Upload to release
+        if: env.TAG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/* --clobber
+      - name: Keep the test build
+        if: ${{ !env.TAG }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-build
-          path: build/windows/x64/runner/Release/
-          retention-days: 1
+          name: windows
+          path: dist/
+          retention-days: 7
 
-      - name: Archive Windows installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer
-          path: artifacts/windows_installer/
-          retention-days: 1
-
-  build-linux:
-    needs: [analyze-and-test]
-    if: |
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_linux)
+  linux:
+    needs: check
+    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'linux'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: linux-${{ inputs.tag || github.ref }}
+      cancel-in-progress: true
+    env:
+      LABEL: ${{ needs.check.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: 'stable'
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
@@ -169,72 +202,75 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ninja-build pkg-config libgtk-3-dev liblzma-dev \
-            librsvg2-common libglib2.0-bin imagemagick libsecret-1-dev
-
-      - name: Install dependencies
-        run: flutter pub get --enforce-lockfile
-
-      - name: Build Linux
-        run: flutter build linux --release
-
-      - name: Create Linux installation package
-        run: bash package_linux.sh
-
-      - name: Create Linux AppImage
-        run: bash package_appimage.sh
-
-      - name: Install Flatpak tooling
-        run: |
-          sudo apt-get install -y flatpak flatpak-builder
+            librsvg2-common libglib2.0-bin imagemagick libsecret-1-dev \
+            flatpak flatpak-builder
           flatpak remote-add --user --if-not-exists flathub \
             https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.gnome.Platform//47 org.gnome.Sdk//47
 
-      - name: Create Linux Flatpak
-        run: bash package_flatpak.sh
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
 
-      - name: Archive Linux Flatpak
-        uses: actions/upload-artifact@v4
+      - name: Build
+        env:
+          ARGS: ${{ needs.check.outputs.args }}
+        run: flutter build linux --release $ARGS
+
+      - name: Package
+        run: |
+          bash package_linux.sh
+          bash package_appimage.sh
+          bash package_flatpak.sh
+          mkdir -p dist
+          mv artifacts/linux_package linux-build
+          zip -r "dist/rarm-linux-$LABEL.zip" linux-build
+          mv artifacts/appimage/rarm-x86_64.AppImage "dist/rarm-$LABEL-x86_64.AppImage"
+          mv artifacts/flatpak/rarm-x86_64.flatpak "dist/rarm-$LABEL-x86_64.flatpak"
+
+      - name: Upload to release
+        if: env.TAG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/* --clobber
+      - name: Keep the test build
+        if: ${{ !env.TAG }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-flatpak
-          path: artifacts/flatpak/
-          retention-days: 1
+          name: linux
+          path: dist/
+          retention-days: 7
 
-      - name: Archive Linux build
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-build
-          path: artifacts/linux_package/
-          retention-days: 1
-
-      - name: Archive Linux AppImage
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-appimage
-          path: artifacts/appimage/
-          retention-days: 1
-
-  build-macos:
-    needs: [analyze-and-test]
-    if: |
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_macos)
+  macos:
+    needs: check
+    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: macos-${{ inputs.tag || github.ref }}
+      cancel-in-progress: true
+    env:
+      LABEL: ${{ needs.check.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: 'stable'
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
-      - name: Build macOS
-        run: flutter build macos --release
+      - name: Build
+        env:
+          ARGS: ${{ needs.check.outputs.args }}
+        run: flutter build macos --release $ARGS
 
       - name: Fix macOS app permissions and code signing
         run: |
@@ -375,67 +411,74 @@ jobs:
           This is normal for free/open-source macOS apps.
           README_EOF
 
-          mkdir -p artifacts
-          mv macos_package artifacts/
+          mkdir -p dist
+          ( cd macos_package && zip -r "../dist/rarm-macos-$LABEL.zip" . )
 
-          echo "Package contents:"
-          ls -lh artifacts/macos_package/
-
-      - name: Archive macOS build
-        uses: actions/upload-artifact@v4
+      - name: Upload to release
+        if: env.TAG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/* --clobber
+      - name: Keep the test build
+        if: ${{ !env.TAG }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: macos-build
-          path: artifacts/macos_package/
-          retention-days: 1
+          name: macos
+          path: dist/
+          retention-days: 7
 
   # iOS compile-only verification. There is no iOS distribution channel here;
   # this proves the raw_hash Apple unity build (rcheevos + libchdr) links for
   # the iOS arch. --no-codesign skips needing signing certificates.
-  build-ios:
-    needs: [analyze-and-test]
-    if: |
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_ios)
+  ios:
+    needs: check
+    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'ios'
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          channel: 'stable'
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
       - name: Install dependencies
         run: flutter pub get --enforce-lockfile
 
-      - name: Build iOS (no codesign)
-        run: flutter build ios --release --no-codesign
+      - name: Build
+        env:
+          ARGS: ${{ needs.check.outputs.args }}
+        run: flutter build ios --release --no-codesign $ARGS
 
-  # Android APK build. Compiles the Kotlin storage-permission channel and the
-  # raw_hash Android NDK build (wired via the shared src/CMakeLists.txt), which
-  # are otherwise built nowhere and can break silently. No release upload; the
-  # app is sideloaded and the APK is not yet a distribution channel.
-  build-android:
-    needs: [analyze-and-test]
-    if: |
-      startsWith(github.ref, 'refs/tags/v') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_android)
+  android:
+    needs: check
+    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: android-${{ inputs.tag || github.ref }}
+      cancel-in-progress: true
+    env:
+      LABEL: ${{ needs.check.outputs.label }}
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          distribution: 'temurin'
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
           java-version: '17'
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
-          channel: 'stable'
+          channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
@@ -445,75 +488,76 @@ jobs:
       - name: Regenerate launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Build Android APK
-        run: flutter build apk --release
-
-      - name: Archive Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 1
-
-  create-release:
-    needs: [build-windows, build-linux, build-macos, build-android]
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Create release archives
-        run: |
-          # Extract version from tag (e.g., refs/tags/v1.0.0 -> 1.0.0)
-          VERSION=${GITHUB_REF#refs/tags/v}
-
-          cd artifacts
-          zip -r "../rarm-windows-v${VERSION}.zip" windows-build/
-          cp windows-installer/rarm-setup.exe "../rarm-setup-v${VERSION}.exe"
-          zip -r "../rarm-linux-v${VERSION}.zip" linux-build/
-          cp linux-appimage/rarm-x86_64.AppImage \
-            "../rarm-v${VERSION}-x86_64.AppImage"
-          cp linux-flatpak/rarm-x86_64.flatpak \
-            "../rarm-v${VERSION}-x86_64.flatpak"
-          ( cd macos-build && zip -r "../../rarm-macos-v${VERSION}.zip" . )
-          cp android-apk/app-release.apk "../rarm-android-v${VERSION}.apk"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            rarm-windows-v*.zip
-            rarm-setup-v*.exe
-            rarm-linux-v*.zip
-            rarm-v*-x86_64.AppImage
-            rarm-v*-x86_64.flatpak
-            rarm-macos-v*.zip
-            rarm-android-v*.apk
-          draft: false
-          prerelease: false
+      # Every release needs the same key, or Android refuses to update the app.
+      # How to make the secrets is in docs/RELEASING.md.
+      - name: Get the signing key
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            [ -z "$TAG" ] ||
+              { echo "::error::A release needs the ANDROID_KEYSTORE and ANDROID_KEY_PASSWORD secrets"; exit 1; }
+            echo "::warning::No signing key: this test build can't update an installed release"
+            exit 0
+          fi
+          # -i skips the Windows line ending a piped secret can have. A backslash
+          # is an escape character in a .properties file, so it's doubled.
+          base64 -di <<< "$KEYSTORE" > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\npassword=%s\n' "$RUNNER_TEMP/release.jks" "${PASSWORD//\\/\\\\}" > android/key.properties
 
-  publish-winget:
-    needs: [create-release]
+      - name: Build
+        env:
+          ARGS: ${{ needs.check.outputs.args }}
+        run: flutter build apk --release $ARGS
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          mv build/app/outputs/flutter-apk/app-release.apk "dist/rarm-android-$LABEL.apk"
+
+      # A tag from before the signing key builds without errors, but with a debug key.
+      - name: Check the APK's key
+        if: env.TAG
+        env:
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          key=$(keytool -exportcert -keystore "$RUNNER_TEMP/release.jks" -alias rarm -storepass:env PASSWORD | sha256sum | cut -d ' ' -f 1)
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          certs=$("$apksigner" verify --print-certs "dist/rarm-android-$LABEL.apk")
+          echo "$certs"
+          [[ "$certs" == *"SHA-256 digest: $key"* ]] ||
+            { echo "::error::The APK isn't signed with the release key"; exit 1; }
+
+      - name: Upload to release
+        if: env.TAG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" dist/* --clobber
+      - name: Keep the test build
+        if: ${{ !env.TAG }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android
+          path: dist/
+          retention-days: 7
+
+  # Only for a new release: a rebuild keeps the version, which winget already has.
+  winget:
+    needs: [check, windows]
+    if: github.event_name == 'release' && !github.event.release.prerelease
     runs-on: windows-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    timeout-minutes: 15
+    permissions: {}
     steps:
       - name: Submit installer update to winget
         shell: pwsh
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          $version = "${{ github.ref_name }}" -replace '^v',''
-
-          # Only publish clean semantic versions; skip test/pre tags.
-          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
-            Write-Host "Skipping winget: '$version' is not a clean semver release."
-            exit 0
-          }
+          $version = $env:VERSION
 
           # Requires a one-time manual first submission and a PAT secret.
           if (-not $env:WINGET_TOKEN) {
@@ -521,7 +565,7 @@ jobs:
             exit 0
           }
 
-          $installerUrl = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/rarm-setup-v$version.exe"
+          $installerUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/rarm-setup-v$version.exe"
           Write-Host "Submitting winget update for $version -> $installerUrl"
 
           Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile wingetcreate.exe
@@ -530,80 +574,3 @@ jobs:
             --urls $installerUrl `
             --token $env:WINGET_TOKEN `
             --submit
-
-  patch-release:
-    needs: [build-windows, build-linux, build-macos]
-    runs-on: ubuntu-latest
-    # Manual-only: upload whichever platforms were built onto an existing
-    # release. always() lets it run even when some build jobs were skipped.
-    if: always() && github.event_name == 'workflow_dispatch' && inputs.target != 'none'
-    steps:
-      - name: Download all built artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-
-      - name: Resolve target release and version
-        id: target
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-
-          # github's "latest" release excludes drafts and pre-releases.
-          TAG=$(gh release view --json tagName --jq '.tagName')
-          VERSION="${TAG#v}"
-
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Targeting release '$TAG' (version $VERSION)"
-
-      - name: Package and upload built platforms
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.target.outputs.tag }}
-          VERSION: ${{ steps.target.outputs.version }}
-        run: |
-          set -euo pipefail
-          cd artifacts
-          uploaded=0
-
-          if [[ -d windows-build ]]; then
-            zip -r "../rarm-windows-v${VERSION}.zip" windows-build/
-            gh release upload "$TAG" "../rarm-windows-v${VERSION}.zip" --clobber
-            uploaded=1
-          fi
-          if [[ -d windows-installer ]]; then
-            cp windows-installer/rarm-setup.exe "../rarm-setup-v${VERSION}.exe"
-            gh release upload "$TAG" "../rarm-setup-v${VERSION}.exe" --clobber
-            uploaded=1
-          fi
-          if [[ -d linux-build ]]; then
-            zip -r "../rarm-linux-v${VERSION}.zip" linux-build/
-            gh release upload "$TAG" "../rarm-linux-v${VERSION}.zip" --clobber
-            uploaded=1
-          fi
-          if [[ -d linux-appimage ]]; then
-            cp linux-appimage/rarm-x86_64.AppImage "../rarm-v${VERSION}-x86_64.AppImage"
-            gh release upload "$TAG" "../rarm-v${VERSION}-x86_64.AppImage" --clobber
-            uploaded=1
-          fi
-          if [[ -d linux-flatpak ]]; then
-            cp linux-flatpak/rarm-x86_64.flatpak "../rarm-v${VERSION}-x86_64.flatpak"
-            gh release upload "$TAG" "../rarm-v${VERSION}-x86_64.flatpak" --clobber
-            uploaded=1
-          fi
-          if [[ -d macos-build ]]; then
-            ( cd macos-build && zip -r "../../rarm-macos-v${VERSION}.zip" . )
-            gh release upload "$TAG" "../rarm-macos-v${VERSION}.zip" --clobber
-            uploaded=1
-          fi
-
-          if [[ "$uploaded" -eq 0 ]]; then
-            echo "No build artifacts were produced to upload." >&2
-            exit 1
-          fi
-
-          echo "Uploaded rebuilt platforms to release '$TAG'."
