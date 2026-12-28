@@ -73,8 +73,14 @@ dev_dependencies:
 flutter_launcher_icons:
   image_path: "assets/thumbnail.png"
   android: true
+  adaptive_icon_background: "#F8F1EA"
+  adaptive_icon_foreground: "assets/thumbnail.png"
+  adaptive_icon_foreground_inset: 24
+  # Off on purpose: this tool writes one 48 px picture, which looks blurry in
+  # the title bar. The committed app_icon.ico holds 9 sizes, with a simpler
+  # drawing under 40 px (sources in design/app-icon/final).
   windows:
-    generate: true
+    generate: false
   # The App Store rejects icons with an alpha channel, so the iOS set is
   # flattened onto white (the source's own dominant opaque color). macOS keeps
   # the alpha: its icons are meant to sit in a transparent margin.

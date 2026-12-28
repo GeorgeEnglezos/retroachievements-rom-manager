@@ -53,6 +53,25 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
   FreeLibrary(user32_module);
 }
 
+// Loads the icon at the exact sizes this monitor needs. The window class loads
+// one 32 px picture, which Windows then shrinks or stretches into a blur.
+void SetWindowIcons(HWND window, UINT dpi) {
+  auto set = [&](WPARAM kind, int metric) {
+    const int size = GetSystemMetricsForDpi(metric, dpi);
+    // Not LR_SHARED: its cache can hand back a different size.
+    HANDLE icon = LoadImage(GetModuleHandle(nullptr),
+                            MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON, size,
+                            size, LR_DEFAULTCOLOR);
+    if (icon) {
+      auto old = reinterpret_cast<HICON>(SendMessage(
+          window, WM_SETICON, kind, reinterpret_cast<LPARAM>(icon)));
+      if (old) DestroyIcon(old);
+    }
+  };
+  set(ICON_SMALL, SM_CXSMICON);
+  set(ICON_BIG, SM_CXICON);
+}
+
 }  // namespace
 
 // Manages the Win32Window's window class registration.
@@ -145,6 +164,7 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  SetWindowIcons(window, FlutterDesktopGetDpiForHWND(window));
 
   return OnCreate();
 }
@@ -188,6 +208,7 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_DPICHANGED: {
+      SetWindowIcons(hwnd, HIWORD(wparam));
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;
