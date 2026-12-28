@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/rom_result.dart';
@@ -11,9 +10,10 @@ import '../services/playlist_store.dart';
 import '../services/rom_tap.dart';
 import '../theme/ui_tokens.dart';
 import 'game_detail_dialog.dart';
-import 'ui/ui_card.dart';
+import 'ui/ui_focusable.dart';
 import 'rom_actions.dart';
 import 'rom_badges.dart';
+import 'ui/ui_checkbox.dart';
 import 'rom_progress.dart';
 import 'rom_thumb.dart';
 import 'row_display.dart';
@@ -23,11 +23,13 @@ import '../strings.dart';
 /// on the [RowDisplay] preset. Decoupled from [RomResult] (it reads a
 /// [RomRow]) so the storage screen can reuse the same tile.
 ///
-/// The row is three lines at most: title with its chips beside it, one mono
-/// meta line (file name, size), then progress with its read on the same line.
+/// A game row is one flat 52px line: the select box, the 40px icon, the name
+/// with its tags over the file name, the size, the segmented bar with its
+/// count, and the "..." game menu. Storage rows are 44px with their share of
+/// the level as a bar behind them.
 class RomRowTile extends StatelessWidget {
-  /// Side of the leading thumbnail.
-  static const _art = 64.0;
+  /// Side of a game row's icon.
+  static const _rowArt = 40.0;
 
   final RomRow row;
   final RowDisplay display;
@@ -79,44 +81,325 @@ class RomRowTile extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      display.isStorage ? _storageCard(context) : _gameRow(context);
+
+  bool get _isFavorite =>
+      row.rom != null &&
+      store.isFavorite(
+        memberKeyFor(gameId: row.rom!.gameId, filePath: row.rom!.filePath),
+      );
+
+  Widget _withMenu(BuildContext context, Widget body) {
+    if (row.rom == null) return body;
+    final actions = _actions;
+    return GestureDetector(
+      onSecondaryTapDown: (d) =>
+          actions.showContextMenu(context, d.globalPosition),
+      onLongPressStart: (d) =>
+          actions.showContextMenu(context, d.globalPosition),
+      child: body,
+    );
+  }
+
+  /// Below this a game row has no room for the size and the bar.
+  static const _compactRowWidth = 560.0;
+
+  Widget _gameRow(BuildContext context) {
     final ui = context.ui;
-    final isFavorite =
-        row.rom != null &&
-        store.isFavorite(
-          memberKeyFor(gameId: row.rom!.gameId, filePath: row.rom!.filePath),
+    final rom = row.rom;
+    final isFavorite = _isFavorite;
+    // Favorite rows are accent-filled, so their labels flip to ui.favoriteInk
+    // (the ground colour) to read against the fill.
+    final fg = isFavorite ? ui.favoriteInk : null;
+    final chips = _chips(ui);
+    final title = Text(
+      row.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ui.body.copyWith(
+        fontWeight: FontWeight.w600,
+        height: 18 / 14,
+        color: fg,
+      ),
+    );
+    final select = onSelectToggle;
+    // A narrow row (a phone, or a desktop list squeezed by the menu and the
+    // filter panel) drops the size and the bar; the count stays.
+    final body = LayoutBuilder(
+      builder: (context, box) {
+        final compact = box.maxWidth < _compactRowWidth;
+        final sizeLabel = gamingMode || compact ? null : row.sizeLabel;
+        // The row doesn't zoom (it would spill past the list's card), so a
+        // focused or hovered row takes the raised fill instead.
+        final lit = UiFocusable.litOf(context);
+        return Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          // Never null: a Container without a colour drops its ColoredBox, so
+          // lighting the row would rebuild everything in it, mid-click included.
+          color: isSelected
+              ? ui.surfaceAlt
+              : isFavorite
+              ? ui.favoriteFill
+              : lit
+              ? ui.surfaceAlt
+              : Colors.transparent,
+          child: Row(
+            children: [
+              if (select != null) ...[
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () =>
+                      select(isShift: HardwareKeyboard.instance.isShiftPressed),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: UiCheckbox(checked: isSelected),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              _buildLeading(ui, size: _rowArt, showDot: false),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Chips ride beside the title; a long name pushes them to the
+                    // next run instead of overflowing.
+                    if (chips.isEmpty)
+                      title
+                    else
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [title, ...chips],
+                      ),
+                    ?_secondLine(ui, fg),
+                  ],
+                ),
+              ),
+              if (row.scoreLabel != null) ...[
+                const SizedBox(width: 14),
+                Text(
+                  row.scoreLabel!,
+                  style: ui.mono.copyWith(fontSize: 13, color: fg),
+                ),
+              ],
+              if (sizeLabel != null) ...[
+                const SizedBox(width: 14),
+                SizedBox(
+                  width: 80,
+                  child: Text(
+                    sizeLabel,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    style: ui.body.copyWith(color: fg ?? ui.muted),
+                  ),
+                ),
+              ],
+              if (rom != null) ...[
+                const SizedBox(width: 14),
+                SizedBox(
+                  width: compact ? 48 : 190,
+                  child: RomMiniBar(
+                    rom: rom,
+                    showBar: !compact,
+                    countWidth: 48,
+                    color: fg,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                RomMoreButton(
+                  onOpen: (pos) => _actions.showContextMenu(context, pos),
+                ),
+              ],
+            ],
+          ),
         );
-    final cardColor = isSelected
+      },
+    );
+    return _withMenu(
+      context,
+      UiFocusable(
+        onPressed: () => _onTap(context),
+        borderRadius: BorderRadius.zero,
+        focusScale: 1,
+        flourish: FocusFlourish.none,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(onTap: () => _onTap(context), child: body),
+        ),
+      ),
+    );
+  }
+
+  /// The grey line under the name: the file name, or for a game that isn't
+  /// matched the reason (in the warning colour for an error). Play mode hides
+  /// both.
+  Widget? _secondLine(UiTokens ui, Color? fg) {
+    if (gamingMode) return null;
+    final rom = row.rom;
+    String? text;
+    var warn = false;
+    if (rom == null) {
+      text = row.subtitle;
+    } else if (rom.status == RomStatus.supported || rom.isLocalOnly) {
+      text = row.subtitle != null && row.subtitle != row.title
+          ? row.subtitle
+          : null;
+    } else {
+      text = rom.status != RomStatus.unsupportedFormat
+          ? romStatusText(rom)
+          : DiscFormats.isNkit(rom.filePath)
+          ? FolderStrings.nkitUnsupported
+          : FolderStrings.compressedDiscNeedsDolphin;
+      warn =
+          rom.status == RomStatus.error ||
+          rom.status == RomStatus.unsupportedFormat;
+    }
+    if (text == null || text.isEmpty) return null;
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ui.body.copyWith(
+        fontSize: 13,
+        height: 17 / 13,
+        color: fg ?? (warn ? ui.warning : ui.muted),
+      ),
+    );
+  }
+
+  /// A storage row: 44px, the item's share of the level drawn as a bar behind
+  /// it, the 56x32 thumbnail, the name (and a grey note beside it), then the
+  /// size in bold and a chevron on folders.
+  Widget _storageCard(BuildContext context) {
+    final ui = context.ui;
+    final isFavorite = _isFavorite;
+    // Favorite rows are accent-filled, so their labels flip to ui.favoriteInk
+    // (the ground colour) to read against the fill.
+    final fg = isFavorite ? ui.favoriteInk : null;
+    final fill = isSelected
         ? ui.accent.withValues(alpha: 0.12)
         : isFavorite
         ? ui.favoriteFill
         : null;
-    // Favorite rows are accent-filled, so their labels flip to ui.favoriteInk
-    // (the ground colour) to read against the fill.
-    final fg = isFavorite ? ui.favoriteInk : null;
-    Widget body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: UiCard(
-        padding: EdgeInsets.zero,
-        color: cardColor,
-        flourish: FocusFlourish.jump, // rows: a light hop, not the tile tilt
-        onTap: () => _onTap(context),
-        child: _buildCardContent(context, ui, fg),
+    final fraction = row.sizeFraction;
+    // A matched ROM keeps its meta line under the name; a folder or file row
+    // puts its note on the same line.
+    final meta = row.rom == null ? null : _buildSubtitle(context, ui, fg);
+    final note = row.rom == null ? row.subtitle : null;
+    final title = Text(
+      row.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ui.body.copyWith(fontWeight: FontWeight.w600, color: fg),
+    );
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 10, 6),
+      child: Row(
+        children: [
+          if (groupColor != null) ...[
+            Container(width: 4, height: 32, color: groupColor),
+            const SizedBox(width: 8),
+          ],
+          _buildLeading(ui, size: 56, height: 32, showDot: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Flexible(child: title),
+                    if (note != null && note.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          note,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                            fontSize: 13,
+                            color: fg ?? ui.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                ?meta,
+              ],
+            ),
+          ),
+          if (row.scoreLabel != null) ...[
+            const SizedBox(width: 12),
+            Text(
+              row.scoreLabel!,
+              style: ui.mono.copyWith(fontSize: 13, color: fg),
+            ),
+          ],
+          if (row.sizeLabel != null) ...[
+            const SizedBox(width: 12),
+            Text(
+              row.sizeLabel!,
+              style: ui.mono.copyWith(fontWeight: FontWeight.w700, color: fg),
+            ),
+          ],
+          if (row.showChevron) ...[
+            const SizedBox(width: 8),
+            Icon(Icons.chevron_right, size: 16, color: fg ?? ui.muted),
+          ],
+        ],
       ),
     );
-
-    if (row.rom != null) {
-      final actions = _actions;
-      body = GestureDetector(
-        onSecondaryTapDown: (d) =>
-            actions.showContextMenu(context, d.globalPosition),
-        onLongPressStart: (d) =>
-            actions.showContextMenu(context, d.globalPosition),
-        child: body,
-      );
-    }
-
-    return body;
+    final body = Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      decoration: BoxDecoration(color: fill, borderRadius: ui.roundMd),
+      child: Stack(
+        children: [
+          if (fraction != null)
+            Positioned.fill(
+              top: 3,
+              bottom: 3,
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: fraction.clamp(0.0, 1.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: ui.surfaceAlt,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ),
+            ),
+          content,
+        ],
+      ),
+    );
+    return _withMenu(
+      context,
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: UiFocusable(
+          onPressed: () => _onTap(context),
+          borderRadius: ui.roundMd,
+          flourish: FocusFlourish.none,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => _onTap(context),
+              borderRadius: ui.roundMd,
+              child: body,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _onTap(BuildContext context) {
@@ -144,117 +427,33 @@ class RomRowTile extends StatelessWidget {
     }
   }
 
-  Widget _buildCardContent(BuildContext context, UiTokens ui, Color? fg) {
-    Widget content = groupColor == null
-        ? _tileContent(context, ui, fg)
-        : IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 4, color: groupColor),
-                Expanded(child: _tileContent(context, ui, fg)),
-              ],
-            ),
-          );
-
-    if (display.isStorage && row.sizeFraction != null) {
-      content = Stack(
-        children: [
-          Positioned.fill(
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: row.sizeFraction!.clamp(0.0, 1.0),
-              // The trough, so the proportion reads as a filled bar behind the
-              // row rather than a coloured highlight over it.
-              child: ColoredBox(color: ui.trough),
-            ),
-          ),
-          content,
-        ],
-      );
-    }
-
-    return content;
-  }
-
-  Widget _tileContent(BuildContext context, UiTokens ui, Color? fg) {
-    final chips = _chips(ui);
-    final subtitle = _buildSubtitle(context, ui, fg);
-    final title = Text(
-      row.title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: fg),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _buildLeading(ui),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Chips ride beside the title rather than on a line of their
-                // own; a long name pushes them to the next run instead of
-                // overflowing. Wrap bounds its children to the row width, so
-                // the title still ellipsises.
-                if (chips.isEmpty)
-                  title
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [title, ...chips],
-                  ),
-                ?subtitle,
-              ],
-            ),
-          ),
-          if (row.scoreLabel != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              row.scoreLabel!,
-              style: ui.mono.copyWith(fontSize: 13, color: fg),
-            ),
-          ],
-          if (display.isStorage && row.sizeLabel != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              row.sizeLabel!,
-              style: ui.mono.copyWith(fontSize: 12, color: fg),
-            ),
-          ],
-          if (display.isStorage && row.showChevron) ...[
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 18, color: fg ?? ui.text),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLeading(UiTokens ui) {
+  /// The thumbnail slot. The storage card marks selection with a dot on it;
+  /// a game row has its own check box instead.
+  Widget _buildLeading(
+    UiTokens ui, {
+    required double size,
+    double? height,
+    required bool showDot,
+  }) {
     Widget base;
     final rom = row.rom;
     if (leading != null) {
-      base = SizedBox(width: _art, height: _art, child: leading);
+      base = SizedBox(width: size, height: height ?? size, child: leading);
     } else if (rom == null) {
       base = const SizedBox.shrink();
     } else if (display.isStorage) {
       base = romStatusIcon(rom);
     } else {
-      base = RomThumb(rom: rom, size: _art, raArt: row.imageIcon);
+      base = ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: RomThumb(rom: rom, size: size, raArt: row.imageIcon),
+      );
     }
 
-    if (!isSelectMode) return base;
+    if (!isSelectMode || !showDot) return base;
     return SizedBox(
-      width: _art,
-      height: _art,
+      width: size,
+      height: height ?? size,
       child: Stack(
         children: [
           base,
@@ -280,30 +479,6 @@ class RomRowTile extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget? _buildProgress(BuildContext context, Color? fg) {
-    // Small screens (phones in any orientation, or any narrow window) drop the
-    // per-row bar: the row is too tight for a bar + label, and the earned/total
-    // read in the meta line already carries how far in the game is.
-    if (MediaQuery.sizeOf(context).shortestSide < kBreakCompact) return null;
-    if (display.isStorage ||
-        !playView.achievementCount ||
-        row.rom == null ||
-        row.earnedAchievements == null) {
-      return null;
-    }
-    if (!RomProgress.hasProgress(row.rom!)) return null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 5),
-      child: RomProgress(
-        rom: row.rom!,
-        barHeight: 4,
-        labelSize: 10,
-        inline: true,
-        colorOverride: fg,
       ),
     );
   }
@@ -367,13 +542,7 @@ class RomRowTile extends StatelessWidget {
       final achLabel = playView.achievementCount && total > 0
           ? CommonStrings.fraction(rom.earnedAchievements ?? 0, total)
           : null;
-      final meta = _metaLine(ui, [fileName, sizeLabel, achLabel], fg: fg);
-      final progress = _buildProgress(context, fg);
-      if (meta == null && progress == null) return null;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [?meta, ?progress],
-      );
+      return _metaLine(ui, [fileName, sizeLabel, achLabel], fg: fg);
     }
 
     // The row has the width for the fix, not just the diagnosis.
@@ -397,7 +566,7 @@ class RomRowTile extends StatelessWidget {
   }
 
   List<Widget> _chips(UiTokens ui) {
-    if (display.isStorage || row.rom == null) return [];
+    if (row.rom == null) return [];
     final rom = row.rom!;
     return [
       ?discBadge(row.discCount, ui, fileName: rom.fileName),

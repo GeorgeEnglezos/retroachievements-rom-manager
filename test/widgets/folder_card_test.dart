@@ -8,19 +8,24 @@ import 'package:rarm/widgets/folder_card.dart';
 
 void main() {
   Widget host(Widget child, {UiTokens? palette}) => MaterialApp(
-        theme: palette == null ? null : uiTheme(palette),
-        home: Scaffold(body: child),
-      );
+    theme: palette == null ? null : uiTheme(palette),
+    home: Scaffold(body: child),
+  );
 
-  testWidgets('unknown folder shows the generic logo, with no badge on it',
-      (tester) async {
-    await tester.pumpWidget(host(FolderCard(
-      name: 'Sega Genesis',
-      displayName: 'Sega Genesis',
-      stats: FolderStats(path: 'x', totalGames: 3),
-      consoleId: null,
-      onTap: () {},
-    )));
+  testWidgets('unknown folder shows the generic logo, with no badge on it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        FolderCard(
+          name: 'Sega Genesis',
+          displayName: 'Sega Genesis',
+          stats: FolderStats(path: 'x', totalGames: 3),
+          consoleId: null,
+          onTap: () {},
+        ),
+      ),
+    );
     expect(find.text('Sega Genesis'), findsOneWidget);
     // Falls back to the generic logo (an Image), not a bare help icon. The
     // unsupported systems now sit in their own Library block, so the front of
@@ -31,58 +36,76 @@ void main() {
 
   testWidgets('tapping calls onTap', (tester) async {
     var tapped = false;
-    await tester.pumpWidget(host(FolderCard(
-      name: 'SNES',
-      displayName: 'SNES',
-      stats: null,
-      consoleId: null,
-      onTap: () => tapped = true,
-    )));
+    await tester.pumpWidget(
+      host(
+        FolderCard(
+          name: 'SNES',
+          displayName: 'SNES',
+          stats: null,
+          consoleId: null,
+          onTap: () => tapped = true,
+        ),
+      ),
+    );
     await tester.tap(find.text('SNES'));
     expect(tapped, isTrue);
   });
 
-  testWidgets('console logo renders full-color (no theme tint)',
-      (tester) async {
-    await tester.pumpWidget(host(FolderCard(
-      name: 'Game Boy',
-      displayName: 'Game Boy',
-      stats: FolderStats(path: 'x', totalGames: 1),
-      consoleId: 4, // maps to a bundled asset -> Image.asset path
-      onTap: () {},
-    )));
+  testWidgets('console logo renders full-color (no theme tint)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        FolderCard(
+          name: 'Game Boy',
+          displayName: 'Game Boy',
+          stats: FolderStats(path: 'x', totalGames: 1),
+          consoleId: 4, // maps to a bundled asset -> Image.asset path
+          onTap: () {},
+        ),
+      ),
+    );
     // Logos are shown in their own colors now, not tinted to the theme ink.
     expect(tester.widget<Image>(find.byType(Image)).color, isNull);
   });
 
   testWidgets('shows subtitle under the name when provided', (tester) async {
-    await tester.pumpWidget(host(FolderCard(
-      name: 'PlayStation',
-      displayName: 'PlayStation',
-      stats: FolderStats(path: 'x', totalGames: 3),
-      consoleId: null,
-      subtitle: '3 folders',
-      onTap: () {},
-    )));
+    await tester.pumpWidget(
+      host(
+        FolderCard(
+          name: 'PlayStation',
+          displayName: 'PlayStation',
+          stats: FolderStats(path: 'x', totalGames: 3),
+          consoleId: null,
+          subtitle: '3 folders',
+          onTap: () {},
+        ),
+      ),
+    );
     expect(find.text('3 folders'), findsOneWidget);
   });
 
-  testWidgets('FolderRow shows everything the card keeps on its back',
-      (tester) async {
-    await tester.pumpWidget(host(FolderRow(
-      name: 'snes',
-      displayName: 'Super Nintendo',
-      stats: FolderStats(
-        path: 'x',
-        totalGames: 4,
-        totalSizeBytes: 2 * 1024 * 1024,
-        gamesWithAchievements: 2,
-        gamesScanned: 4,
-        lastScanned: DateTime(2026, 1, 1),
+  testWidgets('FolderRow shows everything the card keeps on its back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        FolderRow(
+          name: 'snes',
+          displayName: 'Super Nintendo',
+          stats: FolderStats(
+            path: 'x',
+            totalGames: 4,
+            totalSizeBytes: 2 * 1024 * 1024,
+            gamesWithAchievements: 2,
+            gamesScanned: 4,
+            lastScanned: DateTime(2026, 1, 1),
+          ),
+          consoleId: 3,
+          onTap: () {},
+        ),
       ),
-      consoleId: 3,
-      onTap: () {},
-    )));
+    );
     expect(find.text('Super Nintendo'), findsOneWidget);
     expect(find.text('snes'), findsOneWidget); // raw folder name
     expect(find.text('4 games'), findsOneWidget);
@@ -90,15 +113,20 @@ void main() {
     expect(find.text('50%'), findsOneWidget);
   });
 
-  testWidgets('FolderRow hides the folder name when it matches the label',
-      (tester) async {
-    await tester.pumpWidget(host(FolderRow(
-      name: 'Game Boy',
-      displayName: 'Game Boy',
-      stats: FolderStats(path: 'x', totalGames: 1),
-      consoleId: 4,
-      onTap: () {},
-    )));
+  testWidgets('FolderRow hides the folder name when it matches the label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        FolderRow(
+          name: 'Game Boy',
+          displayName: 'Game Boy',
+          stats: FolderStats(path: 'x', totalGames: 1),
+          consoleId: 4,
+          onTap: () {},
+        ),
+      ),
+    );
     expect(find.text('Game Boy'), findsOneWidget);
     expect(find.text('Not scanned yet'), findsOneWidget);
   });
@@ -117,32 +145,35 @@ void main() {
     }
 
     Widget card() => FolderCard(
-          name: 'psx',
-          displayName: 'PlayStation',
-          stats: FolderStats(path: 'x', totalGames: 3),
-          consoleId: null,
-          onTap: () {},
-        );
+      name: 'psx',
+      displayName: 'PlayStation',
+      stats: FolderStats(path: 'x', totalGames: 3),
+      consoleId: null,
+      onTap: () {},
+    );
     final onDark = await labelColor(UiTokens.dark, card());
-    final onLight = await labelColor(UiTokens.light, card());
+    final onLight = await labelColor(UiTokens.standard, card());
     expect(onDark, onLight);
-    expect(onDark, uiTheme(UiTokens.light).textTheme.bodyMedium!.color);
+    expect(onDark, uiTheme(UiTokens.standard).textTheme.bodyMedium!.color);
     expect(onDark, isNot(UiTokens.dark.text));
   });
 
-  testWidgets('FolderRow label keeps light ink under any palette',
-      (tester) async {
+  testWidgets('FolderRow label keeps light ink under any palette', (
+    tester,
+  ) async {
     Future<Color?> labelColor(UiTokens palette) async {
-      await tester.pumpWidget(host(
-        FolderRow(
-          name: 'psx',
-          displayName: 'PlayStation',
-          stats: FolderStats(path: 'x', totalGames: 3),
-          consoleId: null,
-          onTap: () {},
+      await tester.pumpWidget(
+        host(
+          FolderRow(
+            name: 'psx',
+            displayName: 'PlayStation',
+            stats: FolderStats(path: 'x', totalGames: 3),
+            consoleId: null,
+            onTap: () {},
+          ),
+          palette: palette,
         ),
-        palette: palette,
-      ));
+      );
       return tester
           .renderObject<RenderParagraph>(find.text('PlayStation'))
           .text
@@ -150,20 +181,29 @@ void main() {
           ?.color;
     }
 
-    expect(await labelColor(UiTokens.dark), await labelColor(UiTokens.light));
-    expect(await labelColor(UiTokens.dark),
-        uiTheme(UiTokens.light).textTheme.bodyMedium!.color);
+    expect(
+      await labelColor(UiTokens.dark),
+      await labelColor(UiTokens.standard),
+    );
+    expect(
+      await labelColor(UiTokens.dark),
+      uiTheme(UiTokens.standard).textTheme.bodyMedium!.color,
+    );
   });
 
   testWidgets('FolderRow tapping calls onTap', (tester) async {
     var tapped = false;
-    await tester.pumpWidget(host(FolderRow(
-      name: 'SNES',
-      displayName: 'SNES',
-      stats: null,
-      consoleId: null,
-      onTap: () => tapped = true,
-    )));
+    await tester.pumpWidget(
+      host(
+        FolderRow(
+          name: 'SNES',
+          displayName: 'SNES',
+          stats: null,
+          consoleId: null,
+          onTap: () => tapped = true,
+        ),
+      ),
+    );
     await tester.tap(find.text('SNES'));
     expect(tapped, isTrue);
   });

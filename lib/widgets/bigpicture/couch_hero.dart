@@ -1,69 +1,47 @@
 import 'package:flutter/material.dart';
 
-import '../../models/folder_stats.dart' show achievementFraction, compactCount;
+import '../../models/folder_stats.dart' show groupedCount;
 import '../../models/rom_result.dart';
 import '../../theme/ui_tokens.dart';
 import '../positioned_menu.dart';
 import '../ra_image.dart';
-import '../ui/ui_eyebrow.dart';
-import '../ui/ui_progress_bar.dart';
+import '../ui/ui_button.dart';
 import '../ui/ui_focusable.dart';
+import '../ui/ui_progress_bar.dart';
+import '../ui/ui_section_title.dart';
 import '../../strings.dart';
 
-/// The big-picture home's featured banner: full-bleed box art under a scrim,
-/// with the game's title, a mastery readout and a Play affordance. Focusable, so
-/// it's where controller focus lands first; A (ActivateIntent) opens the game.
-class CouchHero extends StatefulWidget {
+/// One of Home's two featured games under its section [title]: the in-game
+/// screenshot behind a dark left-to-right fade, the name, console and player
+/// count, the achievement bar with its count, then Play and Details, with the
+/// three-dot menu (not interested) in the card's top right corner.
+/// Right-click or long-press opens the same menu.
+class CouchHero extends StatelessWidget {
   final RomResult rom;
-  final VoidCallback onOpen;
-  // Right-click / long-press: dismiss this game so the next candidate takes
-  // its place here.
+  final String title;
+  final VoidCallback onPlay;
+  final VoidCallback onDetails;
+  // Dismiss this game so the next candidate takes its place here.
   final VoidCallback onIgnore;
-  final bool autofocus;
-  final String eyebrow;
-  // Explicit height from a parent that knows the real available space (the
-  // fitted desktop layout). Null falls back to the viewport-relative default,
-  // used by the compact/scrolling layout where there's no space to spare.
-  final double? height;
 
   const CouchHero({
     super.key,
     required this.rom,
-    required this.onOpen,
+    required this.title,
+    required this.onPlay,
+    required this.onDetails,
     required this.onIgnore,
-    this.autofocus = false,
-    this.eyebrow = HomeStrings.continuePlaying,
-    this.height,
   });
 
-  @override
-  State<CouchHero> createState() => _CouchHeroState();
-}
+  // The drawn text column: everything readable sits in the faded left part.
+  // 330 on the board's 1440 window, growing with a wider card up to 480 so a
+  // long name isn't cut while half the card stands empty.
+  static double textWidthFor(double cardInner) =>
+      (cardInner * 0.6).clamp(330.0, 480.0);
 
-class _CouchHeroState extends State<CouchHero> {
-  final _node = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _node.addListener(_onFocus);
-  }
-
-  // Focus only scrolls the banner into view; UiFocusZoom draws the highlight.
-  void _onFocus() {
-    if (!_node.hasFocus) return;
-    Scrollable.ensureVisible(context,
-        alignment: 0,
-        duration: UiMotion.medium,
-        curve: UiMotion.curve);
-  }
-
-  @override
-  void dispose() {
-    _node.removeListener(_onFocus);
-    _node.dispose();
-    super.dispose();
-  }
+  // What the name leaves free on the right for the corner menu button: its
+  // 32px plus the gap beside it.
+  static const double _menuRoom = 36;
 
   Future<void> _showMenu(BuildContext context, Offset position) async {
     final choice = await showPositionedMenu<String>(context, position, const [
@@ -73,136 +51,190 @@ class _CouchHeroState extends State<CouchHero> {
       ),
     ]);
     if (choice != 'ignore' || !context.mounted) return;
-    widget.onIgnore();
+    onIgnore();
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final rom = widget.rom;
-    // Big Picture always prefers the RA name (falling back to the file name only
-    // when there is no real title); it ignores the play-mode file-name setting.
-    final title = gameDisplayName(rom.gameTitle, rom.fileName);
+    final name = gameDisplayName(rom.gameTitle, rom.fileName);
     final total = rom.achievementCount ?? 0;
     final earned = rom.earnedAchievements ?? 0;
-    final frac = achievementFraction(earned, total);
-    final art = rom.heroArt;
+    final players = rom.numPlayersCasual ?? 0;
     final meta = [
-      rom.consoleName,
-      if (total > 0) HomeStrings.achievementProgress(earned, total),
-      if ((rom.numPlayersCasual ?? 0) > 0)
-        HomeStrings.players(compactCount(rom.numPlayersCasual!)),
-    ].whereType<String>().join(CommonStrings.dotSepWider);
-    // FittedBox below scales the readout down to whatever height lands here.
-    final h = widget.height ??
-        (MediaQuery.sizeOf(context).height * 0.24).clamp(180.0, 240.0);
+      ?rom.consoleName,
+      if (players > 0) HomeStrings.players(groupedCount(players)),
+    ].join(CommonStrings.listSep);
+    final art = rom.heroArt;
 
-    return FocusableActionDetector(
-      focusNode: _node,
-      autofocus: widget.autofocus,
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onOpen();
-          return null;
-        }),
-      },
-      child: UiFocusZoom(
-        child: GestureDetector(
-          onTap: widget.onOpen,
-          onSecondaryTapDown: (d) => _showMenu(context, d.globalPosition),
-          onLongPressStart: (d) => _showMenu(context, d.globalPosition),
-          child: SizedBox(
-            height: h,
-            child: ClipRRect(
-              borderRadius: ui.roundLg,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  art != null
-                      ? RaImage(url: raImageUrl(art), fit: BoxFit.cover)
-                      : DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [ui.accent, ui.accentAlt],
-                            ),
-                          ),
-                        ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          kScrim.withValues(alpha: 0.95),
-                          kScrim.withValues(alpha: 0.62),
-                          kScrim.withValues(alpha: 0.08),
-                        ],
-                        stops: const [0, 0.5, 0.9],
-                      ),
-                    ),
-                  ),
-                  // FittedBox(scaleDown) guarantees the readout never overflows a
-                  // short banner (small windows, large text scale); it only ever
-                  // shrinks to fit, so at normal sizes it renders at full size.
-                  Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.bottomLeft,
-                        // Fixed width, not a max: FittedBox scales by the
-                        // child's intrinsic width, so a variable one made the two
-                        // banners shrink by different amounts and land on
-                        // different type and bar sizes.
-                        child: SizedBox(
-                          width: 560,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              UiEyebrow(widget.eyebrow),
-                              const SizedBox(height: 14),
-                              Text(title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: ui.display.copyWith(
-                                      color: kOnScrim,
-                                      fontSize: 40,
-                                      height: 1.0)),
-                              if (meta.isNotEmpty) ...[
-                                const SizedBox(height: 12),
-                                Text(meta,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: ui.mono.copyWith(
-                                        color: kOnScrimMuted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500)),
-                              ],
-                              if (total > 0) ...[
-                                const SizedBox(height: 16),
-                                SizedBox(
-                                  width: 300,
-                                  child: UiProgressBar(
-                                    value: frac,
-                                    height: 7,
-                                    color: kOnScrimAccent,
-                                    trough: kOnScrim.withValues(alpha: 0.25),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+    final content = LayoutBuilder(builder: (context, c) {
+      final textWidth = textWidthFor(c.maxWidth);
+      return SizedBox(
+        height: 164,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Room on the right for the menu button in the card's corner; a
+            // longer name may run past the text column up to it.
+            Padding(
+              padding: const EdgeInsets.only(right: _menuRoom),
+              child: GestureDetector(
+                onTap: onDetails,
+                child: Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.body.copyWith(
+                        fontSize: 24,
+                        height: 30 / 24,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.24,
+                        color: kOnScrim)),
               ),
             ),
+            if (meta.isNotEmpty)
+              Text(meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(color: kOnScrimMuted)),
+            const Spacer(),
+            if (total > 0)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: textWidth),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: UiProgressBar.count(
+                          earned: earned,
+                          total: total,
+                          height: 16,
+                          color: ui.progress,
+                          trough: kOnScrim.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text.rich(
+                        TextSpan(
+                          text: '$earned',
+                          children: [
+                            TextSpan(
+                              text: '/$total',
+                              style: TextStyle(
+                                  color: kOnScrimMuted,
+                                  fontWeight: FontWeight.w500),
+                            ),
+                          ],
+                        ),
+                        style: ui.mono.copyWith(
+                            fontSize: 22,
+                            height: 26 / 22,
+                            fontWeight: FontWeight.w700,
+                            color: kOnScrim),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                _PlayButton(onPressed: onPlay),
+                const SizedBox(width: 8),
+                UiButton(label: HomeStrings.details, onPressed: onDetails),
+              ],
+            ),
+          ],
+        ),
+      );
+    });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        UiSectionTitle(title),
+        const SizedBox(height: 10),
+        GestureDetector(
+          onSecondaryTapDown: (d) => _showMenu(context, d.globalPosition),
+          onLongPressStart: (d) => _showMenu(context, d.globalPosition),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: kScrim,
+              border: Border.all(color: ui.hairline),
+              borderRadius: ui.roundLg,
+            ),
+            child: Stack(
+              children: [
+                if (art != null)
+                  Positioned.fill(
+                    child: RaImage(url: raImageUrl(art), fit: BoxFit.cover),
+                  ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          kScrim,
+                          kScrim,
+                          kScrim.withValues(alpha: 0.5),
+                          kScrim.withValues(alpha: 0.18),
+                        ],
+                        stops: const [0, 0.45, 0.78, 1],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(padding: const EdgeInsets.all(18), child: content),
+                // Level with the name's first line, the same inset as the
+                // padding's top, so it sits in the corner.
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: Builder(
+                    builder: (context) => _MoreButton(
+                      onPressed: () {
+                        final box = context.findRenderObject() as RenderBox;
+                        _showMenu(context,
+                            box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The light Play button that sits on the dark fade.
+class _PlayButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _PlayButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return UiFocusable(
+      onPressed: onPressed,
+      borderRadius: ui.roundMd,
+      flourish: FocusFlourish.none,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          decoration: BoxDecoration(color: kOnScrim, borderRadius: ui.roundMd),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.play_arrow, size: 16, color: kScrim),
+              const SizedBox(width: 8),
+              Text(HomeStrings.play,
+                  style: ui.labelCaps.copyWith(fontSize: 14, color: kScrim)),
+            ],
           ),
         ),
       ),
@@ -210,3 +242,31 @@ class _CouchHeroState extends State<CouchHero> {
   }
 }
 
+/// The 32px three-dot button at the end of the name line.
+class _MoreButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _MoreButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Tooltip(
+      message: HomeStrings.moreTooltip,
+      child: UiFocusable(
+        onPressed: onPressed,
+        borderRadius: ui.roundMd,
+        flourish: FocusFlourish.none,
+        child: GestureDetector(
+          onTap: onPressed,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration:
+                BoxDecoration(color: ui.primary, borderRadius: ui.roundMd),
+            child: Icon(Icons.more_horiz, size: 18, color: ui.onPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}

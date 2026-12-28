@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/folder_stats.dart' show formatBytes, groupedCount;
 import '../models/rom_result.dart';
 import '../services/home_dashboard.dart';
 import '../services/ignored_candidates.dart';
@@ -13,13 +14,15 @@ import '../services/settings_bus.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/bigpicture/couch_home.dart';
 import '../widgets/game_detail_dialog.dart';
+import '../widgets/page_header.dart';
+import '../widgets/rom_actions.dart';
 import '../widgets/ui/ui_focusable.dart';
 import '../strings.dart';
 
-/// The Home tab for Cleaning and Play modes. It loads the dashboard and opens a
-/// game's detail dialog on tap, then hands the layout to [CouchHome], the single
-/// Home component shared by every mode (Big Picture renders the same widget from
-/// its own shell). Browsing by system and scanning live on the Library tab.
+/// The Home tab for every mode. It loads the dashboard and owns the game
+/// actions, then hands the layout to [CouchHome]. On the desktop layout the
+/// page header sits on top, with the library totals as its subtitle. Browsing
+/// by system and scanning live on the Library tab.
 class DashboardScreen extends StatefulWidget {
   /// Sends the user to the Library tab (owned by the shell) from the empty
   /// state. Null falls back to a plain message.
@@ -104,8 +107,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         store: _store, onDeleted: _load, onPlaylistChanged: _load);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  void _play(RomResult rom) => RomActions(
+        rom: rom,
+        store: _store,
+        onDeleted: _load,
+        onPlaylistChanged: _load,
+      ).handle(context, 'play');
+
+  void _details(RomResult rom) => openRomDetails(context, rom,
+      store: _store, onDeleted: _load, onPlaylistChanged: _load);
+
+  Widget _body() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -113,7 +125,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (dash == null || !dash.hasContent) {
       return _EmptyDashboard(onOpenLibrary: widget.onOpenLibrary);
     }
-    return CouchHome(dashboard: dash, onOpen: _open, onIgnore: _ignore);
+    return CouchHome(
+      dashboard: dash,
+      store: _store,
+      onOpen: _open,
+      onPlay: _play,
+      onDetails: _details,
+      onIgnore: _ignore,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!context.hasSideMenuLayout) return _body();
+    final stats = _dash?.stats;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: HomeStrings.title,
+          subtitle: stats == null || stats.totalGames == 0
+              ? null
+              : HomeStrings.summary(
+                  games: groupedCount(stats.totalGames),
+                  systems: stats.systems,
+                  size: formatBytes(stats.totalSizeBytes),
+                  achievements: groupedCount(stats.achievementsEarned),
+                ),
+        ),
+        Expanded(child: _body()),
+      ],
+    );
   }
 }
 

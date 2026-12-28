@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import '../theme/ui_tokens.dart';
+import 'confirm_recycle_dialog.dart' show deleteActionLabel;
 import 'ui/ui_focusable.dart';
+import 'ui/ui_progress_bar.dart';
 import '../strings.dart';
 
-/// GB-styled bulk selection bar. Shows either delete progress or the selection
-/// count + bulk actions (favorites / playlist / delete / exclude / close).
-/// Null action callbacks hide their button.
+/// The floating selection bar, as drawn: "N selected", then Add to favorites,
+/// Add to playlist, Exclude from scans and the red Move to Recycle Bin, "Esc
+/// clears" and an X. While a delete runs it shows the progress instead. Null
+/// action callbacks hide their button.
 class BulkActionBar extends StatelessWidget {
   final int selectedCount;
   final bool deleting;
@@ -30,91 +33,134 @@ class BulkActionBar extends StatelessWidget {
     required this.onClose,
   });
 
-  /// Foreground on the two solid-filled buttons (purple favorite, red delete):
-  /// white reads cleanly on both fills in either palette.
-  static const Color _onFill = Color(0xFFFFFFFF);
-
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
     return Container(
       key: const ValueKey('bulk-bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      height: 48,
+      padding: const EdgeInsets.fromLTRB(18, 0, 8, 0),
+      // The raised grey bar with light buttons on it, as drawn.
       decoration: BoxDecoration(
         color: ui.surfaceAlt,
-        border: Border(bottom: BorderSide(color: ui.border, width: ui.borderWidth)),
+        borderRadius: ui.roundLg,
+        border: Border.all(color: ui.hairline, width: ui.borderWidth),
       ),
       child: deleting ? _deletingRow(ui) : _actionsRow(ui),
     );
   }
 
   Widget _deletingRow(UiTokens ui) => Row(
-        children: [
-          Text(FolderStrings.deletingProgress(deleteDone, deleteTotal),
-              style: ui.mono.copyWith(fontWeight: FontWeight.w900)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: LinearProgressIndicator(
-              value: deleteTotal == 0 ? null : deleteDone / deleteTotal,
-              color: ui.accent,
-              backgroundColor: ui.trough,
-            ),
-          ),
-        ],
-      );
+    children: [
+      Text(
+        FolderStrings.deletingProgress(deleteDone, deleteTotal),
+        style: ui.body.copyWith(fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: UiProgressBar(
+          value: deleteTotal == 0 ? 0 : deleteDone / deleteTotal,
+          segments: 20,
+        ),
+      ),
+      const SizedBox(width: 10),
+    ],
+  );
 
   Widget _actionsRow(UiTokens ui) => Row(
-        children: [
-          Text(FolderStrings.selectedCount(selectedCount),
-              style: ui.mono.copyWith(fontWeight: FontWeight.w900)),
-          const Spacer(),
-          if (onFavorites != null)
-            _btn(ui, Icons.favorite, FolderStrings.favoritesAction, onFavorites,
-                fill: kFavoriteColor),
-          if (onPlaylist != null)
-            _btn(ui, Icons.playlist_add, FolderStrings.playlistAction, onPlaylist),
-          _btn(ui, Icons.delete_outline, FolderStrings.deleteAction, onDelete, fill: kDangerColor),
-          if (onExclude != null) _btn(ui, Icons.block, FolderStrings.excludeAction, onExclude),
-          UiFocusZoom(
-            child: IconButton(
-              icon: Icon(Icons.close, size: 18, color: ui.text),
-              // The only bare icon on the bar; the rest carry visible text.
-              tooltip: FolderStrings.clearSelection,
-              visualDensity: VisualDensity.compact,
-              onPressed: onClose,
-            ),
-          ),
-        ],
-      );
-
-  Widget _btn(UiTokens ui, IconData icon, String label, VoidCallback? onTap,
-      {Color? fill}) {
-    // Favorite (purple) and Delete (red) are solid filled buttons with white
-    // text so they read cleanly against the bar instead of clashing.
-    if (fill != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: UiFocusZoom(
-          child: TextButton.icon(
-            icon: Icon(icon, size: 16, color: _onFill),
-            label: Text(label,
-                style: ui.labelCaps.copyWith(color: _onFill, fontWeight: FontWeight.w900)),
-            style: TextButton.styleFrom(
-              backgroundColor: fill,
-              shape: RoundedRectangleBorder(borderRadius: ui.roundMd),
-            ),
-            onPressed: onTap,
+    children: [
+      Text(
+        FolderStrings.selectedCount(selectedCount),
+        style: ui.body.copyWith(fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(width: 10),
+      // Scrolls sideways where a narrow window can't fit every button.
+      Expanded(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              if (onFavorites != null)
+                _BarButton(
+                  label: FolderStrings.favoritesAction,
+                  onTap: onFavorites!,
+                ),
+              if (onPlaylist != null)
+                _BarButton(
+                  label: FolderStrings.playlistAction,
+                  onTap: onPlaylist!,
+                ),
+              if (onExclude != null)
+                _BarButton(
+                  label: FolderStrings.excludeAction,
+                  onTap: onExclude!,
+                ),
+              _BarButton(
+                label: deleteActionLabel,
+                onTap: onDelete,
+                danger: true,
+              ),
+            ],
           ),
         ),
-      );
-    }
-    final color = onTap == null ? ui.muted : ui.text;
-    return UiFocusZoom(
-      child: TextButton.icon(
-        icon: Icon(icon, size: 16, color: color),
-        label: Text(label,
-            style: ui.labelCaps.copyWith(color: color, fontWeight: FontWeight.w900)),
+      ),
+      const SizedBox(width: 10),
+      Text(
+        FolderStrings.escClears,
+        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+      ),
+      const SizedBox(width: 6),
+      UiFocusZoom(
+        child: IconButton(
+          icon: Icon(Icons.close, size: 16, color: ui.text),
+          // The only bare icon on the bar; the rest carry visible text.
+          tooltip: FolderStrings.clearSelection,
+          visualDensity: VisualDensity.compact,
+          onPressed: onClose,
+        ),
+      ),
+    ],
+  );
+}
+
+/// A 32px light bar button on the bar's raised fill. [danger] is the red one, outlined.
+class _BarButton extends StatelessWidget {
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+
+  const _BarButton({
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: UiFocusable(
         onPressed: onTap,
+        borderRadius: ui.roundMd,
+        flourish: FocusFlourish.none,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 32,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              color: ui.surface,
+              borderRadius: ui.roundMd,
+              border: danger ? Border.all(color: ui.danger, width: 1.5) : null,
+            ),
+            child: Text(
+              label,
+              style: ui.body.copyWith(color: danger ? ui.danger : ui.text),
+            ),
+          ),
+        ),
       ),
     );
   }

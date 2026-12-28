@@ -72,7 +72,9 @@ class GameEntry {
         noMatch: noMatch ?? this.noMatch,
         lastScanned: lastScanned ?? this.lastScanned,
         gameInfo: gameInfo ?? this.gameInfo,
-        progress: progress ?? this.progress,
+        progress:
+            progress?.keepingAwardDate(this.progress?.highestAwardDate) ??
+                this.progress,
         hashConsoleId: hashConsoleId ?? this.hashConsoleId,
       );
 

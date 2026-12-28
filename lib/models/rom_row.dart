@@ -97,14 +97,16 @@ class RomRow {
   }
 
   /// [title] overrides the item's folder/file name (system rows show the
-  /// display name instead).
+  /// display name instead); [subtitle] is the grey note beside it.
   factory RomRow.fromTreemap(TreemapItem item,
           {required double fraction,
           required bool isFolder,
           String? title,
+          String? subtitle,
           VoidCallback? onTap}) =>
       RomRow(
         title: title ?? item.label,
+        subtitle: subtitle,
         filePath: isFolder ? null : item.path,
         sizeBytes: item.bytes,
         sizeFraction: fraction,

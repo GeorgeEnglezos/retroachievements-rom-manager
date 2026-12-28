@@ -7,7 +7,6 @@
 abstract final class CommonStrings {
   static const dotSep = ' · ';
   static const dotSepWide = '  ·  ';
-  static const dotSepWider = '   ·   ';
   static const listSep = ', ';
   static const pathSep = ' / ';
   static const noValue = '-';
@@ -17,20 +16,47 @@ abstract final class CommonStrings {
   static String version(String version) => 'v$version';
 }
 
-/// App shell: nav, update banner, gamepad hints, scan progress bar.
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// App shell: nav, side menu, update banner, scan progress bar.
 abstract final class ShellStrings {
   // -- Nav
-  static const navHome = 'HOME';
-  static const navLibrary = 'LIBRARY';
-  static const navPlayNext = 'PLAY NEXT';
-  static const navCull = 'CULL';
-  static const navStorage = 'STORAGE';
-  static const navLogs = 'LOGS';
-  static const navSettings = 'SETTINGS';
+  static const navHome = 'Home';
+  static const navLibrary = 'Library';
+  static const navPlayNext = 'Play next';
+  static const navCull = 'Cull';
+  static const navStorage = 'Storage';
+  static const navLogs = 'Logs';
+  static const navSettings = 'Settings';
   static String shortcutLaunchFailed(String err) =>
       "Couldn't launch shortcut: $err";
-  static const appName = 'RARM';
   static const author = 'by George Englezos';
+
+  // -- Side menu
+  static const groupPlay = 'Play';
+  static const groupMaintenance = 'Maintenance';
+  static const menuShortcut = 'Ctrl+B';
+  static const hideMenuTooltip = 'Hide main menu (Ctrl+B)';
+  static const showMenuTooltip = 'Show main menu (Ctrl+B)';
+  static const updatingLibrary = 'Updating library';
+  static String newFilesNotice(int n) =>
+      '$n new ${n == 1 ? 'file' : 'files'} found since the last scan. ';
+  static String versionOut(String version) => 'Version $version is out. ';
+  static const getUpdate = 'Get update';
+  static const skipVersionTooltip = 'Skip this version';
 
   // -- Update banner
   static String browserOpenFailed(String url) =>
@@ -40,14 +66,6 @@ abstract final class ShellStrings {
   static const getUpdateButton = 'GET IT';
   static const hideUpdateTooltip = 'Hide until the next release';
 
-  // -- Gamepad hints
-  static const navigateGlyph = '↕↔';
-  static const navigateHint = 'Navigate';
-  static const selectGlyph = 'A';
-  static const selectHint = 'Select';
-  static const backGlyph = 'B';
-  static const backHint = 'Back';
-
   // -- Scan progress bar
   static const cancelling = 'Cancelling…';
   static const cancel = 'Cancel';
@@ -56,54 +74,59 @@ abstract final class ShellStrings {
 /// Setup wizard, restore backup, pick library folder.
 abstract final class WizardStrings {
   // -- Wizard frame
+  static const setupTitle = 'Set up RARM';
   static const skipSetup = 'Skip setup';
-  static const backButton = 'BACK';
-  static const continueButton = 'CONTINUE';
-  static const laterButton = 'LATER';
-  static const startScanButton = 'START SCAN';
-  static const stepWelcome = 'WELCOME';
-  static const stepAccount = 'ACCOUNT';
-  static const stepStyle = 'STYLE';
-  static const scan = 'SCAN';
+  static const backButton = 'Back';
+  static const continueButton = 'Continue';
+  static const laterButton = 'Later';
+  static const startScanButton = 'Start scan';
+  static const stepWelcome = 'Welcome';
+  static const stepAccount = 'Account';
+  static const stepLibrary = 'Library';
+  static const stepStyle = 'Style';
+  static const scan = 'Scan';
+  static String stepOf(int step, int total) => 'Step $step of $total';
   static String stepSemantics(int step, int total, String name) =>
       'Step $step of $total, $name';
 
   // -- Welcome step
-  static const welcomeTitle = 'Welcome to Retroachievements Rom Manager';
+  static const welcomeTitle = 'Welcome to RARM';
   static const welcomeBody =
-      'This app helps you clean up your ROM library and acts as an emulation frontend. '
-      'It scans your game folder, works out which game each file is, and matches it '
-      'against RetroAchievements.';
+      'RARM scans your ROM folder and looks each game up on '
+      'RetroAchievements. It shows which games you are close to mastering and '
+      'which ones you could delete.';
   static const welcomeSetupCovers =
-      'Setup covers your RetroAchievements account, your ROM folder, '
-      'how the app looks, and a first scan.';
+      'Setup takes about two minutes. You add your account and library folder, '
+      'pick a look and run the first scan.';
   static const welcomeRestoreHint =
       'Moving from another PC? Restore a backup instead.';
-  static const restoreFromBackupButton = 'RESTORE FROM BACKUP';
+  static const restoreFromBackupButton = 'Restore from backup';
 
   // -- Style step
-  static const styleTitle = 'Make it yours';
-  static const styleBody = 'All of this can be changed later in Settings.';
-  static const modeLabel = 'MODE';
-  static const themeLabel = 'THEME';
-  static const uiScaleLabel = 'UI SCALE';
+  static const styleTitle = 'Pick a style';
+  static const modeLabel = 'Mode';
+  static const modeNote =
+      'Cleaning shows every tool. Kiosk is browse and play only.';
+  static const themeLabel = 'Theme';
+  static const uiScaleLabel = 'UI scale';
+  static const uiScaleNote = 'You can change all of this later in Settings.';
 
   // -- Credentials step
   static const credentialsMissing =
       'Enter both your username and your Web API key.';
   static const credentialsRejected =
-      "We couldn't sign in with that username and key. "
-      'Check both and try again.';
+      "Couldn't sign in. Check the username and key.";
   static const accountTitle = 'Your RetroAchievements account';
   static const accountBody =
-      'The app reads your achievement progress with a free Web API key. '
-      'Open your RetroAchievements settings while signed in and copy the '
-      'key from the Applications tab.';
-  static const getApiKeyButton = 'GET MY API KEY';
+      'RARM reads your progress with your username and your Web API key. '
+      'The key stays on this computer.';
+  static const getApiKeyButton = 'Get my API key';
+  static const getApiKeyNote =
+      'Opens your RetroAchievements settings page, where the key is listed.';
   static const usernameLabel = 'Username';
   static const apiKeyLabel = 'Web API key';
-  static const checkingButton = 'CHECKING…';
-  static const verifyButton = 'VERIFY';
+  static const checkingButton = 'Checking…';
+  static const verifyButton = 'Verify';
   static String signedInAs(String username) => 'Signed in as $username.';
 
   // -- Folder step
@@ -113,34 +136,34 @@ abstract final class WizardStrings {
       'game${games == 1 ? '' : 's'} across $systems '
       'system${systems == 1 ? '' : 's'}.';
   static const scrapedExplainer =
-      'This app primarily uses RetroAchievements for images and game '
-      'details. It also recognises media and metadata from Skraper, '
-      "and will show those alongside RA's.";
+      'RARM uses their box art, screenshots and descriptions for games that are '
+      'missing them. It changes nothing in the folder.';
   static const autoDetect = 'Auto-detect';
-  static const folderTitle = 'Your ROM folder';
+  static const folderTitle = 'Your library';
   static const folderBody =
-      'Pick the parent folder that holds all your consoles. Each '
-      'subfolder is hashed as the console shown next to it. Correct any '
-      'the app guessed wrong, and hide any you do not want scanned. '
-      'Folders with zero roms are hidden in the app by default';
-  static const pickFolderButton = 'PICK FOLDER';
-  static const changeFolderButton = 'CHANGE FOLDER';
+      'One subfolder per system. Untick the folders you do not want scanned.';
+  static const pickFolderButton = 'Pick folder';
+  static const changeFolderButton = 'Change folder';
   static const noFolderPicked = 'No folder picked yet.';
   static const noSubfolders = 'No subfolders found in that folder.';
-  static const folderColumn = 'FOLDER';
+  static const foldersHeading = 'Folders';
+  static String foldersSummary(int found, int scanned) =>
+      '$found found, $scanned will be scanned';
+  static const folderColumn = 'Folder';
+  static const consoleColumn = 'Console';
   static const excludedFolder = 'Excluded, not scanned';
   static const counting = 'counting…';
   static String romCount(int count) => '$count ROM${count == 1 ? '' : 's'}';
 
   // -- First scan step
-  static const readyTitle = 'Ready to scan';
-  static const readyBody =
-      'The scan reads every ROM to work out which game it is, then asks '
-      'RetroAchievements what it knows about that game and how far you '
-      'have got with it.';
+  static const readyTitle = 'Ready for the first scan';
+  static String readyBody(String? folder) =>
+      'RARM now reads every file in ${folder ?? 'your library'}, works out '
+      'which game it is and looks it up on RetroAchievements. On a large '
+      'library this can take a while.';
   static const readyDuration =
-      'On a large library this takes a while. You can stop it at any '
-      'point. Systems that already finished are skipped next time.';
+      'You can keep using the app while it runs. Progress shows in the side '
+      'menu, where you can cancel at any time.';
 
   // -- Restore backup
   static const restoreConfirmTitle = 'Restore from backup?';
@@ -156,7 +179,8 @@ abstract final class WizardStrings {
       'Close and reopen the app to load the backup. Using '
       'it before then can overwrite what was just restored.';
   static const notABackup = 'That zip is not a RARM backup.';
-  static const restoreFailed = 'Restore failed, see the log for details.';
+  static const restoreFailed =
+      'Restore failed. See the log for details.';
 
   // -- Pick library folder
   static const grantFilesAccess =
@@ -177,34 +201,49 @@ abstract final class HomeStrings {
   static const goToLibrary = 'Go to Library';
 
   // -- Couch home
+  static const title = 'Home';
+  static String summary({
+    required String games,
+    required int systems,
+    required String size,
+    required String achievements,
+  }) =>
+      '$games games in $systems ${systems == 1 ? 'system' : 'systems'}, '
+      '$size. $achievements achievements earned.';
   static const libraryEmpty = 'Your library fills up as you play.';
   static const rowJumpBackIn = 'Jump back in';
   static const rowClosestToMastery = 'Closest to mastery';
-  static const rowPopularUnplayed = 'Popular & unplayed';
-  static const mastery = 'MASTERY';
-  static const closestToBeat = 'CLOSEST TO BEAT';
+  static const rowPopularUnplayed = 'Popular and unplayed';
+  static const mastery = 'Closest to mastery';
+  static const closestToBeat = 'Closest to beat';
 
   // -- Couch hero
-  static const continuePlaying = 'CONTINUE PLAYING';
   static const notInterested = 'Not interested, show next';
-  static String achievementProgress(int earned, int total) =>
-      '$earned/$total achievements';
+  static const moreTooltip = 'More';
+  static const gameActionsTooltip = 'Game actions';
+  static const play = 'Play';
+  static const details = 'Details';
   static String players(String count) => '$count players';
 
   // -- Console browser
   static const nothingHere = 'Nothing here yet.';
-  static const allConsoles = 'All Consoles';
   static String gameCount(int count) =>
       '$count '
       '${count == 1 ? 'game' : 'games'}';
-  static const pickSystemPrompt = 'Pick a system to see its top games';
 
   // -- Unlock history
   static const unlocksLoadFailed = "Couldn't load unlocks.";
   static const noUnlocks =
       'No recent unlocks yet. Earn achievements and they show up '
       'here.';
-  static const recentUnlocks = 'RECENT UNLOCKS';
+  static const recentUnlocks = 'Recent unlocks';
+  static String unlockLine(String game, DateTime? date) {
+    if (date == null) return game;
+    final d = date.toLocal(); // RA dates parse as UTC
+    return '$game, ${_months[d.month - 1]} ${d.day}, '
+        '${d.hour.toString().padLeft(2, '0')}:'
+        '${d.minute.toString().padLeft(2, '0')}';
+  }
 
   // -- Dashboard stats
   static const statGames = 'Games';
@@ -219,6 +258,15 @@ abstract final class PlayNextStrings {
   static const emptyMessage =
       'No supported games with achievement data yet. '
       'Fetch some systems first.';
+  static const subtitle =
+      'Pick a system to see its most played games on RetroAchievements';
+  static String topByPlayers(int n) => 'Top $n by players';
+  static String gameCount(String count, int n) =>
+      '$count ${n == 1 ? 'game' : 'games'}';
+  static const footnote =
+      'Only games matched on RetroAchievements are counted. Folders without '
+      'a known console are under Other.';
+  static const players = 'players';
 }
 
 /// Library tab: systems list, folder cards, search.
@@ -238,7 +286,7 @@ abstract final class LibraryStrings {
   // -- Grid
   static const pickFolderPrompt = 'Pick a folder to browse subfolders.';
   static String folderCount(int count) => '$count folders';
-  static String gameCount(int count) => '$count games';
+  static String gameCount(int count) => '$count ${count == 1 ? 'game' : 'games'}';
 
   // -- Folder card
   static const notScannedYet = 'Not scanned yet';
@@ -278,8 +326,8 @@ abstract final class LibraryStrings {
   static String removeMissingBody(List<String> missing) =>
       'These folders are not on disk right now:\n\n'
       '${missing.join('\n')}\n\n'
-      'Their scan results will be deleted. If one of these is on a drive '
-      'that is currently unplugged, cancel and plug it back in first.';
+      'RARM will delete their scan results. If one is on an unplugged drive, '
+      'cancel and plug it in first.';
   static const removeButton = 'Remove';
   static String removedMissing(int count) =>
       'Removed $count missing system${count == 1 ? '' : 's'}.';
@@ -311,8 +359,9 @@ abstract final class LibraryStrings {
   // -- Scraped import
   static const scrapedDataTitle = 'Scraped data found';
   static String scrapedDataBody(int found) =>
-      'Found gamelist.xml (skraper) for $found '
-      'folder(s). Import artwork & details to fill gaps?';
+      'Found a Skraper gamelist.xml in $found '
+      '${found == 1 ? 'folder' : 'folders'}. Import its artwork and details '
+      'for games that are missing them?';
   static const skipButton = 'Skip';
   static const importButton = 'Import';
 
@@ -323,13 +372,33 @@ abstract final class LibraryStrings {
   static const groupedListTooltip = 'Grouped list';
   static const refreshResultsTooltip = 'Refresh results';
   static String nothingFound(String query) => 'Nothing found for "$query"';
-  static String searchGroupLabel(String name, int count) =>
-      '$name · $count ${count == 1 ? "result" : "results"}';
   static String searchSystemSubtitle(String name, int count) =>
       '$name · $count ${count == 1 ? 'game' : 'games'}';
   static String excludedFiles(int count) =>
       'Excluded $count file${count == 1 ? '' : 's'}';
+  static String searchSummary(String query, int systems, int games) =>
+      '${systems + games} result${systems + games == 1 ? '' : 's'} for '
+      '"$query": ${_n(systems, 'system')}, ${_n(games, 'game')}';
+  static String excludeTag(String term) => 'Not "$term"';
+  static String resultCount(int n) => _n(n, 'result');
   static const progressSynced = 'Progress synced';
+
+  // -- Desktop library (header, toolbar, sections, cards)
+  static String summary(String games, int systems, String size) =>
+      '$games games in ${_n(systems, 'system')}, $size';
+  static const sortFolders = 'Sort folders';
+  static const scanHealth = 'Scan health';
+  static const playlistsNote = 'Playlists';
+  static String systemCount(int n) => _n(n, 'system');
+  static String systemsNote(int n) =>
+      '${_n(n, 'system')}. Each bar counts the games with achievements '
+      'out of all games in the folder.';
+  static String unsupportedNote(int n) =>
+      '${_n(n, 'folder')}, nothing to earn here';
+  static const noAchievementsToEarn = 'No achievements to earn';
+  static String actionsFor(String name) => 'Actions for $name';
+
+  static String _n(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
   static String syncProgressFailed(Object e) => 'Failed to sync progress: $e';
 }
 
@@ -363,8 +432,7 @@ abstract final class FetchStrings {
       'already identified.';
   static const refreshListsTitle = 'Force refresh RA game lists';
   static String refreshListsSubtitle(int days) =>
-      'Normally re-pulled on their own every '
-      '$days days.';
+      'RARM already refreshes them every $days days.';
   static const updateButton = 'Update';
 
   // -- Android disc hashing dialog
@@ -389,13 +457,27 @@ abstract final class ScanHealthStrings {
   static const unsupported = 'Unsupported';
   static const notFetched = 'Not fetched';
   static const withProgress = 'With progress';
-  static String summary(String size, int supportedPercent) =>
-      'Total size: $size'
-      '   ·   Supported $supportedPercent% '
-      'of looked-up games';
+  static String headerSummary(String roms, int systems) =>
+      '$roms ROMs in $systems ${systems == 1 ? 'system' : 'systems'}';
+  static String supportedHeadline(int percent) =>
+      'Supported: $percent% of looked-up games';
+  static String supportedDetail(String supported, String lookedUp) =>
+      '$supported of $lookedUp games that were checked on RetroAchievements';
+  static const totalSize = 'Total size';
+  static String percent(int p) => '$p%';
+  static String filesFoundIn(String folder) =>
+      folder.isEmpty ? 'Files found' : 'Files found in $folder';
+  static const supportedNote = 'Matched, with achievements';
+  static const unsupportedNote = 'Looked up, not on RetroAchievements';
+  static const notFetchedNote = 'Not looked up yet';
+  static const withProgressNote =
+      'Games where you earned an achievement';
+  static const systemsNote = 'Folders in your library';
 
   // -- Export report
   static const exportReport = 'Export report';
+  static const exportReportHint =
+      'Everything above for the whole library, saved as a file.';
   static const csv = 'CSV';
   static const json = 'JSON';
   static const markdown = 'Markdown';
@@ -406,9 +488,8 @@ abstract final class ScanHealthStrings {
   // -- Export one system
   static const exportOneSystem = 'Export one system';
   static const exportOneSystemHint =
-      'A game list for a single system, with the fields and order you pick.';
-  static const exportSystemButton = 'Export system…';
-  static const exportSystemTitle = 'Export system';
+      'One system as CSV, Markdown or PDF, with the fields you pick.';
+  static const exportSystemButton = 'Export system...';
   static const systemLabel = 'System';
   static const fieldsLabel = 'Fields';
   static const hasAchievements = 'Has achievements';
@@ -423,7 +504,7 @@ abstract final class ScanHealthStrings {
 abstract final class FolderStrings {
   // -- Fetch and sync
   static const unknownConsoleMapping =
-      'Unknown console for this folder. Set it in Settings → System mapping.';
+      'Unknown console for this folder. Set it in Settings, under Systems.';
   static const thisSystem = 'This system';
   static String notOnRetroAchievements(String name) =>
       "$name isn't on RetroAchievements, so there is nothing to fetch.";
@@ -447,11 +528,20 @@ abstract final class FolderStrings {
   static String achievementCount(int n) =>
       '$n achievement${n == 1 ? '' : 's'}';
 
+  // -- Header
+  static const crumbLibrary = 'Library /';
+  static const raGameList = 'Game list on RetroAchievements';
+  static String shownSummary(int shown, int total, String size) =>
+      '$shown of $total games shown, $size';
+
   // -- Toolbar
-  static const hideSearchAndFilters = 'Hide search & filters';
-  static const showSearchAndFilters = 'Show search & filters';
   static const searchHint = 'Search name or title';
   static const sortLabel = 'SORT';
+  static const highFirst = 'High first';
+  static const lowFirst = 'Low first';
+  static const tileSize = 'Tile size';
+  static const listLayout = 'List';
+  static const gridLayout = 'Grid';
   static const duplicatesToggle = 'Duplicates';
   static const hotToggle = 'Hot';
   static const filtersButton = 'Filters';
@@ -468,18 +558,52 @@ abstract final class FolderStrings {
   static String deletingProgress(int done, int total) =>
       'Deleting $done of $total…';
   static String selectedCount(int count) => '$count selected';
-  static const favoritesAction = 'Favorites';
-  static const playlistAction = 'Playlist';
-  static const deleteAction = 'Delete';
-  static const excludeAction = 'Exclude';
+  static const favoritesAction = 'Add to favorites';
+  static const playlistAction = 'Add to playlist';
+  static const deleteAction = 'Move to Recycle Bin';
+  static const excludeAction = 'Exclude from scans';
+  static const escClears = 'Esc clears';
   static const clearSelection = 'Clear selection';
+  static const gameActions = 'Game actions';
+
+  // -- Bulk delete confirmation
+  static String recycleFilesTitle(int n) =>
+      'Move $n file${n == 1 ? '' : 's'} to the Recycle Bin?';
+  static String deleteFilesTitle(int n) =>
+      'Delete $n file${n == 1 ? '' : 's'} permanently?';
+  static String recycleFilesBody(String size) =>
+      'These files go to the Recycle Bin, $size in total. '
+      'You can put them back from there.';
+  static String deleteFilesBody(String size) =>
+      'These files are deleted for good, $size in total.';
+
+  // -- Grouped listing
+  static String groupSummary(int games, String size) =>
+      '$games game${games == 1 ? '' : 's'}, $size';
 }
 
 /// Filter panel, active filter chips, progress labels.
 abstract final class FilterStrings {
   // -- Filter panel
+  static const panelTitle = 'Filters';
+  static const clearAll = 'Clear all';
+  static const allMustMatch = 'All filters must match';
+  static const panelShortcut = 'Ctrl+Alt+B';
+  static const hidePanel = 'Hide filter side bar (Ctrl+Alt+B)';
+  static const showPanel = 'Show filter side bar (Ctrl+Alt+B)';
+  static String sectionJump(String section, int n) =>
+      '$section filters (Alt+$n)';
+  static const showAll = 'Show all';
+  static const only = 'Only';
+  static const exclude = 'Exclude';
+
+  // -- Status choices
   static const statusSection = 'Status';
-  static const noAchievements = 'No achievements';
+  static const matched = 'Matched';
+  static const notOnRa = 'Not on RetroAchievements';
+  static const notFetched = 'Not fetched';
+  static const error = 'Error';
+  static const matchedNoSet = 'Matched, set has none yet';
   static const progressSection = 'Progress';
   static const genreSection = 'Genre';
   static const tagsSection = 'Tags';
@@ -504,6 +628,8 @@ abstract final class PlaylistStrings {
   // -- Toolbar
   static const listLayout = 'List';
   static const bySystemLayout = 'By system';
+  static const trashNote =
+      'Nothing is deleted until you choose Move to Recycle Bin.';
 
   // -- New playlist dialog
   static const newPlaylistTitle = 'New playlist';
@@ -526,7 +652,15 @@ abstract final class CullStrings {
   // -- Cull screen
   static const noScannedSystems =
       'No scanned systems yet. Scan your library first.';
-  static String decidedCount(int done, int total) => '$done / $total decided';
+  static String decidedCount(int done, int total) => '$done/$total decided';
+  static String allDecided(int total) => 'All $total decided';
+  static const done = 'Done';
+  static String headerSummary(
+          String decided, String games, int done, int consoles) =>
+      '$decided of $games games decided, $done of $consoles consoles done';
+  static const intro =
+      'Pick a console, then keep, trash or favorite each game. Trashed games go '
+      'to the Trash playlist. RARM deletes nothing until you delete it there.';
 
   // -- Deck
   static const startOverTitle = 'Start over?';
@@ -541,34 +675,56 @@ abstract final class CullStrings {
   static const everyConsoleDone = 'Every console is done.';
   static String nextConsole(String next) => 'Next: $next';
   static const undoLastCard = 'Undo last card';
-  static const undoAction = 'UNDO';
-  static const trashAction = 'TRASH';
+  static const undoAction = 'Undo';
+  static const trashAction = 'Trash';
   static const trashHint =
-      'Moved to the Trash playlist. Nothing is deleted; '
-      'review and delete from there.';
-  static const favoriteAction = 'FAVORITE';
-  static const keepAction = 'KEEP';
+      'Moved to the Trash playlist. The file stays until you delete it from '
+      'that list.';
+  static const favoriteAction = 'Favorite';
+  static const keepAction = 'Keep';
+  static const keyLeft = 'Left';
+  static const keyRight = 'Right';
+  static const swipeLeftToTrash = 'Swipe left\nto trash';
+  static const swipeRightToKeep = 'Swipe right\nto keep';
+  static const crumbCull = 'Cull /';
+  static const decided = 'decided';
 
   // -- Card
-  static const searchGoogle = 'Google';
+  static const searchGoogle = 'Search Google';
   static const gameDetails = 'Details';
-  static const achievementsLabel = 'ACHIEVEMENTS';
-  static String points(int points) => '$points pts';
+  static const achievementsLabel = 'Achievements';
+  static String toGo(int remaining) => '$remaining to go';
   static String players(String count) => '$count players';
 }
 
 /// Storage screen.
 abstract final class StorageStrings {
-  static const allSystems = 'ALL SYSTEMS';
-  static const noScannedSizes = 'NO SCANNED SIZES YET. SCAN A FOLDER FIRST';
-  static const back = 'BACK';
-  static const compressionTitle = 'COMPRESSION ADVISOR';
+  static const allSystems = 'All systems';
+  static const noScannedSizes = 'No scanned sizes yet. Scan a folder first.';
+  static const back = 'Back';
+  static const largestFirst =
+      'Largest first. Open a system to see its folders and files.';
+  static String headerSummary(String size, int systems) =>
+      '$size in $systems ${systems == 1 ? 'system' : 'systems'}';
+  static const compressionTitle = 'Compression advisor';
+  static const compressionHint =
+      'Uncompressed disc images found in your library, and what converting '
+      'them would save.';
+  static String couldBeFreed(int systems, int games) =>
+      'could be freed across $systems ${systems == 1 ? 'system' : 'systems'}, '
+      '$games ${games == 1 ? 'game' : 'games'}';
+  static const sizeAfter = 'Size after converting';
+  static const spaceSaved = 'Space saved';
+  static String save(String saving) => 'save $saving';
+  static const estimates =
+      'These are estimates. CHD saves about 40% and RVZ about 50%. CHD suits '
+      'PlayStation, Saturn, Sega CD, PC Engine CD and Dreamcast. RVZ suits '
+      'GameCube and Wii.';
   static const noUncompressedDiscs = 'No uncompressed disc images found.';
   static const chd = 'CHD';
   static const rvz = 'RVZ';
-  static String compressionRow(
-          String system, int games, String size, String target, String saving) =>
-      '$system: $games ${games == 1 ? 'game' : 'games'}, $size. Convert to $target to save about $saving.';
+  static String compressionRow(int games, String size, String target) =>
+      '$games ${games == 1 ? 'game' : 'games'}, $size. Convert to $target.';
   static const wiiRvzNote = ' Wii RVZ hashes only with DolphinTool (desktop).';
 }
 
@@ -587,13 +743,25 @@ abstract final class LogsStrings {
   static String entryLevel(String level) => '[$level] ';
   static String entrySource(String source) => '$source: ';
   static const emptyLogFile = 'Empty log file.';
+  static const subtitle = 'What RARM did, for troubleshooting';
+  static const refresh = 'Refresh';
+  static const clearSession = 'Clear current session';
+  static const copy = 'Copy';
+  static const live = 'Live';
+  static const savedSessions = 'Saved sessions';
+  static const openSavedHint = 'Open a saved session to read or copy it.';
+  static String started(String date, String time, int lines) =>
+      'Started $date, $time, ${lineCount(lines)}';
+  static String lineCount(int lines) => lines == 1 ? '1 line' : '$lines lines';
+  static String errors(int n) => n == 1 ? '1 error' : '$n errors';
+  static String warnings(int n) => n == 1 ? '1 warning' : '$n warnings';
+  static const following = 'Following new lines';
+  static const warn = 'WARN';
 }
 
 /// Game detail dialog, progress labels and ROM badges.
 abstract final class GameStrings {
   // Achievement type marks.
-  static const markStar = '★';
-  static const markWarning = '⚠';
   // -- Achievement types
   static const winCondition = 'Win condition';
   static const progression = 'Progression';
@@ -606,8 +774,7 @@ abstract final class GameStrings {
   static const favorited = 'Favorited';
   static const favorite = 'Favorite';
   static String fileOfInstalled(int index, int total) =>
-      'File $index of $total · installed '
-      'content, the base game is what boots';
+      'File $index of $total, installed content. Only the base game boots.';
   static String fileOf(int index, int total) => 'File $index of $total';
   static const achievements = 'Achievements';
   static const points = 'Points';
@@ -617,34 +784,54 @@ abstract final class GameStrings {
   static const genre = 'Genre';
   static const released = 'Released';
   static const rating = 'Rating';
-  static const setReleased = 'Set released';
+  static const setCreated = 'Set created';
   static const setUpdated = 'Set updated';
   static const yourProgress = 'Your progress';
-  static String lastPlayed(String date) => 'Last played: $date';
+  static String lastPlayed(String date) => 'Last played $date';
   static const noAchievementsInSet = 'No achievements in this set';
-  static String masteryEffort(int effort) =>
-      'Effort to master: ~$effort RetroPoints still to earn';
+  static const effortPrefix = 'Effort to master: about ';
+  /// [effort] comes digit-grouped ("48,264").
+  static String effortPoints(String effort) => '$effort RetroPoints';
+  static const effortSuffix = ' still to earn';
+  static const forMastery = ' for mastery';
   static String pointsShort(int points) => '$points pts';
-  static String typeMarker(String mark, String label) => '$mark $label';
-  static String earnedOn(String date) => ' · Earned $date';
-  static String playersEarned(String count) => '$count players earned this';
-  static String shortDate(DateTime dt) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${months[dt.month - 1]} ${dt.day} ${dt.year}';
+  static String pointsLong(int points) =>
+      '$points point${points == 1 ? '' : 's'}';
+  static String shortDate(DateTime dt) =>
+      '${_months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  static String badgeTooltip(String title, int points) =>
+      '$title, ${pointsLong(points)}';
+  static const playBeta = 'Play is in beta.';
+  static const pointsEarned = 'Points earned';
+  static const playersOnRa = 'Players on RetroAchievements';
+  static const zoomBoxArt = 'Zoom box art';
+  static String consoleYear(String console, int? year) =>
+      year == null ? console : '$console, $year';
+  static String fileLocation(String size, String dir) => '$size in $dir';
+  static const grid = 'Grid';
+  static const list = 'List';
+  static const noType = 'No type';
+  static String earnedShown(int shown, int earned) =>
+      '$shown of $earned earned shown';
+  static String earnedOfTotal(int earned, int total) =>
+      '$earned of $total earned';
+  static String showAll(int total) => 'Show all $total';
+  static String moreInFullSet(int earned, int locked) {
+    final parts = [
+      if (earned > 0) '$earned more earned',
+      if (locked > 0) '$locked locked',
+    ].join(' and ');
+    return '$parts achievement${earned + locked == 1 ? ' is' : 's are'} '
+        'in the full set.';
   }
+  static String earnedCardDate(String date) => 'Earned $date.';
+  static const notEarnedYet = 'Not earned yet.';
+  static String earnedByPlayers(String count, int? percent) =>
+      ' Earned by $count players${percent == null ? '' : ' ($percent%)'}.';
+  static const beatenHardcore = 'Beaten in hardcore';
+  static const beatenSoftcore = 'Beaten in softcore';
+  static const masteredAward = 'Mastered';
+  static const completedAward = 'Completed in softcore';
 
   // -- Progress
   static const completedSet = "You've completed this set (softcore)";
@@ -666,7 +853,7 @@ abstract final class GameStrings {
   static const hotBadge = 'HOT';
   static String hotTooltip(int? players) =>
       'Hot on RetroAchievements: '
-      '$players players have earned achievements in this set ';
+      '$players players have earned achievements in this set.';
   static const noAchGameTooltip =
       'No achievements on RetroAchievements for this game.';
   static const noAchConsoleTooltip =
@@ -700,6 +887,19 @@ abstract final class GameActionStrings {
   static const addToPlaylist = 'Add to playlist…';
   static const delete = 'Delete';
   static const exclude = 'Exclude from scans';
+  // The redesigned menu and details: Beta moves into a tag at the right.
+  static const playLabel = 'Play';
+  static const betaTag = 'Beta';
+  static const desktopShortcutLabel = 'Create desktop shortcut';
+  static const desktopShortcutShort = 'Desktop shortcut';
+  static const homeScreenShortcutLabel = 'Add to home screen';
+  static const addToPlaylistShort = 'Add to playlist';
+  static const moveToRecycleBin = 'Move to Recycle Bin';
+  static String menuProgress(String? console, int? earned, int? total) => [
+        ?console,
+        if (earned != null && total != null && total > 0)
+          '$earned of $total earned',
+      ].join(', ');
 
   // -- Action results
   static const revealFailed = "Couldn't reveal file";
@@ -728,7 +928,7 @@ abstract final class GameActionStrings {
   static const whyUnsupportedBody =
       "RetroAchievements didn't recognise this file's hash. Common causes:\n\n"
       "• Wrong region or revision (e.g. an EU ROM where RA expects USA).\n"
-      "• A bad dump or hacked/translated ROM; RA needs a known-good redump.\n"
+      "• A bad dump or hacked/translated ROM. RA needs a known-good redump.\\n"
       "• The game has no achievement set yet.\n"
       "• A patch (IPS/BPS) needs applying first.\n\n"
       "Open this console's supported list on RetroAchievements to compare "
@@ -750,9 +950,9 @@ abstract final class GameActionStrings {
   static const noEmulatorsDesktop =
       'No emulators added yet. Browse for one below. This '
       'system will use it for every game in the folder.';
-  static const pickEmulator = 'Pick one of your emulators:';
+  static const pickEmulator = 'Pick the emulator that plays this console.';
   static const pickApp = 'Pick app…';
-  static const browseExe = 'Browse exe…';
+  static const browseExe = 'Browse for exe';
 
   // -- Delete confirmation
   static const deleted = 'Deleted';
@@ -782,6 +982,7 @@ abstract final class SettingsStrings {
   static const title = 'Settings';
   static const generalTab = 'General';
   static const systems = 'Systems';
+  static const changesSave = 'Changes save as you go';
 
   // -- Account
   static const accountTitle = 'Account';
@@ -796,25 +997,28 @@ abstract final class SettingsStrings {
       'The parent folder holding your per-system ROM subfolders.';
   static const pickFolderButton = 'Pick folder';
   static const changeFolderButton = 'Change folder';
+  static String libraryFolderHelpWithCounts(String systems, String games) =>
+      '$libraryFolderHelp $systems systems, $games games.';
 
   // -- Scan filters
   static const scanFiltersTitle = 'Scan filters';
   static const scanFiltersHelp =
-      'Comma-separated. Unlisted extensions are skipped; ignored folders '
-      'are hidden and never scanned.';
+      'Separate entries with commas. RARM skips other extensions and never '
+      'scans ignored folders.';
   static const extensionsLabel = 'Extensions';
   static const extensionsHint = 'chd, nds, gb, gba, ...';
   static const resetExtensionsTooltip =
-      'Replaces the list above with the extensions the app '
-      'ships with, discarding your edits.';
+      'Puts back the extensions the app ships with. Your edits are lost.';
   static const resetExtensionsButton = 'Reset to defaults';
   static const ignoredFoldersLabel = 'Ignored folders';
   static const ignoredFoldersHint = 'BIOS, Saves, Cheats';
+  static const ignoredFoldersHelp =
+      'Folder names to skip anywhere in the library, separated by commas.';
   static const excludedFilesLabel = 'Excluded files';
   static const excludedFilesHint = r'C:\roms\snes\bad-dump.sfc';
   static const excludedFilesHelp =
-      'Full paths, one per line. Excluded files are hidden and '
-      'skipped, but not deleted.';
+      'One full path per line. RARM hides and skips these files but does not '
+      'delete them.';
 
   // -- Display
   static const displayTitle = 'Display';
@@ -853,7 +1057,7 @@ abstract final class SettingsStrings {
   static const noAchievementsBadgeSwitch = 'No-achievements badge';
   static const fileTagsSwitch = 'File name tags';
   static const fileTagsHelp =
-      'Region, HACK, ENG and friends, read off the file name.';
+      'Tags such as region, HACK or ENG, read from the file name.';
   static const layoutLabel = 'Layout';
   static const layoutFollow = 'Both enabled';
   static const layoutList = 'List';
@@ -862,6 +1066,8 @@ abstract final class SettingsStrings {
   // -- Theme
   static const themeTitle = 'Theme';
   static const themeHelp = 'Pick a colour palette. Applies immediately.';
+  static String themeNote(int count, String fallback) =>
+      '$count themes. $fallback is the default.';
 
   // -- Data
   static const dataTitle = 'Data';
@@ -872,33 +1078,34 @@ abstract final class SettingsStrings {
       'Writes a zip holding your scan results, imported '
       'metadata, cached artwork, playlists and settings. ROM '
       'files and your API key are not included.';
-  static const backupButton = 'Create Data Backup';
+  static const backupButton = 'Create data backup';
   static const restoreTooltip =
-      'Loads a backup zip, replacing everything you have '
-      'now except your API key. Needs an app restart afterwards.';
-  static const restoreButton = 'Restore Data Backup';
+      'Loads a backup zip over your current data, except your API key. Restart '
+      'the app afterwards.';
+  static const restoreButton = 'Restore data backup';
   static const deleteDataTooltip =
       'Choose what to delete: scan results, playlists, '
       'imported metadata, cached artwork. Your ROM files, '
       'settings and login are never touched.';
-  static const deleteDataButton = 'Delete Data';
+  static const deleteDataButton = 'Delete data';
   static const backupDialogTitle = 'Back up library';
   static const backupStarted =
       'Backing up, this can take a while on a large library.';
   static String backupSaved(String path) => 'Backup saved to $path';
-  static const backupFailed = 'Backup failed, see the log for details.';
+  static const backupFailed =
+      'Backup failed. See the log for details.';
   static String dataDeleted(int deleted, int total) =>
       'Deleted $deleted of '
       '$total kinds of data.';
   static const deleteDataFailed =
-      'Could not delete everything, see the log for details.';
+      'Couldn\'t delete everything. See the log for details.';
 
   // -- Setup
   static const setupTitle = 'Wizard';
   static const setupHelp =
       'Opens the first-run wizard again (RetroAchievements account, '
       'library folder, mode, theme).';
-  static const setupWizardButton = 'Setup Wizard';
+  static const setupWizardButton = 'Setup wizard';
 
   // -- About
   static const aboutTitle = 'About';
@@ -911,10 +1118,9 @@ abstract final class SettingsStrings {
       'The emulator apps you have. Each system below picks one '
       'of them; Play then sends the ROM straight to that app.';
   static const emulatorsHelpDesktop =
-      'The emulators you have. Each system below picks one of '
-      'them. Adding RetroArch auto-fills the right core for '
-      'most systems; standalone emulators (Dolphin, PCSX2, '
-      'DuckStation, PPSSPP) connect their own.';
+      'The emulators you have. Each system below uses one of them. Add '
+      'RetroArch and RARM picks the core for most systems. Dolphin, PCSX2, '
+      'DuckStation and PPSSPP connect to their own systems.';
   static const launchFullscreen = 'Launch games in fullscreen';
   static const noEmulators = 'None yet, add one below.';
   static const changeAppTooltip = 'Change app';
@@ -924,7 +1130,7 @@ abstract final class SettingsStrings {
       'Extra arguments (applied to all this '
       "emulator's systems)";
   static const addEmulatorApp = 'Add emulator (pick app)';
-  static const addEmulatorExe = 'Add emulator (browse exe)';
+  static const addEmulatorExe = 'Add emulator';
   static const scanning = 'Scanning…';
   static const detectEmulatorApps = 'Detect installed emulators';
   static const scanEmulatorFolder = 'Scan a folder for emulators';
@@ -952,13 +1158,12 @@ abstract final class SettingsStrings {
 
   // -- Systems
   static const systemsHelp =
-      'The systems in your library, the same ones Library shows. The '
-      'console decides how a ROM is hashed and matched, so a wrong '
-      'guess means no achievements; disc systems (PS1, PSP, Saturn, …) '
-      'must be set, then re-scan.';
+      'Set the console for each folder. It decides how RARM hashes and matches '
+      'a ROM, so a wrong one means no achievements. After setting a disc '
+      'system such as PS1, PSP or Saturn, scan again.';
   static const noSystems =
-      'No scanned systems yet. Pick a library folder under General and '
-      'scan it from Home, then come back to map its consoles.';
+      'No scanned systems yet. Pick a library folder under General and scan it '
+      'from Home, then come back to set its consoles.';
   static const noRetroAchievements = 'No RetroAchievements';
   static String systemStats(int games, String size) => '$games games · $size';
   static const consoleLabel = 'Console';
@@ -969,10 +1174,16 @@ abstract final class SettingsStrings {
   static const pickConsoleFirst =
       'Pick a console above before connecting an emulator.';
   static const emulatorLabel = 'Emulator';
-  static const noEmulatorsAdded = 'None added yet. See the Emulators tab.';
+  static const noEmulatorsAdded =
+      'None yet. Add one under Emulators.';
   static const emulatorNotSet = 'Not set';
   static const sharedConsole = 'Shared with the other folders on this console.';
   static const argumentsLabel = 'Arguments ({file.path} is the ROM)';
+  static const argumentsRowLabel = 'Arguments';
+  static const argumentsHint = '{file.path} is the ROM';
+  static String systemsNote(int folders, String root) =>
+      '$folders folder${folders == 1 ? '' : 's'} in $root';
+  static String emulatorsNote(int count) => '$count added';
 
   // -- Clear data
   static const clearDataTitle = 'Clear data';
@@ -982,16 +1193,16 @@ abstract final class SettingsStrings {
   static const clearEverything = 'Everything';
   static const clearScans = 'Scan results';
   static const clearScansCost =
-      'Every hash, match and achievement count. Your whole library has '
-      'to be re-scanned.';
+      'Every hash, match and achievement count. You will need to scan your '
+      'whole library again.';
   static const clearPlaylists = 'Playlists and favorite systems';
   static const clearPlaylistsCost =
-      'Favorites, Played, Trash and anything you made yourself. Cull '
-      'verdicts go with them, because that is where the deck files them.';
+      'Favorites, Played, Trash and your own playlists. Your Cull choices go '
+      'too, because these playlists hold them.';
   static const clearCullVerdicts = 'Cull verdicts';
   static const clearCullVerdictsCost =
-      'Which games the elimination game has judged. They are restored. '
-      'Playlists keep whatever the verdicts put there.';
+      'The games you have already judged in Cull. They come back to the deck. '
+      'Playlists keep what Cull put there.';
   static const clearScrapedData = 'Imported Skraper metadata';
   static const clearScrapedDataCost =
       'Box art and descriptions from gamelist.xml (Skraper). Re-importable from '
@@ -1002,7 +1213,7 @@ abstract final class SettingsStrings {
       'if matches look wrong.';
   static const clearArtwork = 'Cached artwork';
   static const clearArtworkCost =
-      'Covers and achievement icons. Re-downloaded on demand;';
+      'Covers and achievement icons. RARM downloads them again when needed.';
   static const clearDataConfirm = 'Delete';
 
   // -- Credentials prompt
@@ -1014,20 +1225,21 @@ abstract final class SettingsStrings {
 abstract final class AppearanceStrings {
   // -- Mode toggle
   static const modeHelp =
-      'Kiosk hides the maintenance tabs, scans, multi-select and every delete '
-      'button, so the app is safe to hand over. A controller drives either mode.';
+      'Kiosk hides maintenance tabs, scans, multi-select and delete buttons, so '
+      'you can hand the app to someone else. A controller works in both modes.';
   static const modeCleaning = 'Cleaning';
   static const modeKiosk = 'Kiosk';
 }
 
 /// Theme names in the theme picker.
 abstract final class ThemeStrings {
+  static const indigo = 'Indigo';
+  static const berry = 'Berry';
+  static const dreamcast = 'Dreamcast';
+  static const snes = 'SNES';
   static const retroAchievements = 'RetroAchievements';
-  static const light = 'Light';
   static const oled = 'OLED';
-  static const nord = 'Nord';
   static const github = 'GitHub';
-  static const lavenderDark = 'Lavender Dark';
   static const gameboy = 'Game Boy';
   static const lavenderLight = 'Lavender Light';
   static const slate = 'Slate';
@@ -1087,7 +1299,7 @@ abstract final class BuiltinPlaylistStrings {
 /// Play Next shelf titles.
 abstract final class PlayNextRowStrings {
   static const other = 'Other';
-  static const allConsoles = 'All Consoles';
+  static const allConsoles = 'All consoles';
 }
 
 /// ROM tag chips parsed from file names.

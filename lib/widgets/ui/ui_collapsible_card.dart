@@ -7,6 +7,9 @@ import 'ui_card.dart';
 /// collapsed card is clickable edge to edge instead of only on the text.
 class UiCollapsibleCard extends StatefulWidget {
   final String title;
+
+  /// Grey text beside the title ("25 folders in D:\Roms").
+  final String? note;
   final String description;
   final Widget child;
   final double padding;
@@ -16,6 +19,7 @@ class UiCollapsibleCard extends StatefulWidget {
     required this.title,
     required this.description,
     required this.child,
+    this.note,
     this.padding = 20,
   });
 
@@ -40,23 +44,46 @@ class _UiCollapsibleCardState extends State<UiCollapsibleCard> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => _expanded = !_expanded),
-              // Tinted band marks the header as the clickable part; UiCard
-              // clips it to the rounded corners.
-              child: Container(
-                color: ui.trough,
-                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 14),
+              // Plain header like every other card title; the boxed chevron
+              // marks it as the toggle.
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                    pad, pad - 2, pad - 2, _expanded ? 0 : pad - 2),
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        widget.title,
-                        style: ui.display.copyWith(fontSize: 17),
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(
+                            text: widget.title,
+                            style: ui.body.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (widget.note != null) ...[
+                            const TextSpan(text: '   '),
+                            TextSpan(
+                              text: widget.note,
+                              style: ui.body
+                                  .copyWith(fontSize: 13, color: ui.muted),
+                            ),
+                          ],
+                        ]),
                       ),
                     ),
-                    Icon(
-                      _expanded ? Icons.expand_less : Icons.expand_more,
-                      size: 20,
-                      color: ui.muted,
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: ui.surfaceAlt,
+                        borderRadius: ui.roundMd,
+                      ),
+                      child: Icon(
+                        _expanded ? Icons.expand_less : Icons.expand_more,
+                        size: 18,
+                        color: ui.text,
+                      ),
                     ),
                   ],
                 ),
@@ -65,19 +92,16 @@ class _UiCollapsibleCardState extends State<UiCollapsibleCard> {
           ),
           if (_expanded)
             Padding(
-              padding: EdgeInsets.fromLTRB(pad, 16, pad, pad),
+              padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: Text(
-                      widget.description,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.45,
-                        color: ui.muted,
-                      ),
+                  Text(
+                    widget.description,
+                    style: ui.body.copyWith(
+                      fontSize: 13,
+                      height: 18 / 13,
+                      color: ui.muted,
                     ),
                   ),
                   const SizedBox(height: 16),

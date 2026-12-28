@@ -27,13 +27,15 @@ void main() {
       final file = File(p.join(dir.path, 'game$i.bin'))..writeAsStringSync('x');
       entries.add(GameEntry.unscanned(file.path, fileSize: 1));
     }
-    await lib.save(SystemData(
-      systemId: '',
-      systemPath: dir.path,
-      games: entries,
-      dismissedDuplicatePairs: <String>{},
-      consoleId: null,
-    ));
+    await lib.save(
+      SystemData(
+        systemId: '',
+        systemPath: dir.path,
+        games: entries,
+        dismissedDuplicatePairs: <String>{},
+        consoleId: null,
+      ),
+    );
   }
 
   setUp(() async {
@@ -57,19 +59,18 @@ void main() {
   });
 
   Widget host() => MaterialApp(
-        theme: uiTheme(UiTokens.light),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SystemSettingsSection(library: lib),
-          ),
-        ),
-      );
+    theme: uiTheme(UiTokens.standard),
+    home: Scaffold(
+      body: SingleChildScrollView(child: SystemSettingsSection(library: lib)),
+    ),
+  );
 
   // The section reads the library off disk, and dart:io futures only complete
   // on the real event loop; outside runAsync the load never finishes. Poll
   // rather than sleeping a fixed span, which races a loaded CI box.
-  Future<void> pumpUntilLoaded(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(900, 2400);
+  Future<void> pumpUntilLoaded(WidgetTester tester,
+      {double width = 900}) async {
+    tester.view.physicalSize = Size(width, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
@@ -86,8 +87,9 @@ void main() {
 
   // The whole point of this tab being built on Library.summaries(): it shows
   // exactly the systems the home grid shows, no more.
-  testWidgets('lists only the systems the rest of the app shows',
-      (tester) async {
+  testWidgets('lists only the systems the rest of the app shows', (
+    tester,
+  ) async {
     await pumpUntilLoaded(tester);
 
     expect(find.text('snes'), findsOneWidget);
@@ -102,16 +104,19 @@ void main() {
 
   // The inventory and the system rows are one tab and one emulator list: an
   // emulator registered above is immediately pickable on every card below.
-  testWidgets('emulators in the inventory are offered to every system',
-      (tester) async {
+  testWidgets('emulators in the inventory are offered to every system', (
+    tester,
+  ) async {
     // A kind the catalog has no console defaults for, so nothing auto-connects
     // and the dropdown genuinely starts unset.
-    await EmulatorStore.addEmulator(Emulator(
-      id: 'e1',
-      name: 'TestBox',
-      exePath: p.join('C:', 'emus', 'testbox.exe'),
-      kindId: 'testbox',
-    ));
+    await EmulatorStore.addEmulator(
+      Emulator(
+        id: 'e1',
+        name: 'TestBox',
+        exePath: p.join('C:', 'emus', 'testbox.exe'),
+        kindId: 'testbox',
+      ),
+    );
 
     await pumpUntilLoaded(tester);
 
@@ -127,8 +132,9 @@ void main() {
     expect((await EmulatorStore.connectedEmulator(3))?.name, 'TestBox');
   });
 
-  testWidgets('picking a console persists an override for that folder',
-      (tester) async {
+  testWidgets('picking a console persists an override for that folder', (
+    tester,
+  ) async {
     await pumpUntilLoaded(tester);
 
     expect(await ScanSettings.consoleIdForFolder('snes'), 3); // auto-detected
@@ -139,5 +145,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await ScanSettings.consoleIdForFolder('snes'), 2);
+  });
+
+  // From 1100 wide the emulators sit in a column beside the system cards.
+  testWidgets('lays out side by side on a wide window', (tester) async {
+    await pumpUntilLoaded(tester, width: 1440);
+    expect(
+      tester.getTopLeft(find.textContaining('Emulators', findRichText: true).first).dx,
+      greaterThan(tester.getTopLeft(find.text('snes')).dx),
+    );
+    expect(tester.takeException(), isNull);
   });
 }

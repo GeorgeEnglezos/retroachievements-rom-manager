@@ -8,6 +8,9 @@ import '../services/console_map.dart';
 import '../services/emulator_catalog.dart';
 import '../services/emulator_store.dart';
 import 'pick_emulator.dart';
+import '../theme/ui_tokens.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import 'ui/ui_focusable.dart';
 
 /// Connect an emulator to [consoleId] on the spot. True when set (caller
@@ -79,14 +82,29 @@ class _SetEmulatorDialogState extends State<_SetEmulatorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(GameActionStrings.setEmulatorTitle(widget.consoleName)),
-      content: _loading
+    final ui = context.ui;
+    return UiDialog(
+      title: GameActionStrings.setEmulatorTitle(widget.consoleName),
+      onClose: _busy ? () {} : null,
+      actions: [
+        UiButton(
+          label: GameActionStrings.cancel,
+          variant: UiButtonVariant.secondary,
+          onPressed: _busy ? null : () => Navigator.pop(context, false),
+        ),
+        UiButton(
+          icon: Icons.folder_open,
+          label: Platform.isAndroid
+              ? GameActionStrings.pickApp
+              : GameActionStrings.browseExe,
+          variant: UiButtonVariant.secondary,
+          onPressed: _busy ? null : _add,
+        ),
+      ],
+      child: _loading
           ? const SizedBox(
-              height: 48,
-              child: Center(child: CircularProgressIndicator()))
+              height: 48, child: Center(child: CircularProgressIndicator()))
           : Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (_emulators.isEmpty)
@@ -95,39 +113,48 @@ class _SetEmulatorDialogState extends State<_SetEmulatorDialog> {
                       : GameActionStrings.noEmulatorsDesktop)
                 else ...[
                   const Text(GameActionStrings.pickEmulator),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   for (final emu in _emulators)
                     UiFocusZoom(
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.videogame_asset),
-                        title: Text(emu.name),
-                        subtitle: Text(emu.exePath,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: InkWell(
+                        borderRadius: ui.roundMd,
                         onTap: _busy ? null : () => _connect(emu),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Icon(Icons.desktop_windows_outlined,
+                                    size: 16, color: ui.text),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(emu.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600)),
+                                    Text(
+                                      emu.exePath,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 13, color: ui.muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                 ],
               ],
             ),
-      actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context, false),
-            child: const Text(GameActionStrings.cancel),
-          ),
-        ),
-        UiFocusZoom(
-          child: FilledButton.icon(
-            onPressed: _busy ? null : _add,
-            icon: const Icon(Icons.add),
-            label: Text(Platform.isAndroid
-                ? GameActionStrings.pickApp
-                : GameActionStrings.browseExe),
-          ),
-        ),
-      ],
     );
   }
 }

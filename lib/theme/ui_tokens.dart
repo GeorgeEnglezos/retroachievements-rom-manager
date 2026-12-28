@@ -31,29 +31,32 @@ const double uiTilePop = 1.12;
 const double kBreakCompact = 600;
 const double kBreakWide = 900;
 
-/// Fixed accent hues used across widgets: purple favorite and red danger read
-/// the same in both palettes, so they live outside the palette tokens.
-const Color kFavoriteColor = Color(0xFF8B5CF6);
+/// A fixed danger red that reads the same in every palette.
 const Color kDangerColor = Color(0xFFE53935);
 
 /// Cover-art scrim and the ink that sits on it. Box art is full-colour in
-/// either palette, so text over it needs a fixed dark veil and light ink
+/// any palette, so text over it needs a fixed dark veil and light ink
 /// rather than palette tokens that would invert with the theme. Fixed for the
-/// same reason [kFavoriteColor] is. Used by the dashboard hero and the cover
+/// same reason [kDangerColor] is. Used by the dashboard hero and the cover
 /// tiles; reach for these instead of a new black-and-white pair.
 const Color kScrim = Color(0xFF1A1622);
 const Color kOnScrim = Color(0xFFF8F5EE);
 const Color kOnScrimMuted = Color(0xFFCFC7D8);
 
 /// Accent for anything highlighted on the scrim: labels, readouts, progress
-/// fills. The scrim is dark in both themes, so light's olive [UiTokens.accent]
-/// hues sit at ~3:1 on it; butter clears 12:1 either way.
+/// fills. The scrim is dark in every theme, so a light palette's dark
+/// [UiTokens.accent] sits near 3:1 on it; butter clears 12:1 either way.
 const Color kOnScrimAccent = Color(0xFFFCDC7E);
 
+/// The one font family every text style uses. A later switch (to DM Sans, say)
+/// is this line plus the font asset.
+abstract final class UiFonts {
+  static const family = 'Inter';
+}
+
 /// Design tokens, attached to [ThemeData] as a [ThemeExtension] and read via
-/// `Theme.of(context).extension<UiTokens>()!` or `context.ui`. Ships two
-/// palettes: [light] (warm retro) and [dark] (the RetroAchievements site's
-/// own dark scheme: near-black surfaces, grey ink, gold links, blue headings).
+/// `Theme.of(context).extension<UiTokens>()!` or `context.ui`. One palette per
+/// [AppTheme]; [standard] (Dreamcast) is the default.
 ///
 /// Never hardcode a color or a corner radius in a widget: take it from here.
 @immutable
@@ -67,7 +70,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
   accent; // primary accent: buttons, links, selection, active, error
   final Color accentAlt; // secondary accent, 3rd hue of the accent set
   final Color accentGames; // game-specific highlight (e.g. ACH badge)
-  final Color border; // outline color
+  final Color border; // control outline: buttons, inputs, segmented
   final Color trough; // progress trough / inset fill
   final Color supported; // supported / has-achievements status
   final Color warning; // error status
@@ -75,10 +78,27 @@ class UiTokens extends ThemeExtension<UiTokens> {
   final Color favoriteFill; // favorite card fill
   final Color favoriteInk; // labels/icons on a favorite card
 
+  // Redesign roles. A palette that leaves one null gets the fallback in its
+  // getter below, so the older palettes need not declare them.
+  final Color? _primary;
+  final Color? _onPrimary;
+  final Color? _progress;
+  final Color? _danger;
+  final Color? _hairline;
+  final Color? _menuBg;
+  final Color? _menuInk;
+  final Color? _menuMuted;
+  final Color? _navSelectedBg;
+  final Color? _navSelectedFg;
+
+  /// Colour bands drawn across the top of the side menu, left to right. Empty
+  /// for a theme without one.
+  final List<Color> stripe;
+
   // Geometry
   final Brightness brightness;
   final double unit;
-  final double radius; // base corner radius; see roundSm/roundMd/roundLg
+  final double radius; // control corner radius; see roundSm/roundMd/roundLg
   final Offset cardShadow;
   final Offset controlShadow;
   final double borderWidth;
@@ -104,12 +124,31 @@ class UiTokens extends ThemeExtension<UiTokens> {
     required this.cardShadow,
     required this.controlShadow,
     required this.borderWidth,
-  });
+    Color? primary,
+    Color? onPrimary,
+    Color? progress,
+    Color? danger,
+    Color? hairline,
+    Color? menuBg,
+    Color? menuInk,
+    Color? menuMuted,
+    Color? navSelectedBg,
+    Color? navSelectedFg,
+    this.stripe = const [],
+  }) : _primary = primary,
+       _onPrimary = onPrimary,
+       _progress = progress,
+       _danger = danger,
+       _hairline = hairline,
+       _menuBg = menuBg,
+       _menuInk = menuInk,
+       _menuMuted = menuMuted,
+       _navSelectedBg = navSelectedBg,
+       _navSelectedFg = navSelectedFg;
 
   /// Palette-only const constructor. Every theme shares the same geometry
-  /// (8px unit, 16px radius, hairline border, no offset shadows), so an extra
-  /// palette declares just its colours and brightness. All the brightness-
-  /// keyed getters below then follow from [brightness].
+  /// (8px unit, 6px control radius, hairline border, no shadows), so a palette
+  /// declares just its colours and brightness.
   const UiTokens.palette({
     required this.background,
     required this.surface,
@@ -126,36 +165,154 @@ class UiTokens extends ThemeExtension<UiTokens> {
     required this.favoriteFill,
     required this.favoriteInk,
     required this.brightness,
-  }) : unit = 8,
-       radius = 16,
+    Color? primary,
+    Color? onPrimary,
+    Color? progress,
+    Color? danger,
+    Color? hairline,
+    Color? menuBg,
+    Color? menuInk,
+    Color? menuMuted,
+    Color? navSelectedBg,
+    Color? navSelectedFg,
+    this.stripe = const [],
+  }) : _primary = primary,
+       _onPrimary = onPrimary,
+       _progress = progress,
+       _danger = danger,
+       _hairline = hairline,
+       _menuBg = menuBg,
+       _menuInk = menuInk,
+       _menuMuted = menuMuted,
+       _navSelectedBg = navSelectedBg,
+       _navSelectedFg = navSelectedFg,
+       unit = 8,
+       radius = 6,
        cardShadow = Offset.zero,
        controlShadow = Offset.zero,
        borderWidth = 1;
 
-  // Warm light theme: yellowish retro tint, no pure-white surfaces (easier on
-  // the eyes), amber accent. Same geometry as [dark]: rounded, hairline border.
-  static const UiTokens light = UiTokens(
-    background: Color(0xFFF5EFD8),
+  // ── Redesign palettes ─────────────────────────────────────────────────────
+  // Translated from the design boards (pilot/themes.mjs). The boards' control
+  // outline (#cfd2d6 and its mappings) sits near 1.5:1, under the 3:1 a
+  // component boundary needs, so [border] takes the boards' next darker grey;
+  // the drawn light rule lives on as [hairline]. accentAlt, accentGames and
+  // supported are not drawn anywhere, so each palette picks its own hues.
+
+  /// Indigo: a deep indigo menu, yellow buttons, indigo progress.
+  static const UiTokens indigo = UiTokens.palette(
+    background: Color(0xFFF3F2F8),
     surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFEDE5CB),
-    text: Color(0xFF1A1A1A),
-    accent: Color(0xFF835F18),
-    accentAlt: Color(0xFF3C6A88), // slate blue: 3rd hue of the accent set
-    accentGames: Color(0xFF74651D), // olive: warm game highlight / ACH badge
-    border: Color(0xFF3A3428),
-    trough: Color(0xFFE6DCC0),
-    supported: Color(0xFF526E2A),
-    warning: Color(0xFF885D14),
-    muted: Color(0xFF6B6457),
-    favoriteFill: Color(0xFF835F18), // placeholder = accent
-    favoriteInk: Color(0xFFF5EFD8), // placeholder = background
+    surfaceAlt: Color(0xFFE8E6F1),
+    text: Color(0xFF17162B),
+    accent: Color(0xFF3D37A6),
+    accentAlt: Color(0xFF0B5C8A),
+    accentGames: Color(0xFF7A4A00),
+    border: Color(0xFF8C89A6),
+    trough: Color(0xFFDCD9EA),
+    supported: Color(0xFF1B6B3A),
+    warning: Color(0xFFB42318),
+    muted: Color(0xFF57546F),
+    favoriteFill: Color(0xFF3D37A6), // placeholder = accent
+    favoriteInk: Color(0xFFF3F2F8), // placeholder = background
     brightness: Brightness.light,
-    unit: 8,
-    radius: 16,
-    cardShadow: Offset.zero,
-    controlShadow: Offset.zero,
-    borderWidth: 1,
+    primary: Color(0xFFFFC93C),
+    onPrimary: Color(0xFF17162B),
+    progress: Color(0xFF4A43C4),
+    hairline: Color(0xFFDDDBE8),
+    menuBg: Color(0xFF26226E),
+    menuInk: Color(0xFFFFFFFF),
+    menuMuted: Color(0xFFC9C5F0),
+    navSelectedBg: Color(0xFFFFC93C),
+    navSelectedFg: Color(0xFF1B1840),
   );
+
+  /// Berry: cool grey grounds, berry buttons, progress and selected item.
+  static const UiTokens berry = UiTokens.palette(
+    background: Color(0xFFEBEAF0),
+    surface: Color(0xFFF8F7FB),
+    surfaceAlt: Color(0xFFDFDEE6),
+    text: Color(0xFF1B1A24),
+    accent: Color(0xFFA1235A),
+    accentAlt: Color(0xFF1F4FA8),
+    accentGames: Color(0xFF6A3D00),
+    border: Color(0xFF8C8AA0),
+    trough: Color(0xFFD3D1DB),
+    supported: Color(0xFF1B6B3A),
+    warning: Color(0xFFB3261E),
+    muted: Color(0xFF55536A),
+    favoriteFill: Color(0xFFA1235A), // placeholder = accent
+    favoriteInk: Color(0xFFEBEAF0), // placeholder = background
+    brightness: Brightness.light,
+    primary: Color(0xFFA1235A),
+    onPrimary: Color(0xFFFFFFFF),
+    progress: Color(0xFFC2286E),
+    hairline: Color(0xFFD6D5DE),
+    menuBg: Color(0xFFDEDDE5),
+    navSelectedBg: Color(0xFFA1235A),
+    navSelectedFg: Color(0xFFFFFFFF),
+  );
+
+  /// Dreamcast, the default: white shell, the pad's face buttons. Blue
+  /// buttons, green progress, a red selected menu item, all four on the stripe.
+  static const UiTokens dreamcast = UiTokens.palette(
+    background: Color(0xFFE9EBEE),
+    surface: Color(0xFFFFFFFF),
+    surfaceAlt: Color(0xFFDDE1E6),
+    text: Color(0xFF14171C),
+    accent: Color(0xFF0857B0),
+    accentAlt: Color(0xFF6A2FB0),
+    accentGames: Color(0xFF7A4C00),
+    border: Color(0xFF757D87),
+    trough: Color(0xFFCDD0D3),
+    supported: Color(0xFF17692F),
+    warning: Color(0xFFB71C1C),
+    muted: Color(0xFF4E5661),
+    favoriteFill: Color(0xFF0857B0), // placeholder = accent
+    favoriteInk: Color(0xFFE9EBEE), // placeholder = background
+    brightness: Brightness.light,
+    primary: Color(0xFF0A63C9),
+    onPrimary: Color(0xFFFFFFFF),
+    progress: Color(0xFF1B8A3C),
+    navSelectedBg: Color(0xFFC62828),
+    navSelectedFg: Color(0xFFFFFFFF),
+    stripe: [
+      Color(0xFFD32F2F),
+      Color(0xFF0A63C9),
+      Color(0xFFFFD60A),
+      Color(0xFF1B8A3C),
+    ],
+  );
+
+  /// SNES: grey shell, blue buttons, green progress, a yellow selected item.
+  static const UiTokens snes = UiTokens.palette(
+    background: Color(0xFFD9D8D5),
+    surface: Color(0xFFEEEDEA),
+    surfaceAlt: Color(0xFFCAC9C5),
+    text: Color(0xFF1B1B1F),
+    accent: Color(0xFF1D4A9C),
+    accentAlt: Color(0xFF5A2A8A),
+    accentGames: Color(0xFF5C4000),
+    border: Color(0xFF6B6B70),
+    trough: Color(0xFFBFBEBD),
+    supported: Color(0xFF14582A),
+    warning: Color(0xFF9E1B1B),
+    muted: Color(0xFF45454B),
+    favoriteFill: Color(0xFF1D4A9C), // placeholder = accent
+    favoriteInk: Color(0xFFD9D8D5), // placeholder = background
+    brightness: Brightness.light,
+    progress: Color(0xFF147A34),
+    navSelectedBg: Color(0xFFFFD60A),
+    navSelectedFg: Color(0xFF1B1B1F),
+    stripe: [
+      Color(0xFFC8102E),
+      Color(0xFFFFD60A),
+      Color(0xFF1D4A9C),
+      Color(0xFF147A34),
+    ],
+  );
+
+  // ── App palettes ──────────────────────────────────────────────────────────
 
   // RetroAchievements: the site's own default dark scheme, taken from RAWeb's
   // resources/css/theme.css (--bg-color, --box-bg-color, --embed-color, gold
@@ -173,7 +330,7 @@ class UiTokens extends ThemeExtension<UiTokens> {
     accentAlt: Color(0xFF2C97FA), // --heading-color, the RA blue
     accentGames: Color(0xFFA78BFA), // violet-400: 5th hue, RA has no own one
     border: Color(0xFF737373), // neutral-500; RA's #5A5A5A divider is 2.3:1
-    trough: Color(0xFF161616), // --embed-color
+    trough: Color(0xFF383838),
     supported: Color(0xFF22C55E), // green-500
     warning: Color(0xFFF87171), // red-400; RA's #FF0000 is 3.6:1
     muted: Color(0xFFA3A3A3), // neutral-400; RA's #4B4B4B is 1.4:1
@@ -182,11 +339,9 @@ class UiTokens extends ThemeExtension<UiTokens> {
     brightness: Brightness.dark,
   );
 
-  // ── Extra palettes ────────────────────────────────────────────────────────
-  // Each clears the same WCAG bar as [light]/[dark]: every ink at 4.5:1 on all
-  // three grounds, the border at 3:1 on surface, five distinct accents. See
+  // Each clears the same WCAG bar: every ink at 4.5:1 on all three grounds,
+  // the border at 3:1 on surface, five distinct accents. See
   // ui_tokens_test.dart, which runs those invariants over every AppTheme.
-
   /// True black, bright accents: max contrast, OLED-friendly.
   static const UiTokens oled = UiTokens.palette(
     background: Color(0xFF000000),
@@ -197,31 +352,12 @@ class UiTokens extends ThemeExtension<UiTokens> {
     accentAlt: Color(0xFFC4B5FD),
     accentGames: Color(0xFFFCD34D),
     border: Color(0xFF6E6E6E),
-    trough: Color(0xFF000000),
+    trough: Color(0xFF2A2A2A),
     supported: Color(0xFF6EE7B7),
     warning: Color(0xFFFCA5A5),
     muted: Color(0xFFA6A6A6),
     favoriteFill: Color(0xFF7DD3FC), // placeholder = accent
     favoriteInk: Color(0xFF000000), // placeholder = background
-    brightness: Brightness.dark,
-  );
-
-  /// Nord: cool polar-night grounds, frost and aurora accents.
-  static const UiTokens nord = UiTokens.palette(
-    background: Color(0xFF262B35),
-    surface: Color(0xFF2F3541),
-    surfaceAlt: Color(0xFF3A4150),
-    text: Color(0xFFECEFF4),
-    accent: Color(0xFF9AD0CF),
-    accentAlt: Color(0xFF9BB8DA),
-    accentGames: Color(0xFFEBCB8B),
-    border: Color(0xFF7E8AA1),
-    trough: Color(0xFF262B35),
-    supported: Color(0xFFB0C89A),
-    warning: Color(0xFFE8A48D),
-    muted: Color(0xFFAEB7C7),
-    favoriteFill: Color(0xFF9AD0CF), // placeholder = accent
-    favoriteInk: Color(0xFF262B35), // placeholder = background
     brightness: Brightness.dark,
   );
 
@@ -235,31 +371,12 @@ class UiTokens extends ThemeExtension<UiTokens> {
     accentAlt: Color(0xFFC297FF),
     accentGames: Color(0xFFE3B341),
     border: Color(0xFF6E7681),
-    trough: Color(0xFF0D1117),
+    trough: Color(0xFF2D333B),
     supported: Color(0xFF57D364),
     warning: Color(0xFFF08A8A),
     muted: Color(0xFFA6B0BC),
     favoriteFill: Color(0xFF6CB6FF), // placeholder = accent
     favoriteInk: Color(0xFF0D1117), // placeholder = background
-    brightness: Brightness.dark,
-  );
-
-  /// Deep violet dark with lavender accents.
-  static const UiTokens lavenderDark = UiTokens.palette(
-    background: Color(0xFF110F1E),
-    surface: Color(0xFF1A1729),
-    surfaceAlt: Color(0xFF272338),
-    text: Color(0xFFEDE8FF),
-    accent: Color(0xFFC4B5FD),
-    accentAlt: Color(0xFF93C5FD),
-    accentGames: Color(0xFFFCD34D),
-    border: Color(0xFF7E72A8),
-    trough: Color(0xFF110F1E),
-    supported: Color(0xFF6EE7B7),
-    warning: Color(0xFFF4A3A3),
-    muted: Color(0xFFA99EC9),
-    favoriteFill: Color(0xFFC4B5FD), // placeholder = accent
-    favoriteInk: Color(0xFF110F1E), // placeholder = background
     brightness: Brightness.dark,
   );
 
@@ -337,20 +454,23 @@ class UiTokens extends ThemeExtension<UiTokens> {
     favoriteFill: Color(0xFF1A1A1A), // placeholder = accent
     favoriteInk: Color(0xFFFFFFFF), // placeholder = background
     brightness: Brightness.light,
+    // Delete stays red even here: it is the one hue that must mean "careful".
+    danger: Color(0xFFC62828),
   );
 
-  /// Backwards-compatible alias used by the `context.ui` fallback and tests.
-  static const UiTokens standard = light;
+  /// The default palette: the `context.ui` fallback and the tests' theme.
+  static const UiTokens standard = dreamcast;
 
-  /// Corner radii, derived from [radius] the way the reference design system
-  /// derives its scale. Small: badges, thumbnails, inline fills. Medium:
-  /// buttons, controls, avatars. Large: cards, panels, dialogs.
-  BorderRadius get roundSm => BorderRadius.circular(radius - 6);
-  BorderRadius get roundMd => BorderRadius.circular(radius + 6);
-  BorderRadius get roundLg => BorderRadius.circular(radius + 12);
+  /// Corner radii, derived from [radius] (the control radius). Small: tiles,
+  /// badges, thumbnails. Medium: buttons, inputs, chips. Large: cards,
+  /// panels, dialogs.
+  BorderRadius get roundSm => BorderRadius.circular(radius - 3);
+  BorderRadius get roundMd => BorderRadius.circular(radius);
+  BorderRadius get roundLg => BorderRadius.circular(radius + 2);
 
-  /// Fully rounded: progress bars, chips, status pills.
-  static const BorderRadius pill = BorderRadius.all(Radius.circular(999));
+  /// Kept for existing call sites; the redesign has no fully rounded shapes,
+  /// so it is the control radius.
+  static const BorderRadius pill = BorderRadius.all(Radius.circular(6));
 
   /// The five-hue accent set, in order. Use it wherever a palette of distinct
   /// but equal colors is needed (folder group headers, per-item highlights).
@@ -362,22 +482,45 @@ class UiTokens extends ThemeExtension<UiTokens> {
     warning,
   ];
 
-  /// Backdrop for console tiles and home shortcut cards. Full-color console
-  /// logos need a light backdrop, so both palettes render these on a light
-  /// surface (with dark ink): warm beige in light, white in dark.
-  Color get cardSurface => brightness == Brightness.light
-      ? const Color(0xFFEDEBE3)
-      : const Color(0xFFFFFFFF);
+  /// Fill of a primary button, a selected chip and the busy bar.
+  Color get primary => _primary ?? accent;
 
-  /// Background of the selected nav tab. Light fills with the theme [accent]
-  /// (matching the segmented toggles) so the pill wears the palette's own
-  /// colour; dark uses the raised surface, as the reference sidebar does.
+  /// Ink on [primary].
+  Color get onPrimary => _onPrimary ?? background;
+
+  /// Earned blocks of a segmented progress bar; [trough] is the empty ones.
+  Color get progress => _progress ?? accent;
+
+  /// Fill of a delete button and ink of a delete menu entry.
+  Color get danger => _danger ?? warning;
+
+  /// Ink on [danger]. The surface clears it in every palette: light palettes
+  /// pair a dark red with a light surface, dark ones the reverse.
+  Color get onDanger => surface;
+
+  /// The light 1px rule around cards, panels and dialogs and under section
+  /// titles. Controls keep the darker [border].
+  Color get hairline => _hairline ?? Color.lerp(surface, border, 0.55)!;
+
+  /// Side menu ground, ink and secondary ink.
+  Color get menuBg => _menuBg ?? background;
+  Color get menuInk => _menuInk ?? text;
+  Color get menuMuted => _menuMuted ?? muted;
+
+  /// Selected side menu item. Without its own colour a light palette fills
+  /// with [primary] and a dark one uses the raised surface.
   Color get navSelectedBg =>
-      brightness == Brightness.light ? accent : surfaceAlt;
+      _navSelectedBg ??
+      (brightness == Brightness.light ? primary : surfaceAlt);
+  Color get navSelectedFg =>
+      _navSelectedFg ??
+      (brightness == Brightness.light ? onPrimary : text);
 
-  /// Label/icon color on the selected nav tab: the ground colour on light's
-  /// accent fill (as the toggles do), normal ink on dark's raised surface.
-  Color get navSelectedFg => brightness == Brightness.light ? background : text;
+  /// Backdrop for console tiles and home shortcut cards. Full-color console
+  /// logos need a light backdrop: a light palette's own surface, and a white
+  /// plate (with dark ink, see console_card.dart) under a dark one.
+  Color get cardSurface =>
+      brightness == Brightness.light ? surface : const Color(0xFFFFFFFF);
 
   /// Hard offset shadow (no blur). Returns no shadow when the offset is zero.
   List<BoxShadow> shadow([Offset? offset]) {
@@ -386,34 +529,40 @@ class UiTokens extends ThemeExtension<UiTokens> {
     return [BoxShadow(color: border, offset: o, blurRadius: 0)];
   }
 
+  /// Page and section titles: bold, slightly tightened.
   TextStyle get display => TextStyle(
-    fontFamily: 'HankenGrotesk',
+    fontFamily: UiFonts.family,
     fontWeight: FontWeight.w700,
     fontSize: 22,
     color: text,
-    height: 1.05,
+    height: 1.2,
+    letterSpacing: -0.2,
   );
 
+  /// Small bold labels: field labels, group headings, button text. Mixed case,
+  /// no tracking (the name is historical).
   TextStyle get labelCaps => TextStyle(
-    fontFamily: 'Inter',
+    fontFamily: UiFonts.family,
     fontWeight: FontWeight.w600,
-    fontSize: 11,
+    fontSize: 13,
     color: text,
-    letterSpacing: 1.2,
   );
 
   TextStyle get body => TextStyle(
-    fontFamily: 'Inter',
+    fontFamily: UiFonts.family,
     fontWeight: FontWeight.w400,
-    fontSize: 13,
+    fontSize: 14,
     color: text,
   );
 
+  /// Numbers and readouts: the body face with tabular figures, so counts line
+  /// up in columns.
   TextStyle get mono => TextStyle(
-    fontFamily: 'JetBrainsMono',
-    fontWeight: FontWeight.w700,
+    fontFamily: UiFonts.family,
+    fontWeight: FontWeight.w600,
     fontSize: 13,
     color: text,
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   @override
@@ -438,6 +587,17 @@ class UiTokens extends ThemeExtension<UiTokens> {
     Offset? cardShadow,
     Offset? controlShadow,
     double? borderWidth,
+    Color? primary,
+    Color? onPrimary,
+    Color? progress,
+    Color? danger,
+    Color? hairline,
+    Color? menuBg,
+    Color? menuInk,
+    Color? menuMuted,
+    Color? navSelectedBg,
+    Color? navSelectedFg,
+    List<Color>? stripe,
   }) => UiTokens(
     background: background ?? this.background,
     surface: surface ?? this.surface,
@@ -459,6 +619,17 @@ class UiTokens extends ThemeExtension<UiTokens> {
     cardShadow: cardShadow ?? this.cardShadow,
     controlShadow: controlShadow ?? this.controlShadow,
     borderWidth: borderWidth ?? this.borderWidth,
+    primary: primary ?? _primary,
+    onPrimary: onPrimary ?? _onPrimary,
+    progress: progress ?? _progress,
+    danger: danger ?? _danger,
+    hairline: hairline ?? _hairline,
+    menuBg: menuBg ?? _menuBg,
+    menuInk: menuInk ?? _menuInk,
+    menuMuted: menuMuted ?? _menuMuted,
+    navSelectedBg: navSelectedBg ?? _navSelectedBg,
+    navSelectedFg: navSelectedFg ?? _navSelectedFg,
+    stripe: stripe ?? this.stripe,
   );
 
   @override
@@ -485,6 +656,19 @@ class UiTokens extends ThemeExtension<UiTokens> {
       cardShadow: Offset.lerp(cardShadow, other.cardShadow, t)!,
       controlShadow: Offset.lerp(controlShadow, other.controlShadow, t)!,
       borderWidth: _lerpDouble(borderWidth, other.borderWidth, t),
+      // The resolved roles, so a palette that leaves one to its fallback
+      // still blends toward the other palette's real colour.
+      primary: Color.lerp(primary, other.primary, t),
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t),
+      progress: Color.lerp(progress, other.progress, t),
+      danger: Color.lerp(danger, other.danger, t),
+      hairline: Color.lerp(hairline, other.hairline, t),
+      menuBg: Color.lerp(menuBg, other.menuBg, t),
+      menuInk: Color.lerp(menuInk, other.menuInk, t),
+      menuMuted: Color.lerp(menuMuted, other.menuMuted, t),
+      navSelectedBg: Color.lerp(navSelectedBg, other.navSelectedBg, t),
+      navSelectedFg: Color.lerp(navSelectedFg, other.navSelectedFg, t),
+      stripe: t < 0.5 ? stripe : other.stripe,
     );
   }
 
@@ -502,4 +686,9 @@ extension UiContext on BuildContext {
         size.shortestSide < kBreakCompact &&
         size.width > size.height;
   }
+
+  /// The desktop layout: wide enough for the side menu and not a phone on its
+  /// side (which gets the slim rail instead).
+  bool get hasSideMenuLayout =>
+      MediaQuery.sizeOf(this).width >= kBreakWide && !isLandscapePhone;
 }

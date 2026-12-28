@@ -3,6 +3,15 @@ export '../models/rom_result.dart' show statusLabel;
 import '../services/rom_filter.dart';
 import '../strings.dart';
 
+/// Display label for a status filter choice.
+String statusChoiceLabel(StatusChoice c) => switch (c) {
+      StatusChoice.matched => FilterStrings.matched,
+      StatusChoice.notOnRa => FilterStrings.notOnRa,
+      StatusChoice.notFetched => FilterStrings.notFetched,
+      StatusChoice.error => FilterStrings.error,
+      StatusChoice.matchedNoSet => FilterStrings.matchedNoSet,
+    };
+
 /// Display label for a progress-state chip.
 String progressLabel(ProgressState s) => switch (s) {
       ProgressState.notStarted => FilterStrings.notStarted,

@@ -9,5 +9,13 @@ class RomGroup {
   final String label;
   final List<RomRow> rows;
   final Color? color;
-  const RomGroup({required this.label, required this.rows, this.color});
+
+  /// Replaces the "3 games, 21.0 MB" beside the label.
+  final String? summary;
+  const RomGroup({
+    required this.label,
+    required this.rows,
+    this.color,
+    this.summary,
+  });
 }

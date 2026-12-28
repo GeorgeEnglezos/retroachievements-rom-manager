@@ -44,6 +44,7 @@ List<SearchHit> buildSearchHits(
       ..imageIcon = r.icon
       ..earnedAchievements = r.earnedAchievements
       ..achievementCount = r.achievementCount
+      ..fileSize = r.fileSize
       ..status = r.matched
           ? RomStatus.supported
           : (r.noMatch ? RomStatus.unsupported : RomStatus.notFetched);

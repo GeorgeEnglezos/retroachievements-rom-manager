@@ -4,9 +4,9 @@ import 'ui_focusable.dart';
 
 typedef UiSegment<T> = ({T value, String label, IconData? icon});
 
-/// Rounded segmented control. The selected segment is accent-filled; the rest
-/// are surface-filled. Segments are divided by hairline rules. When [enabled]
-/// is false the whole control is dimmed and ignores taps.
+/// Segmented control: a 36px box behind the control border, the selected
+/// segment a raised-surface pill in bold ink inside it. When [enabled] is
+/// false the whole control is dimmed and ignores taps.
 class UiSegmented<T> extends StatelessWidget {
   final T value;
   final List<UiSegment<T>> segments;
@@ -27,64 +27,62 @@ class UiSegmented<T> extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.4,
       child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(borderRadius: ui.roundMd),
-        // Border on top of the (clipped) segment fills: antialiased corner
-        // clipping otherwise shaves 1-2px off the hairline at each corner.
-        foregroundDecoration: BoxDecoration(
+        height: 36,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: ui.surface,
           borderRadius: ui.roundMd,
           border: Border.all(color: ui.border, width: ui.borderWidth),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < segments.length; i++) ...[
-              if (i > 0)
-                Container(width: ui.borderWidth, height: 24, color: ui.border),
+            for (final s in segments)
               UiFocusable(
-                onPressed: enabled ? () => onChanged(segments[i].value) : null,
-                borderRadius: BorderRadius.zero,
+                onPressed: enabled ? () => onChanged(s.value) : null,
+                borderRadius: ui.roundSm,
                 flourish: FocusFlourish.none,
                 child: GestureDetector(
-                  onTap: enabled ? () => onChanged(segments[i].value) : null,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    color: segments[i].value == value ? ui.accent : ui.surface,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (segments[i].icon != null)
-                          Icon(
-                            segments[i].icon,
-                            size: 14,
-                            color: segments[i].value == value
-                                ? ui.background
-                                : ui.text,
-                          ),
-                        if (segments[i].icon != null &&
-                            segments[i].label.isNotEmpty)
-                          const SizedBox(width: 4),
-                        if (segments[i].label.isNotEmpty)
-                          Text(
-                            segments[i].label,
-                            style: ui.labelCaps.copyWith(
-                              color: segments[i].value == value
-                                  ? ui.background
-                                  : ui.text,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  onTap: enabled ? () => onChanged(s.value) : null,
+                  child: _Segment(segment: s, selected: s.value == value),
                 ),
               ),
-            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _Segment<T> extends StatelessWidget {
+  final UiSegment<T> segment;
+  final bool selected;
+  const _Segment({required this.segment, required this.selected});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
+      decoration: BoxDecoration(
+        color: selected ? ui.surfaceAlt : null,
+        borderRadius: ui.roundSm,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (segment.icon != null) Icon(segment.icon, size: 16, color: ui.text),
+          if (segment.icon != null && segment.label.isNotEmpty)
+            const SizedBox(width: 6),
+          if (segment.label.isNotEmpty)
+            Text(
+              segment.label,
+              style: ui.body.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+        ],
       ),
     );
   }

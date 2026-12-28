@@ -45,7 +45,8 @@ void applyProgress(RomResult rom, UserProgress? progress) {
   rom.earnedAchievements = progress?.earnedAchievements;
   rom.earnedHardcore = progress?.earnedHardcore;
   rom.highestAward = progress?.highestAward;
-  rom.highestAwardDate = progress?.highestAwardDate;
+  rom.highestAwardDate =
+      progress?.keepingAwardDate(rom.highestAwardDate).highestAwardDate;
   rom.lastPlayed = progress?.lastPlayed;
 }
 

@@ -143,3 +143,31 @@ Future<int> _fileLength(File file) async {
     return 0;
   }
 }
+
+/// One row of the compression advisor: a system's raw disc images, what
+/// format they would convert to and the rough saving.
+typedef CompressionAdvice = ({
+  String path,
+  int games,
+  int bytes,
+  DiscTarget target,
+  int saving,
+});
+
+/// Turns [uncompressedDiscs]' output into advisor rows, largest saving first.
+/// Systems whose console ([consoleIds]) has no [DiscTarget] are left out.
+List<CompressionAdvice> compressionAdvice(
+  Map<String, ({int games, int bytes})> discs,
+  Map<String, int?> consoleIds,
+) =>
+    [
+      for (final MapEntry(key: path, value: d) in discs.entries)
+        if (DiscFormats.compressTargetFor(consoleIds[path]) case final t?)
+          (
+            path: path,
+            games: d.games,
+            bytes: d.bytes,
+            target: t,
+            saving: t.estimatedSaving(d.bytes),
+          ),
+    ]..sort((a, b) => b.saving.compareTo(a.saving));

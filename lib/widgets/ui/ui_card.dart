@@ -3,9 +3,9 @@ import '../../theme/ui_tokens.dart';
 import 'ui_focusable.dart';
 export 'ui_focusable.dart' show FocusFlourish, UiFocusZoom, uiFocusZoom;
 
-/// Rounded surface with a hairline border. Both palettes currently use a zero
-/// shadow offset, so the press feedback (translate + drop shadow) only shows if
-/// a palette sets a non-zero [UiTokens.cardShadow] again.
+/// The 8px card: surface fill behind a 1px hairline, flat. Every palette uses
+/// a zero shadow offset, so the press feedback (translate + drop shadow) only
+/// shows if a palette sets a non-zero [UiTokens.cardShadow] again.
 class UiCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -72,7 +72,7 @@ class _CardState extends State<UiCard> {
       foregroundDecoration: BoxDecoration(
         borderRadius: ui.roundLg,
         border: Border.all(
-          color: widget.borderColor ?? ui.border,
+          color: widget.borderColor ?? ui.hairline,
           width: ui.borderWidth,
         ),
       ),

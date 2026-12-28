@@ -244,7 +244,10 @@ Future<FolderRunResult> runFolderFetch({
             : progressByGameId != null
                 ? progressFromSweep(res.gameId!, progressByGameId,
                     achievements: prev?.progress?.achievements ?? const [])
-                : detail?.$2 ?? prev?.progress,
+                : detail?.$2.keepingAwardDate(prev?.gameId == res.gameId
+                        ? prev?.progress?.highestAwardDate
+                        : null) ??
+                    prev?.progress,
         hashConsoleId: folderConsoleId,
       );
       entryByPath[res.filePath] = updated;

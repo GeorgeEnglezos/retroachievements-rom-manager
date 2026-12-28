@@ -17,7 +17,7 @@ List<Widget> activeFilterChips({
   for (final s in f.statuses) {
     chips.add(UiChip(
       key: ValueKey('status-${s.name}'),
-      label: statusLabel(s),
+      label: statusChoiceLabel(s),
       selected: true,
       onRemove: () => onChanged(f.copyWith(statuses: withoutSet(f.statuses, s))),
     ));

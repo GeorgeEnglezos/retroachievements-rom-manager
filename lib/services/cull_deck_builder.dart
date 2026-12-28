@@ -35,6 +35,20 @@ class CullCardData {
       discs.length > 1 ? stripDiscToken(rom.fileName) : rom.fileName);
 }
 
+/// Library-wide cull progress for the picker's header: cards decided of all
+/// cards, and consoles with every card decided of all consoles.
+({int decided, int games, int done, int consoles}) cullTotals(
+    Iterable<({int done, int total})> consoles) {
+  var decided = 0, games = 0, done = 0, count = 0;
+  for (final c in consoles) {
+    decided += c.done;
+    games += c.total;
+    if (c.total > 0 && c.done >= c.total) done++;
+    count++;
+  }
+  return (decided: decided, games: games, done: done, consoles: count);
+}
+
 /// Builds every card for one console: rebuilds renderable roms, collapses
 /// multi-disc sets, sorts by display title. Decided cards are NOT filtered
 /// here; callers subtract CullStore.decided() so the picker can also compute

@@ -6,6 +6,8 @@ import 'package:rarm/models/game_entry.dart';
 import 'package:rarm/models/home_index.dart';
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/user_progress.dart';
+import 'package:rarm/services/console_map.dart';
+import 'package:rarm/services/display_name.dart';
 import 'package:rarm/services/home_dashboard.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/member_key.dart';
@@ -278,6 +280,19 @@ void main() {
       // ...and persisted so the next Home load costs nothing.
       final stored = (await Library(baseDir: dataDir).load(sysDir.path)).games;
       expect(stored.every((g) => g.gameInfo!.imageIngame != null), isTrue);
+    });
+
+    test('loadMatchedGames labels games by the name mode', () async {
+      await seedDeferred(106, 'f.md');
+      addTearDown(() => nameModeListenable.value = NameMode.systemName);
+
+      nameModeListenable.value = NameMode.systemName;
+      var (games, _) = await loadMatchedGames(library: lib);
+      expect(games.single.consoleName, ConsoleMap.nameFor(1));
+
+      nameModeListenable.value = NameMode.folderName;
+      (games, _) = await loadMatchedGames(library: lib);
+      expect(games.single.consoleName, p.basename(sysDir.path));
     });
 
     test('skips a game that already has hero art', () async {

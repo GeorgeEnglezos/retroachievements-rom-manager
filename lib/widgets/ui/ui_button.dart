@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import '../../theme/ui_tokens.dart';
 import 'ui_focusable.dart';
 
-enum UiButtonVariant { primary, secondary }
+/// primary: the filled main action. secondary: the outlined everyday button.
+/// danger: the filled red of anything that deletes.
+enum UiButtonVariant { primary, secondary, danger }
 
-/// Rounded button: accent fill (primary) or surface fill (secondary) behind a
-/// hairline border, plus the press translate + drop shadow when the palette
-/// sets a non-zero [UiTokens.controlShadow].
+/// The 36px control button: 6px corners, flat. Primary and danger are filled
+/// without an outline; secondary is the surface behind a 1px control border.
 class UiButton extends StatefulWidget {
   final String label;
   final IconData? icon;
@@ -37,13 +38,13 @@ class _ButtonState extends State<UiButton> {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final enabled = widget.onPressed != null;
-    final primary = widget.variant == UiButtonVariant.primary;
-    final bg = !enabled
-        ? ui.trough
-        : primary
-        ? ui.accent
-        : ui.surface;
-    final fg = primary && enabled ? ui.background : ui.text;
+    final (Color bg, Color fg, bool outlined) = !enabled
+        ? (ui.trough, ui.muted, false)
+        : switch (widget.variant) {
+            UiButtonVariant.primary => (ui.primary, ui.onPrimary, false),
+            UiButtonVariant.secondary => (ui.surface, ui.text, true),
+            UiButtonVariant.danger => (ui.danger, ui.onDanger, false),
+          };
     final pressed = _pressed && enabled;
 
     return UiFocusable(
@@ -57,17 +58,22 @@ class _ButtonState extends State<UiButton> {
         onTap: widget.onPressed,
         child: AnimatedContainer(
           duration: UiMotion.fast,
-          transform: Matrix4.translationValues(
-            pressed ? ui.controlShadow.dx : 0,
-            pressed ? ui.controlShadow.dy : 0,
-            0,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          // A pressed button darkens a touch, the flat stand-in for the old
+          // press translate.
+          foregroundDecoration: pressed
+              ? BoxDecoration(
+                  color: fg.withValues(alpha: 0.08),
+                  borderRadius: ui.roundMd,
+                )
+              : null,
           decoration: BoxDecoration(
             color: bg,
             borderRadius: ui.roundMd,
-            border: Border.all(color: ui.border, width: ui.borderWidth),
-            boxShadow: pressed ? const [] : ui.shadow(ui.controlShadow),
+            border: outlined
+                ? Border.all(color: ui.border, width: ui.borderWidth)
+                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -77,10 +83,16 @@ class _ButtonState extends State<UiButton> {
                 if (widget.label.isNotEmpty) const SizedBox(width: 8),
               ] else if (widget.icon != null) ...[
                 Icon(widget.icon, size: 16, color: fg),
-                const SizedBox(width: 8),
+                if (widget.label.isNotEmpty) const SizedBox(width: 8),
               ],
               if (widget.label.isNotEmpty)
-                Text(widget.label, style: ui.labelCaps.copyWith(color: fg)),
+                Text(
+                  widget.label,
+                  style: ui.body.copyWith(
+                    color: fg,
+                    fontWeight: outlined ? FontWeight.w500 : FontWeight.w600,
+                  ),
+                ),
             ],
           ),
         ),

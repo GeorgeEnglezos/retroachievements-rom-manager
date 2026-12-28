@@ -11,9 +11,11 @@ import '../services/scraper/scraped_store.dart';
 import '../services/settings_bus.dart';
 import '../widgets/bigpicture/couch_shelves.dart';
 import '../widgets/game_detail_dialog.dart';
+import '../widgets/page_header.dart';
+import '../theme/ui_tokens.dart';
 import '../strings.dart';
 
-/// "What should I play next?": a grid of consoles (plus "All Consoles"), each
+/// "What should I play next?": a grid of consoles (plus "All consoles"), each
 /// listing its top games, most-played first. Tapping a cover opens its detail
 /// dialog.
 class RecommendationsScreen extends StatefulWidget {
@@ -65,17 +67,27 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
   @override
   Widget build(BuildContext context) {
     final games = _games;
-    if (games == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    final rows = playNextRows(games);
-    return Scaffold(
-      body: ConsoleBrowser(
-        rows: rows.consoles,
-        overall: rows.overall,
-        onOpen: _open,
-        emptyMessage: PlayNextStrings.emptyMessage,
-      ),
+    final body = games == null
+        ? const Center(child: CircularProgressIndicator())
+        : Builder(builder: (context) {
+            final rows = playNextRows(games);
+            return ConsoleBrowser(
+              rows: rows.consoles,
+              overall: rows.overall,
+              onOpen: _open,
+              emptyMessage: PlayNextStrings.emptyMessage,
+            );
+          });
+    if (!context.hasSideMenuLayout) return Scaffold(body: body);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeader(
+          title: ShellStrings.navPlayNext,
+          subtitle: PlayNextStrings.subtitle,
+        ),
+        Expanded(child: body),
+      ],
     );
   }
 }

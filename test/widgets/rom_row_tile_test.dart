@@ -27,16 +27,21 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Widget host(Widget child) => MaterialApp(
-        home: Scaffold(body: ListView(children: [child])),
-      );
+    home: Scaffold(body: ListView(children: [child])),
+  );
 
-  Widget hostRow(RomRow row,
-          {RowDisplay display = RowDisplay.roms, VoidCallback? onFetch}) =>
-      host(RomRowTile(
-          row: row,
-          display: display,
-          store: PlaylistStore(),
-          onFetch: onFetch));
+  Widget hostRow(
+    RomRow row, {
+    RowDisplay display = RowDisplay.roms,
+    VoidCallback? onFetch,
+  }) => host(
+    RomRowTile(
+      row: row,
+      display: display,
+      store: PlaylistStore(),
+      onFetch: onFetch,
+    ),
+  );
 
   Widget hostRom(RomResult rom) => hostRow(RomRow.fromRom(rom));
 
@@ -45,25 +50,45 @@ void main() {
         ..status = status;
 
   group('content', () {
-    testWidgets('storage folder row shows title + chevron, no progress',
-        (tester) async {
+    testWidgets('storage folder row shows title + chevron, no progress', (
+      tester,
+    ) async {
       final row = RomRow.fromTreemap(
-          TreemapItem('GBA', 5000, path: r'C:\ROMs\GBA'),
-          fraction: 1.0,
-          isFolder: true);
+        TreemapItem('GBA', 5000, path: r'C:\ROMs\GBA'),
+        fraction: 1.0,
+        isFolder: true,
+      );
       await tester.pumpWidget(hostRow(row, display: RowDisplay.storage));
       expect(find.text('GBA'), findsOneWidget);
       expect(find.byIcon(Icons.chevron_right), findsOneWidget);
     });
 
+    testWidgets('storage row shows its note beside the name and its size', (
+      tester,
+    ) async {
+      final row = RomRow.fromTreemap(
+        TreemapItem('fbneo', 5000, path: r'C:\ROMs\fbneo'),
+        fraction: 0.5,
+        isFolder: true,
+        title: 'Arcade',
+        subtitle: 'fbneo',
+      );
+      await tester.pumpWidget(hostRow(row, display: RowDisplay.storage));
+      expect(find.text('Arcade'), findsOneWidget);
+      expect(find.text('fbneo'), findsOneWidget);
+      expect(find.text(row.sizeLabel!), findsOneWidget);
+    });
+
     testWidgets('shows the score label when present', (tester) async {
-      await tester
-          .pumpWidget(hostRow(const RomRow(title: 'Block Stacker', scoreLabel: '128')));
+      await tester.pumpWidget(
+        hostRow(const RomRow(title: 'Block Stacker', scoreLabel: '128')),
+      );
       expect(find.text('128'), findsOneWidget);
     });
 
-    testWidgets('local-only row shows filename + size, no "Not fetched"',
-        (tester) async {
+    testWidgets('local-only row shows filename + size, no "Not fetched"', (
+      tester,
+    ) async {
       final r = RomResult(filePath: 'ps3/game.iso', fileName: 'game.iso')
         ..status = RomStatus.localOnly
         ..consoleId = -3
@@ -76,8 +101,9 @@ void main() {
       expect(find.text('1.0 KB'), findsOneWidget);
     });
 
-    testWidgets('local-only row is tappable and opens the detail dialog',
-        (tester) async {
+    testWidgets('local-only row is tappable and opens the detail dialog', (
+      tester,
+    ) async {
       final r = RomResult(filePath: 'ps3/game.iso', fileName: 'game.iso')
         ..status = RomStatus.localOnly
         ..consoleId = -3
@@ -90,24 +116,31 @@ void main() {
       expect(find.byType(Dialog), findsOneWidget);
     });
 
-    testWidgets('unmatched row with imported metadata opens the detail dialog',
-        (tester) async {
-      ScrapedStore.instance.seed(
-          const ScrapedGame(romPath: 'snes/imported.sfc', title: 'Imported'));
-      final r = RomResult(filePath: 'snes/imported.sfc', fileName: 'imported.sfc')
-        ..status = RomStatus.unsupported;
-      await tester.pumpWidget(hostRom(r));
-      await tester.pump();
+    testWidgets(
+      'unmatched row with imported metadata opens the detail dialog',
+      (tester) async {
+        ScrapedStore.instance.seed(
+          const ScrapedGame(romPath: 'snes/imported.sfc', title: 'Imported'),
+        );
+        final r = RomResult(
+          filePath: 'snes/imported.sfc',
+          fileName: 'imported.sfc',
+        )..status = RomStatus.unsupported;
+        await tester.pumpWidget(hostRom(r));
+        await tester.pump();
 
-      await tester.tap(find.byType(RomRowTile));
-      await tester.pump();
-      expect(find.byType(Dialog), findsOneWidget);
-    });
+        await tester.tap(find.byType(RomRowTile));
+        await tester.pump();
+        expect(find.byType(Dialog), findsOneWidget);
+      },
+    );
 
-    testWidgets('unmatched row without imported metadata stays inert',
-        (tester) async {
+    testWidgets('unmatched row without imported metadata stays inert', (
+      tester,
+    ) async {
       await tester.pumpWidget(
-          hostRom(rom('Mystery.sfc', status: RomStatus.unsupported)));
+        hostRom(rom('Mystery.sfc', status: RomStatus.unsupported)),
+      );
       await tester.pump();
 
       await tester.tap(find.byType(RomRowTile));
@@ -115,8 +148,9 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
     });
 
-    testWidgets('play tap action launches instead of opening the details',
-        (tester) async {
+    testWidgets('play tap action launches instead of opening the details', (
+      tester,
+    ) async {
       romTapListenable.value = RomTapAction.play;
       addTearDown(() => romTapListenable.value = RomTapAction.detail);
       final r = rom('Block Stacker.sfc')..consoleId = 3;
@@ -131,14 +165,16 @@ void main() {
       expect(find.byType(GameDetailDialog), findsNothing);
     });
 
-    testWidgets('play tap action beats a screen-supplied onTap',
-        (tester) async {
+    testWidgets('play tap action beats a screen-supplied onTap', (
+      tester,
+    ) async {
       romTapListenable.value = RomTapAction.play;
       addTearDown(() => romTapListenable.value = RomTapAction.detail);
       var opened = false;
       final r = rom('Block Stacker.sfc')..consoleId = 3;
-      await tester.pumpWidget(hostRow(
-          RomRow.fromRom(r, onTap: () => opened = true)));
+      await tester.pumpWidget(
+        hostRow(RomRow.fromRom(r, onTap: () => opened = true)),
+      );
       await tester.pump();
 
       await tester.tap(find.byType(RomRowTile));
@@ -147,34 +183,38 @@ void main() {
       expect(find.textContaining('Set emulator for'), findsOneWidget);
     });
 
-    testWidgets('chip strip wraps instead of overflowing on a narrow row',
-        (tester) async {
+    testWidgets('chip strip wraps instead of overflowing on a narrow row', (
+      tester,
+    ) async {
       // Many chips (region + several language tags + a hack tag) on a narrow
       // mobile-width row used to overflow the subtitle Row.
-      final r = RomResult(
-        filePath: 'snes/game.zip',
-        fileName: 'Game (Europe) (En,Fr,De,Es,It,Pt) [Hack].zip',
-      )
-        ..status = RomStatus.supported
-        ..achievementCount = 120;
+      final r =
+          RomResult(
+              filePath: 'snes/game.zip',
+              fileName: 'Game (Europe) (En,Fr,De,Es,It,Pt) [Hack].zip',
+            )
+            ..status = RomStatus.supported
+            ..achievementCount = 120;
 
       // List width where the chips exceed the subtitle Row; unbounded height
       // (scroll view) so the chips wrap vertically instead of the test hitting
       // an unrelated viewport-height overflow.
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 320,
-            child: SingleChildScrollView(
-              child: RomRowTile(
-                row: RomRow.fromRom(r),
-                display: RowDisplay.roms,
-                store: PlaylistStore(),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: SingleChildScrollView(
+                child: RomRowTile(
+                  row: RomRow.fromRom(r),
+                  display: RowDisplay.roms,
+                  store: PlaylistStore(),
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
 
       expect(tester.takeException(), isNull);
     });
@@ -186,25 +226,33 @@ void main() {
     String seedArt(String romPath, String tmpPrefix) {
       final dir = Directory.systemTemp.createTempSync(tmpPrefix);
       addTearDown(() => dir.deleteSync(recursive: true));
-      final art = File(p.join(dir.path, 'game.png'))..writeAsBytesSync(kTinyPng);
-      ScrapedStore.instance.seed(ScrapedGame(
-        romPath: romPath,
-        title: 'Tile',
-        images: {'boxart': art.path},
-      ));
+      final art = File(p.join(dir.path, 'game.png'))
+        ..writeAsBytesSync(kTinyPng);
+      ScrapedStore.instance.seed(
+        ScrapedGame(
+          romPath: romPath,
+          title: 'Tile',
+          images: {'boxart': art.path},
+        ),
+      );
       return art.path;
     }
 
-    testWidgets('localOnly row falls back to the scraped box art thumbnail',
-        (tester) async {
+    testWidgets('localOnly row falls back to the scraped box art thumbnail', (
+      tester,
+    ) async {
       final artPath = seedArt('ps3/tile.iso', 'tile_thumb');
       final r = RomResult(filePath: 'ps3/tile.iso', fileName: 'tile.iso')
         ..status = RomStatus.localOnly;
-      await tester.pumpWidget(host(RomRowTile(
-        row: RomRow.fromRom(r),
-        display: RowDisplay.roms,
-        store: PlaylistStore(),
-      )));
+      await tester.pumpWidget(
+        host(
+          RomRowTile(
+            row: RomRow.fromRom(r),
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+          ),
+        ),
+      );
 
       // cacheWidth wraps the FileImage in a ResizeImage.
       final provider =
@@ -213,16 +261,21 @@ void main() {
       expect((provider as FileImage).file.path, artPath);
     });
 
-    testWidgets('storage display suppresses the scraped thumbnail',
-        (tester) async {
+    testWidgets('storage display suppresses the scraped thumbnail', (
+      tester,
+    ) async {
       seedArt('ps3/noart.iso', 'tile_thumb_off');
       final r = RomResult(filePath: 'ps3/noart.iso', fileName: 'noart.iso')
         ..status = RomStatus.localOnly;
-      await tester.pumpWidget(host(RomRowTile(
-        row: RomRow.fromRom(r),
-        display: RowDisplay.storage,
-        store: PlaylistStore(),
-      )));
+      await tester.pumpWidget(
+        host(
+          RomRowTile(
+            row: RomRow.fromRom(r),
+            display: RowDisplay.storage,
+            store: PlaylistStore(),
+          ),
+        ),
+      );
 
       expect(find.byType(Image), findsNothing);
     });
@@ -242,48 +295,53 @@ void main() {
       expect(find.text('Copy path'), findsOneWidget);
       expect(find.text('Search Google'), findsOneWidget);
       expect(find.text('Open RA page'), findsOneWidget);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 
     testWidgets('unmatched game hides Open RA page', (tester) async {
-      await tester
-          .pumpWidget(hostRom(rom('Mystery.sfc', status: RomStatus.unsupported)));
+      await tester.pumpWidget(
+        hostRom(rom('Mystery.sfc', status: RomStatus.unsupported)),
+      );
       await openMenu(tester);
 
       expect(find.text('Reveal in Explorer'), findsOneWidget);
       expect(find.text('Open RA page'), findsNothing);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 
     testWidgets('local-only game omits Fetch and Open RA page', (tester) async {
-      final r = RomResult(filePath: r'C:\roms\ps3\game.iso', fileName: 'game.iso')
-        ..status = RomStatus.localOnly
-        ..consoleId = -3;
+      final r =
+          RomResult(filePath: r'C:\roms\ps3\game.iso', fileName: 'game.iso')
+            ..status = RomStatus.localOnly
+            ..consoleId = -3;
       // onFetch wired, but must stay hidden for local-only.
-      await tester
-          .pumpWidget(hostRow(RomRow.fromRom(r), onFetch: () {}));
+      await tester.pumpWidget(hostRow(RomRow.fromRom(r), onFetch: () {}));
       await openMenu(tester);
 
       expect(find.text('Fetch'), findsNothing);
       expect(find.text('Open RA page'), findsNothing);
-      expect(find.text('Delete'), findsOneWidget);
+      expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 
     testWidgets('multi-disc delete prompts for all discs', (tester) async {
       final r = rom('Blahblah.sfc')..gameId = 42;
-      await tester.pumpWidget(hostRow(RomRow(
-        title: 'Blahblah',
-        filePath: r.filePath,
-        rom: r,
-        discCount: 3,
-        groupPaths: [
-          r.filePath,
-          r'C:\roms\snes\Blahblah (Disc 2).sfc',
-          r'C:\roms\snes\Blahblah (Disc 3).sfc',
-        ],
-      )));
+      await tester.pumpWidget(
+        hostRow(
+          RomRow(
+            title: 'Blahblah',
+            filePath: r.filePath,
+            rom: r,
+            discCount: 3,
+            groupPaths: [
+              r.filePath,
+              r'C:\roms\snes\Blahblah (Disc 2).sfc',
+              r'C:\roms\snes\Blahblah (Disc 3).sfc',
+            ],
+          ),
+        ),
+      );
       await openMenu(tester);
-      await tester.tap(find.text('Delete'));
+      await tester.tap(find.text('Move to Recycle Bin'));
       await tester.pumpAndSettle();
       expect(find.textContaining('all 3 discs'), findsOneWidget);
     });
@@ -308,8 +366,9 @@ void main() {
       expect(find.text('512.0 KB'), findsOneWidget);
     });
 
-    testWidgets('play mode drops the file name and size by default',
-        (tester) async {
+    testWidgets('play mode drops the file name and size by default', (
+      tester,
+    ) async {
       appModeListenable.value = AppMode.gaming;
       await tester.pumpWidget(hostRom(named()));
       expect(find.text('Super Mario World'), findsOneWidget);
@@ -325,8 +384,9 @@ void main() {
       expect(find.text('read failed'), findsNothing);
     });
 
-    testWidgets('kiosk drops the progress bar with the achievement count',
-        (tester) async {
+    testWidgets('kiosk drops the progress bar with the achievement count', (
+      tester,
+    ) async {
       appModeListenable.value = AppMode.gaming;
       playViewListenable.value = const PlayView(achievementCount: false);
       final r = rom('cave_hopper.sfc')
@@ -347,19 +407,23 @@ void main() {
     UiProgressBar barOf(WidgetTester tester) =>
         tester.widget<UiProgressBar>(find.byType(UiProgressBar));
 
-    testWidgets('a normal row keeps its award colour', (tester) async {
+    testWidgets('a normal row uses the default progress colour', (
+      tester,
+    ) async {
       PlaylistStore().clear();
       await tester.pumpWidget(hostRom(inProgress('C:\\roms\\snes\\plain.sfc')));
       await tester.pump();
-      // In-progress, no award -> the supported hue, not the favorite ink.
-      expect(barOf(tester).color, UiTokens.standard.supported);
+      // Null: the bar's own progress fill, not the favorite ink.
+      expect(barOf(tester).color, isNull);
     });
 
     testWidgets('a favorite row flips the bar to favoriteInk', (tester) async {
       final store = PlaylistStore()..clear();
       final r = inProgress('C:\\roms\\snes\\fav.sfc');
       await store.toggleMember(
-          favoritesId, memberKeyFor(gameId: r.gameId, filePath: r.filePath));
+        favoritesId,
+        memberKeyFor(gameId: r.gameId, filePath: r.filePath),
+      );
       await tester.pumpWidget(hostRom(r));
       await tester.pump();
       expect(barOf(tester).color, UiTokens.standard.favoriteInk);
@@ -367,13 +431,14 @@ void main() {
   });
 
   group('progress bar on small screens', () {
-    RomResult inProgress() => RomResult(filePath: 'C:\\r\\g.sfc', fileName: 'g.sfc')
-      ..status = RomStatus.supported
-      ..achievementCount = 10
-      ..earnedAchievements = 4;
+    RomResult inProgress() =>
+        RomResult(filePath: 'C:\\r\\g.sfc', fileName: 'g.sfc')
+          ..status = RomStatus.supported
+          ..achievementCount = 10
+          ..earnedAchievements = 4;
 
     testWidgets('a phone-sized screen drops the per-row bar', (tester) async {
-      // shortestSide 400 < 600 -> no bar; the earned/total read stays.
+      // A 400px row is too narrow for the bar; the earned/total read stays.
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);

@@ -1,0 +1,218 @@
+import 'package:flutter/material.dart';
+
+import '../../models/rom_result.dart';
+import '../../services/play_view.dart' show listingTitle;
+import '../../services/playlist_store.dart';
+import '../../theme/ui_tokens.dart';
+import '../rom_actions.dart';
+import '../rom_thumb.dart';
+import '../ui/ui_focusable.dart';
+import '../ui/ui_progress_bar.dart';
+import '../ui/ui_section_title.dart';
+import '../../strings.dart';
+
+/// One of desktop Home's rows: a section title, then as many [HomeTile]s as
+/// fit the width. Nothing scrolls sideways; the rest of the bucket simply
+/// isn't shown. Renders nothing when [games] is empty.
+class HomeShelf extends StatelessWidget {
+  final String title;
+  final List<RomResult> games;
+  final PlaylistStore store;
+  final void Function(RomResult rom) onOpen;
+
+  const HomeShelf({
+    super.key,
+    required this.title,
+    required this.games,
+    required this.store,
+    required this.onOpen,
+  });
+
+  static const double gap = 16;
+
+  /// How many tiles fit [width], at least one.
+  static int tilesFor(double width) =>
+      ((width + gap) / (HomeTile.naturalSize + gap)).floor().clamp(1, 1 << 30);
+
+  @override
+  Widget build(BuildContext context) {
+    if (games.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        UiSectionTitle(title),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, c) {
+            final slots = tilesFor(c.maxWidth);
+            final shown = games.take(slots).toList();
+            // A full row stretches its tiles to end flush with the row (board
+            // Y-01); a short one keeps the natural size.
+            final size = shown.length < slots
+                ? HomeTile.naturalSize
+                : (c.maxWidth - gap * (slots - 1)) / slots;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < shown.length; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  HomeTile(
+                    rom: shown[i],
+                    size: size,
+                    store: store,
+                    onOpen: () => onOpen(shown[i]),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// A [size] wide Home tile (104 unless its row stretches it): the RA icon (a trophy on a mastered set), the name, the
+/// console and a mini achievement bar with its count. Hover or focus shows the
+/// game-actions button; right-click and long-press open the same menu.
+class HomeTile extends StatelessWidget {
+  final RomResult rom;
+  final PlaylistStore store;
+  final VoidCallback onOpen;
+  final double size;
+
+  const HomeTile({
+    super.key,
+    required this.rom,
+    required this.store,
+    required this.onOpen,
+    this.size = HomeTile.naturalSize,
+  });
+
+  static const double naturalSize = 104;
+
+  void _menu(BuildContext context, Offset at) =>
+      RomActions(rom: rom, store: store).showContextMenu(context, at);
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final total = rom.achievementCount ?? 0;
+    final earned = rom.earnedAchievements ?? 0;
+    final mastered = total > 0 && earned >= total;
+    return UiFocusable(
+      onPressed: onOpen,
+      borderRadius: ui.roundSm,
+      flourish: FocusFlourish.none,
+      showShadow: false,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onOpen,
+        onSecondaryTapDown: (d) => _menu(context, d.globalPosition),
+        onLongPressStart: (d) => _menu(context, d.globalPosition),
+        child: SizedBox(
+          width: size,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: size,
+                height: size,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ClipRRect(
+                        borderRadius: ui.roundSm,
+                        child: ColoredBox(
+                          color: ui.surfaceAlt,
+                          child: RomThumb(
+                              rom: rom, size: null, raArt: rom.thumbArt),
+                        ),
+                      ),
+                    ),
+                    if (mastered)
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                              color: ui.accentGames,
+                              borderRadius: ui.roundSm),
+                          child: Icon(Icons.emoji_events,
+                              size: 15, color: ui.background),
+                        ),
+                      ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: Builder(
+                        builder: (context) => UiFocusable.litOf(context)
+                            ? _TileMenuButton(onPressed: () {
+                                final box =
+                                    context.findRenderObject() as RenderBox;
+                                _menu(
+                                    context,
+                                    box.localToGlobal(
+                                        box.size.bottomLeft(Offset.zero)));
+                              })
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(listingTitle(rom.gameTitle, rom.fileName),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                      fontSize: 13, height: 17 / 13, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 1),
+              Text(rom.consoleName ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                      fontSize: 12, height: 16 / 12, color: ui.muted)),
+              if (total > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: SizedBox(
+                    height: 16,
+                    child: UiProgressBar.count(
+                      earned: earned,
+                      total: total,
+                      count: CommonStrings.fraction(earned, total),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TileMenuButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _TileMenuButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Tooltip(
+      message: HomeStrings.gameActionsTooltip,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(color: ui.primary, borderRadius: ui.roundMd),
+          child: Icon(Icons.more_horiz, size: 16, color: ui.onPrimary),
+        ),
+      ),
+    );
+  }
+}

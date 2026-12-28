@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import '../services/playlist_store.dart';
+import '../theme/ui_tokens.dart';
+import 'ui/ui_checkbox.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
 
@@ -45,7 +49,9 @@ class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
         child: TextField(
           controller: _controller,
           autofocus: true,
-          decoration: const InputDecoration(hintText: PlaylistStrings.playlistNameHint),
+          decoration: const InputDecoration(
+            hintText: PlaylistStrings.playlistNameHint,
+          ),
         ),
       ),
       actions: [
@@ -66,26 +72,37 @@ class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
   }
 }
 
-/// Lets the user toggle a game's membership across playlists, and create a new
-/// one. Operates on a single member key.
+/// The "Add to playlist" card: a check row per playlist (Played and Want to
+/// Play greyed, "Auto-managed"), "New playlist...", then Done. Works on one
+/// game or a selection: a box is ticked when every game in [memberKeys] is in
+/// that playlist, and ticking it adds them all (unticking takes them all out).
 class PlaylistPicker extends StatefulWidget {
   final PlaylistStore store;
-  final String memberKey;
+  final List<String> memberKeys;
+
+  /// The game's name under the title, for a single game.
+  final String? subject;
 
   const PlaylistPicker({
     super.key,
     required this.store,
-    required this.memberKey,
+    required this.memberKeys,
+    this.subject,
   });
 
   static Future<void> show(
     BuildContext context,
     PlaylistStore store,
-    String memberKey,
-  ) {
+    String memberKey, {
+    String? subject,
+  }) {
     return showDialog<void>(
       context: context,
-      builder: (_) => PlaylistPicker(store: store, memberKey: memberKey),
+      builder: (_) => PlaylistPicker(
+        store: store,
+        memberKeys: [memberKey],
+        subject: subject,
+      ),
     );
   }
 
@@ -96,7 +113,7 @@ class PlaylistPicker extends StatefulWidget {
   ) {
     return showDialog<void>(
       context: context,
-      builder: (_) => _BulkPlaylistPicker(store: store, memberKeys: memberKeys),
+      builder: (_) => PlaylistPicker(store: store, memberKeys: memberKeys),
     );
   }
 
@@ -105,97 +122,6 @@ class PlaylistPicker extends StatefulWidget {
 }
 
 class _PlaylistPickerState extends State<PlaylistPicker> {
-  List<Playlist> _playlists = [];
-  Set<String> _member = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final all = await widget.store.all();
-    final member = await widget.store.playlistsContaining(widget.memberKey);
-    if (!mounted) return;
-    setState(() {
-      _playlists = all;
-      _member = member;
-    });
-  }
-
-  Future<void> _toggle(Playlist pl, bool on) async {
-    if (on) {
-      await widget.store.addMember(pl.id, widget.memberKey);
-    } else {
-      await widget.store.removeMember(pl.id, widget.memberKey);
-    }
-    await _load();
-  }
-
-  Future<void> _createNew() async {
-    final name = await _promptPlaylistName(context);
-    if (name == null) return;
-    final pl = await widget.store.create(name);
-    await widget.store.addMember(pl.id, widget.memberKey);
-    await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(PlaylistStrings.addToPlaylistTitle),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final pl in _playlists)
-              UiFocusZoom(
-                child: CheckboxListTile(
-                  title: Text(pl.name),
-                  subtitle: _isAutoManaged(pl.id)
-                      ? const Text(PlaylistStrings.autoManaged)
-                      : null,
-                  value: _member.contains(pl.id),
-                  onChanged: _isAutoManaged(pl.id)
-                      ? null
-                      : (v) => _toggle(pl, v ?? false),
-                ),
-              ),
-            const Divider(),
-            UiFocusZoom(
-              child: ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text(PlaylistStrings.newPlaylistEllipsis),
-                onTap: _createNew,
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(PlaylistStrings.done),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _BulkPlaylistPicker extends StatefulWidget {
-  final PlaylistStore store;
-  final List<String> memberKeys;
-  const _BulkPlaylistPicker({required this.store, required this.memberKeys});
-
-  @override
-  State<_BulkPlaylistPicker> createState() => _BulkPlaylistPickerState();
-}
-
-class _BulkPlaylistPickerState extends State<_BulkPlaylistPicker> {
   List<Playlist> _playlists = [];
 
   @override
@@ -210,11 +136,17 @@ class _BulkPlaylistPickerState extends State<_BulkPlaylistPicker> {
     setState(() => _playlists = all);
   }
 
-  Future<void> _addToPlaylist(Playlist pl) async {
+  bool _holdsAll(Playlist pl) => widget.memberKeys.every(pl.members.contains);
+
+  Future<void> _toggle(Playlist pl, bool on) async {
     for (final key in widget.memberKeys) {
-      await widget.store.addMember(pl.id, key);
+      if (on) {
+        await widget.store.addMember(pl.id, key);
+      } else {
+        await widget.store.removeMember(pl.id, key);
+      }
     }
-    if (mounted) Navigator.pop(context);
+    await _load();
   }
 
   Future<void> _createNew() async {
@@ -224,56 +156,124 @@ class _BulkPlaylistPickerState extends State<_BulkPlaylistPicker> {
     for (final key in widget.memberKeys) {
       await widget.store.addMember(pl.id, key);
     }
-    if (mounted) Navigator.pop(context);
+    await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(PlaylistStrings.addRomsToPlaylist(widget.memberKeys.length)),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_playlists.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(PlaylistStrings.noPlaylistsYet),
-              ),
-            for (final pl in _playlists)
-              UiFocusZoom(
-                child: ListTile(
-                  title: Text(pl.name),
-                  subtitle: _isAutoManaged(pl.id)
-                      ? const Text(PlaylistStrings.autoManaged)
-                      : null,
-                  trailing: const Icon(Icons.playlist_add),
-                  enabled: !_isAutoManaged(pl.id),
-                  onTap: _isAutoManaged(pl.id)
-                      ? null
-                      : () => _addToPlaylist(pl),
-                ),
-              ),
-            const Divider(),
-            UiFocusZoom(
-              child: ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text(PlaylistStrings.newPlaylistEllipsis),
-                onTap: _createNew,
-              ),
-            ),
-          ],
-        ),
-      ),
+    final ui = context.ui;
+    final n = widget.memberKeys.length;
+    return UiDialog(
+      title: n == 1
+          ? PlaylistStrings.addToPlaylistTitle
+          : PlaylistStrings.addRomsToPlaylist(n),
       actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(PlaylistStrings.cancel),
-          ),
+        UiButton(
+          label: PlaylistStrings.done,
+          onPressed: () => Navigator.pop(context),
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.subject != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                widget.subject!,
+                style: ui.body.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+          if (_playlists.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(PlaylistStrings.noPlaylistsYet),
+            ),
+          for (final pl in _playlists)
+            PlaylistCheckRow(
+              label: pl.name,
+              checked: _holdsAll(pl),
+              note: _isAutoManaged(pl.id) ? PlaylistStrings.autoManaged : null,
+              onChanged: _isAutoManaged(pl.id) ? null : (v) => _toggle(pl, v),
+            ),
+          UiFocusZoom(
+            child: InkWell(
+              onTap: _createNew,
+              child: SizedBox(
+                height: 42,
+                child: Row(
+                  children: [
+                    Icon(Icons.add, size: 16, color: ui.text),
+                    const SizedBox(width: 8),
+                    Text(
+                      PlaylistStrings.newPlaylistEllipsis,
+                      style: ui.body.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One playlist line in the picker: the box, the name and, for an
+/// auto-managed list, the grey note at the right. A null [onChanged] greys it.
+class PlaylistCheckRow extends StatelessWidget {
+  final String label;
+  final bool checked;
+  final String? note;
+  final ValueChanged<bool>? onChanged;
+
+  const PlaylistCheckRow({
+    super.key,
+    required this.label,
+    required this.checked,
+    this.note,
+    this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final enabled = onChanged != null;
+    void tap() => onChanged?.call(!checked);
+    return Semantics(
+      checked: checked,
+      enabled: enabled,
+      child: UiFocusable(
+        onPressed: enabled ? tap : null,
+        borderRadius: ui.roundSm,
+        flourish: FocusFlourish.none,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? tap : null,
+          child: Container(
+            height: 37,
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: ui.hairline)),
+            ),
+            child: Opacity(
+              opacity: enabled ? 1 : 0.5,
+              child: Row(
+                children: [
+                  UiCheckbox(checked: checked),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(label, style: ui.body)),
+                  if (note != null)
+                    Text(
+                      note!,
+                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

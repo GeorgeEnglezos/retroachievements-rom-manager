@@ -10,6 +10,7 @@ import '../services/play_view.dart';
 import '../services/switch_grouping.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_badge.dart';
+import 'ui/ui_focusable.dart';
 import 'rom_tag_badge.dart';
 
 /// Badge/chip builders shared by [RomRowTile] and [RomGridItem] so the rules
@@ -102,3 +103,46 @@ String? romStatusText(RomResult rom) => switch (rom.status) {
   RomStatus.error => rom.errorMessage ?? statusLabel(rom.status),
   final s => statusLabel(s),
 };
+
+/// The "..." game menu button on a row or a grid tile. [onOpen] gets the spot
+/// under the button to drop the menu at. [filled] is the tile's dark square
+/// over the art; a row has a plain one.
+class RomMoreButton extends StatelessWidget {
+  final void Function(Offset globalPosition) onOpen;
+  final bool filled;
+
+  const RomMoreButton({super.key, required this.onOpen, this.filled = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    void open() {
+      final box = context.findRenderObject() as RenderBox?;
+      if (box == null) return;
+      onOpen(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+    }
+
+    final size = filled ? 26.0 : 28.0;
+    return Tooltip(
+      message: FolderStrings.gameActions,
+      child: UiFocusable(
+        onPressed: open,
+        borderRadius: ui.roundSm,
+        flourish: FocusFlourish.none,
+        child: GestureDetector(
+          onTap: open,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: filled ? ui.primary : null,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Icon(Icons.more_horiz,
+                size: 16, color: filled ? ui.onPrimary : ui.muted),
+          ),
+        ),
+      ),
+    );
+  }
+}

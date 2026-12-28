@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../services/android_emulators.dart';
 import '../services/app_mode.dart';
 import '../services/library.dart';
 import '../services/play_view.dart';
+import '../services/side_menu.dart';
 import '../screens/cull_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/home_screen.dart';
@@ -15,6 +17,7 @@ import '../screens/setup_wizard.dart';
 import '../screens/storage_screen.dart';
 import '../services/update_check.dart';
 import '../theme/ui_tokens.dart';
+import 'side_menu.dart';
 import 'update_banner.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
@@ -23,13 +26,13 @@ import '../strings.dart';
 /// [kGamingNav] / [kCleaningNav]. Public so a route pushed over the shell (a
 /// FolderView's landscape rail) can render the same set.
 const List<(String, IconData)> kShellDests = <(String, IconData)>[
-  (ShellStrings.navHome, Icons.home_rounded),
+  (ShellStrings.navHome, Icons.home_outlined),
   (ShellStrings.navLibrary, Icons.grid_view),
-  (ShellStrings.navPlayNext, Icons.recommend_outlined),
+  (ShellStrings.navPlayNext, Icons.play_circle_outline),
   (ShellStrings.navCull, Icons.style_outlined),
-  (ShellStrings.navStorage, Icons.pie_chart),
-  (ShellStrings.navLogs, Icons.receipt_long),
-  (ShellStrings.navSettings, Icons.settings),
+  (ShellStrings.navStorage, Icons.pie_chart_outline),
+  (ShellStrings.navLogs, Icons.article_outlined),
+  (ShellStrings.navSettings, Icons.settings_outlined),
 ];
 
 // Which _dests the two modes offer. Gaming keeps browsing and playing; culling,
@@ -67,6 +70,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     shellNavigate = _navigateFromPushed;
+    HardwareKeyboard.instance.addHandler(_onKey);
     _loadVersion();
     if (widget.showSetup) {
       WidgetsBinding.instance
@@ -104,6 +108,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (mounted && update != null) setState(() => _update = update);
   }
 
+  // Ctrl+B hides or shows the side menu. A keyboard handler rather than a
+  // Shortcuts widget, so it works with nothing focused. Exactly Ctrl: Ctrl+Alt+B
+  // belongs to the games grid's filter panel.
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyB) {
+      return false;
+    }
+    final k = HardwareKeyboard.instance;
+    if (!k.isControlPressed ||
+        k.isAltPressed ||
+        k.isShiftPressed ||
+        k.isMetaPressed ||
+        !mounted ||
+        !context.hasSideMenuLayout) {
+      return false;
+    }
+    toggleSideMenu();
+    return true;
+  }
+
   void _dismissUpdate() {
     UpdateCheck.skip(_update!.version);
     setState(() => _update = null);
@@ -112,6 +136,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     if (shellNavigate == _navigateFromPushed) shellNavigate = null;
+    HardwareKeyboard.instance.removeHandler(_onKey);
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -167,18 +192,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   @override
-  // Both listenables rebuild the whole shell: the screens below live in an
+  // Mode and play view rebuild the whole shell: the screens below live in an
   // IndexedStack and are never popped, so a Settings change would otherwise not
-  // reach the listing they're about.
+  // reach the listing they're about. The menu flag only shows or hides the menu.
   Widget build(BuildContext context) => ValueListenableBuilder<AppMode>(
         valueListenable: appModeListenable,
         builder: (context, mode, _) => ValueListenableBuilder<PlayView>(
           valueListenable: playViewListenable,
-          builder: (context, _, _) => _buildShell(context, mode),
+          builder: (context, _, _) => ValueListenableBuilder<bool>(
+            valueListenable: sideMenuHiddenListenable,
+            builder: (context, menuHidden, _) =>
+                _buildShell(context, mode, menuHidden),
+          ),
         ),
       );
 
-  Widget _buildShell(BuildContext context, AppMode mode) {
+  Widget _buildShell(BuildContext context, AppMode mode, bool menuHidden) {
     final ui = context.ui;
     final nav = shellNavFor(mode);
     // Switching to gaming while sitting on a maintenance tab would otherwise
@@ -194,10 +223,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // setState mid-layout (a playlist refresh on the way back from a pushed
     // route) rebuilt in the wrong build scope and tore a subtree down while its
     // controllers were still attached.
-    final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= kBreakWide;
+    final wide = context.hasSideMenuLayout;
     // A phone held sideways: short-and-wide, on Android (desktop/tablet keep
-    // their layouts). Landscape gets its own shell — nav stood up on a left
+    // their layouts). Landscape gets its own shell: nav stood up on a left
     // rail, and the portrait layout's top title strip dropped entirely.
     final landscapePhone = context.isLandscapePhone;
     final stack = IndexedStack(index: active, children: _bodies);
@@ -233,22 +261,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: ui.background,
       body: wide
+          // The update notice lives in the side menu here, not in a banner.
           ? Row(
               children: [
-                _Sidebar(
-                    dests: dests,
-                    index: pos,
-                    onSelect: (p) => _select(nav[p]),
-                    version: _version),
-                // Banner spans the body only, so the sidebar stays unbroken.
-                Expanded(
-                  child: Column(
-                    children: [
-                      ?banner,
-                      Expanded(child: stack),
-                    ],
+                if (!menuHidden)
+                  SideMenu(
+                    dests: kShellDests,
+                    nav: nav,
+                    active: active,
+                    onSelect: _select,
+                    version: _version,
+                    update: update,
+                    onDismissUpdate: _dismissUpdate,
                   ),
-                ),
+                Expanded(child: stack),
               ],
             )
           // Mobile: the bottom nav is icon-only, so name the current tab up top.
@@ -267,8 +293,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 }
 
-/// Shared surface for the shell's four nav bars (sidebar, top title, bottom
-/// nav, landscape rail): a border on one edge, no background fill, so the bar
+/// Shared surface for the shell's three nav bars (top title, bottom nav,
+/// landscape rail): a border on one edge, no background fill, so the bar
 /// blends with the body behind it instead of sitting on a solid panel.
 class _NavSurface extends StatelessWidget {
   final Border border;
@@ -300,116 +326,6 @@ class _TopTitle extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Text(label, style: ui.display.copyWith(fontSize: 18)),
-        ),
-      ),
-    );
-  }
-}
-
-class _Sidebar extends StatelessWidget {
-  final List<(String, IconData)> dests;
-  final int index;
-  final ValueChanged<int> onSelect;
-  final String version;
-  const _Sidebar(
-      {required this.dests,
-      required this.index,
-      required this.onSelect,
-      required this.version});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    return _NavSurface(
-      width: 180,
-      border: Border(right: BorderSide(color: ui.border, width: ui.borderWidth)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child:
-                Text(ShellStrings.appName, style: ui.display.copyWith(fontSize: 18)),
-          ),
-          // Expanded + ListView: the tiles take the leftover height and scroll
-          // when the window is too short, instead of overflowing the Column.
-          Expanded(
-            child: ListView(
-              children: [
-                for (int i = 0; i < dests.length; i++)
-                  _NavTile(
-                    label: dests[i].$1,
-                    icon: dests[i].$2,
-                    selected: i == index,
-                    onTap: () => onSelect(i),
-                  ),
-              ],
-            ),
-          ),
-          // Version + author pinned bottom-left. Desktop only: mobile has no
-          // left rail to hang it on.
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (version.isNotEmpty)
-                  Text(version,
-                      style:
-                          ui.labelCaps.copyWith(fontSize: 11, color: ui.muted)),
-                Text(ShellStrings.author,
-                    style: ui.labelCaps.copyWith(fontSize: 11, color: ui.muted)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NavTile extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-  const _NavTile(
-      {required this.label,
-      required this.icon,
-      required this.selected,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final fg = selected ? ui.navSelectedFg : ui.muted;
-    // Rounded pill inset from the rail edge, as the reference sidebar does.
-    // The visible Text names the destination; only the active state needs
-    // carrying, since it is otherwise conveyed by the fill alone.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: UiFocusZoom(
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: ui.roundMd,
-            child: Container(
-              decoration: BoxDecoration(
-                color: selected ? ui.navSelectedBg : Colors.transparent,
-                borderRadius: ui.roundMd,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(icon, size: 18, color: fg),
-                  const SizedBox(width: 10),
-                  Text(label, style: ui.labelCaps.copyWith(color: fg)),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );

@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/scraped_game.dart';
+import 'package:rarm/services/playlist_store.dart';
+import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
-import 'package:rarm/widgets/rom_progress.dart';
+import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fixtures.dart';
@@ -32,9 +34,11 @@ void main() {
 
   testWidgets('multi-disc dialog switches the selected disc', (tester) async {
     final discs = [_disc('FF7 (Disc 1).chd'), _disc('FF7 (Disc 2).chd')];
-    await tester.pumpWidget(MaterialApp(
-      home: GameDetailDialog(rom: discs.first, discs: discs),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameDetailDialog(rom: discs.first, discs: discs),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('File 1 of 2'), findsOneWidget);
@@ -47,26 +51,25 @@ void main() {
   });
 
   testWidgets('single-ROM dialog shows no disc switcher', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: GameDetailDialog(rom: _disc('Solo (USA).chd')),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(home: GameDetailDialog(rom: _disc('Solo (USA).chd'))),
+    );
     await tester.pump();
     expect(find.textContaining('File '), findsNothing);
   });
 
-  testWidgets('local-only dialog shows local info but no RA sections',
-      (tester) async {
+  testWidgets('local-only dialog shows local info but no RA sections', (
+    tester,
+  ) async {
     final rom = RomResult(filePath: 'ps3/game.iso', fileName: 'game.iso')
       ..status = RomStatus.localOnly
       ..consoleId = -3
       ..consoleName = 'PlayStation 3';
-    await tester.pumpWidget(MaterialApp(
-      home: GameDetailDialog(rom: rom),
-    ));
+    await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
     await tester.pump();
 
     // Local info kept.
-    expect(find.text('game.iso'), findsOneWidget);
+    expect(find.text('game.iso'), findsNWidgets(2)); // title and file line
     expect(find.text('PlayStation 3'), findsOneWidget);
     // RA-only sections hidden (no achievement/player stats).
     expect(find.text('Achievements'), findsNothing);
@@ -87,7 +90,10 @@ void main() {
       rating: '0.85',
     );
     await tester.pumpWidget(
-        MaterialApp(home: GameDetailDialog(rom: rom, scraped: scraped)));
+      MaterialApp(
+        home: GameDetailDialog(rom: rom, scraped: scraped),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('Scraped Pub'), findsOneWidget); // gap-filled publisher
@@ -96,8 +102,9 @@ void main() {
     expect(find.text('0.85'), findsOneWidget); // rating row rendered
   });
 
-  testWidgets('tapping an imported image opens the fullscreen viewer',
-      (tester) async {
+  testWidgets('tapping an imported image opens the fullscreen viewer', (
+    tester,
+  ) async {
     final dir = Directory.systemTemp.createTempSync('dialog_zoom');
     addTearDown(() => dir.deleteSync(recursive: true));
     final art = File(p.join(dir.path, 'shot.png'))..writeAsBytesSync(kTinyPng);
@@ -105,16 +112,18 @@ void main() {
     final rom = RomResult(filePath: 'ps3/racer.iso', fileName: 'racer.iso')
       ..status = RomStatus.unsupported
       ..gameTitle = 'Some Racer';
-    await tester.pumpWidget(MaterialApp(
-      home: GameDetailDialog(
-        rom: rom,
-        scraped: ScrapedGame(
-          romPath: 'ps3/racer.iso',
-          title: 'Some Racer',
-          images: {'screenshot': art.path},
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameDetailDialog(
+          rom: rom,
+          scraped: ScrapedGame(
+            romPath: 'ps3/racer.iso',
+            title: 'Some Racer',
+            images: {'screenshot': art.path},
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
     await tester.tap(find.byType(Image).first);
@@ -139,8 +148,9 @@ void main() {
     expect(find.byKey(const Key('gameAchievementsPanel')), findsOneWidget);
   });
 
-  testWidgets('a narrow window folds the two panels into one column',
-      (tester) async {
+  testWidgets('a narrow window folds the two panels into one column', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -156,8 +166,9 @@ void main() {
     expect(find.byKey(const Key('gameAchievementsPanel')), findsNothing);
   });
 
-  testWidgets('a landscape phone keeps both panels and fills the screen',
-      (tester) async {
+  testWidgets('a landscape phone keeps both panels and fills the screen', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 360);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -171,32 +182,190 @@ void main() {
 
     // Both panels reach the screen edges (8dp inset a side) and the same height.
     final left = tester.getRect(find.byKey(const Key('gameDetailPanel')));
-    final right = tester.getRect(find.byKey(const Key('gameAchievementsPanel')));
+    final right = tester.getRect(
+      find.byKey(const Key('gameAchievementsPanel')),
+    );
     expect(left.left, 8);
     expect(right.right, 792);
     expect(left.height, right.height);
     expect(left.height, greaterThan(300));
   });
 
-  testWidgets('a desktop window centres the pair instead of filling the screen',
-      (tester) async {
-    tester.view.physicalSize = const Size(1600, 1000);
+  testWidgets(
+    'a desktop window centres the pair instead of filling the screen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1600, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final rom = RomResult(filePath: 'psx/ff7.chd', fileName: 'ff7.chd')
+        ..status = RomStatus.supported
+        ..gameId = 123
+        ..gameTitle = 'Final Fantasy VII';
+      await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
+      await tester.pump();
+
+      final left = tester.getRect(find.byKey(const Key('gameDetailPanel')));
+      expect(left.left, (1600 - 1146) / 2); // capped at 1146 wide and centred
+      expect(left.width, 400);
+    },
+  );
+
+  testWidgets('the game column reads like the board: readable dates, the '
+      'beta note and the file under the facts', (tester) async {
+    tester.view.physicalSize = const Size(1440, 960);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final rom = RomResult(filePath: 'psx/ff7.chd', fileName: 'ff7.chd')
-      ..status = RomStatus.supported
-      ..gameId = 123
-      ..gameTitle = 'Final Fantasy VII';
+    final rom =
+        RomResult(
+            filePath: 'roms/gb/Cave Quest (World).gb',
+            fileName: 'Cave Quest (World).gb',
+          )
+          ..status = RomStatus.supported
+          ..gameId = 9
+          ..gameTitle = 'Cave Quest'
+          ..consoleName = 'Pocket'
+          ..released = '1998-09-12'
+          ..setCreated = DateTime(2014, 1, 14)
+          ..fileSize = 1024 * 1024;
     await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
     await tester.pump();
 
-    final left = tester.getRect(find.byKey(const Key('gameDetailPanel')));
-    expect(left.left, greaterThan(300)); // capped at 940 wide and centred
+    expect(find.text('Pocket, 1998'), findsOneWidget);
+    expect(find.text('Sep 12, 1998'), findsOneWidget);
+    expect(find.text('Set created'), findsOneWidget);
+    expect(find.text('Jan 14, 2014'), findsOneWidget);
+    expect(find.text('Play is in beta.'), findsOneWidget);
+    expect(find.text('1.0 MB in roms/gb'), findsOneWidget);
+    expect(find.text('Your progress'), findsOneWidget);
   });
 
-  testWidgets('wide window keeps one column when there are no achievements',
-      (tester) async {
+  // Disc art used to wrap below the box and push the file actions out of the
+  // dialog. Every image now shares the column beside the box, so the actions
+  // stay on screen at each window size. Overflow stripes don't show in a
+  // profile build, so each width is pumped.
+  for (final width in const [900.0, 1440.0, 2576.0]) {
+    testWidgets('all imported art and the actions fit at ${width.toInt()}px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final dir = Directory.systemTemp.createTempSync('dialog_art');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      String art(String name) =>
+          (File(p.join(dir.path, '$name.png'))..writeAsBytesSync(kTinyPng))
+              .path;
+
+      final rom = RomResult(filePath: 'psx/quest.chd', fileName: 'quest.chd')
+        ..status = RomStatus.unsupported
+        ..gameTitle = 'Some Quest';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GameDetailDialog(
+            rom: rom,
+            scraped: ScrapedGame(
+              romPath: 'psx/quest.chd',
+              title: 'Some Quest',
+              images: {
+                'boxart': art('box'),
+                'disc': art('disc'),
+                'screenshot': art('shot'),
+                'wheel': art('wheel'),
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      // Box art plus the three others beside it.
+      expect(find.byType(Image), findsNWidgets(4));
+      for (final label in [
+        GameActionStrings.reveal,
+        GameActionStrings.copyPath,
+      ]) {
+        final rect = tester.getRect(find.text(label));
+        expect(rect.bottom, lessThanOrEqualTo(900), reason: label);
+        expect(rect.right, lessThanOrEqualTo(width), reason: label);
+      }
+    });
+  }
+
+  // A 1440x900 window leaves the dialog shorter than the board's: the last
+  // row of actions used to sit under the pinned delete.
+  testWidgets('every action stays above the delete row on a short window', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 862);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final rom =
+        RomResult(filePath: 'gb/quest.gb', fileName: 'quest.gb')
+          ..status = RomStatus.supported
+          ..gameId = 9
+          ..gameTitle = 'Cave Quest'
+          ..consoleName = 'Pocket'
+          ..developer = 'Studio'
+          ..publisher = 'House'
+          ..genre = 'RPG'
+          ..released = '1998-09-12'
+          ..setCreated = DateTime(2014, 1, 14)
+          ..setUpdated = DateTime(2020, 1, 14)
+          ..fileSize = 1024 * 1024;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GameDetailDialog(rom: rom, store: PlaylistStore()),
+      ),
+    );
+    await tester.pump();
+
+    final delete = find.byIcon(Icons.delete_outline);
+    expect(
+      tester.getRect(find.text(GameActionStrings.addToPlaylistShort)).bottom,
+      lessThanOrEqualTo(tester.getRect(delete).top),
+    );
+  });
+
+  testWidgets('free-text release dates are shown as given', (tester) async {
+    final rom = RomResult(filePath: 'ps3/racer.iso', fileName: 'racer.iso')
+      ..status = RomStatus.supported
+      ..released = 'Fall 1998';
+    await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
+    await tester.pump();
+    expect(find.text('Fall 1998'), findsOneWidget);
+  });
+
+  testWidgets('the one column frame closes from its X too', (tester) async {
+    final rom = RomResult(filePath: 'ps3/racer.iso', fileName: 'racer.iso')
+      ..status = RomStatus.localOnly;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => GameDetailDialog(rom: rom),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GameDetailDialog), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(GameDetailDialog), findsNothing);
+  });
+
+  testWidgets('wide window keeps one column when there are no achievements', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -210,8 +379,9 @@ void main() {
     expect(find.byKey(const Key('gameAchievementsPanel')), findsNothing);
   });
 
-  testWidgets('mastery pulse plays when a refresh completes the set',
-      (tester) async {
+  testWidgets('mastery pulse plays when a refresh completes the set', (
+    tester,
+  ) async {
     final rom = RomResult(filePath: 'snes/zeta.sfc', fileName: 'zeta.sfc')
       ..status = RomStatus.supported
       ..gameTitle = 'Zeta Trek'
@@ -219,11 +389,14 @@ void main() {
       ..earnedAchievements = 49;
     Widget dialog() => MaterialApp(home: GameDetailDialog(rom: rom));
     double scale() => tester
-        .widget<ScaleTransition>(find
-            .ancestor(
-                of: find.byType(RomProgress),
-                matching: find.byType(ScaleTransition))
-            .first)
+        .widget<ScaleTransition>(
+          find
+              .ancestor(
+                of: find.byType(UiProgressBar),
+                matching: find.byType(ScaleTransition),
+              )
+              .first,
+        )
         .scale
         .value;
 

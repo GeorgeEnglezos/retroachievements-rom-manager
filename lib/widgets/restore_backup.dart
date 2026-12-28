@@ -2,7 +2,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/backup_service.dart';
 import '../services/log_service.dart';
-import 'ui/ui_focusable.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import '../strings.dart';
 
 /// Confirms, asks for a backup zip and restores it, then blocks the UI until
@@ -11,24 +12,21 @@ import '../strings.dart';
 Future<void> restoreBackup(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text(WizardStrings.restoreConfirmTitle),
-      content: const Text(WizardStrings.restoreConfirmBody),
+    builder: (ctx) => UiDialog(
+      title: WizardStrings.restoreConfirmTitle,
       actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(ShellStrings.cancel),
-          ),
+        UiButton(
+          label: ShellStrings.cancel,
+          variant: UiButtonVariant.secondary,
+          onPressed: () => Navigator.pop(ctx, false),
         ),
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text(WizardStrings.restoreButton),
-          ),
+        UiButton(
+          label: WizardStrings.restoreButton,
+          variant: UiButtonVariant.danger,
+          onPressed: () => Navigator.pop(ctx, true),
         ),
       ],
+      child: const Text(WizardStrings.restoreConfirmBody),
     ),
   );
   if (ok != true || !context.mounted) return;
@@ -52,7 +50,8 @@ Future<void> restoreBackup(BuildContext context) async {
     if (!context.mounted) return;
     // Every in-memory store still holds the pre-restore data, and the next
     // save would write it back over the files just restored. Block the UI
-    // until the app is restarted rather than trust a dismissable toast.
+    // until the app is restarted rather than trust a dismissable toast. Not a
+    // UiDialog: its close button would be a way out.
     await showDialog<void>(
       context: context,
       barrierDismissible: false,

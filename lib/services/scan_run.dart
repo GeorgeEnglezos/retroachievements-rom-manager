@@ -53,6 +53,8 @@ class ScanRun {
         running: true,
         value: total == 0 ? null : done / total,
         label: _label,
+        done: done,
+        total: total,
         onCancel: () => _cancelled = true,
       );
 }

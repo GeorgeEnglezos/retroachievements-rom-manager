@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_group.dart';
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
@@ -11,8 +12,14 @@ import '../services/playlist_store.dart';
 import '../services/rom_filter.dart';
 import '../services/scan_settings.dart';
 import '../services/scraper/scraped_store.dart';
+import '../services/filter_panel_pref.dart';
+import '../theme/ui_tokens.dart';
+import '../widgets/filter_panel.dart';
 import '../widgets/game_detail_dialog.dart';
+import '../widgets/page_back_crumb.dart';
+import '../widgets/page_header.dart';
 import '../widgets/playlist_toolbar.dart';
+import '../widgets/side_menu_frame.dart';
 import '../widgets/rom_list_view.dart';
 import '../widgets/row_display.dart';
 import '../strings.dart';
@@ -56,6 +63,7 @@ class _PlaylistViewState extends State<PlaylistView> {
   void initState() {
     super.initState();
     _load();
+    loadFilterPanelHidden();
   }
 
   // Reads the flat search index, keeps this playlist's members, then loads each
@@ -113,7 +121,6 @@ class _PlaylistViewState extends State<PlaylistView> {
       for (final name in names)
         RomGroup(
           label: name,
-          color: Color(ConsoleMap.accentFor(grouped[name]!.first.consoleId)),
           rows: _rows(grouped[name]!),
         ),
     ];
@@ -155,58 +162,104 @@ class _PlaylistViewState extends State<PlaylistView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.playlistName),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                PlaylistToolbar(
-                  filter: _filter,
-                  availableGenres: _availableGenres,
-                  availableTags: _availableTags,
-                  showProgress: _anyProgress,
-                  playlists: [
-                    for (final pl in _allPlaylists) (id: pl.id, name: pl.name)
-                  ],
-                  grouped: _grouped,
-                  onFilterChanged: (f) => setState(() => _filter = f),
-                  onGroupedToggle: () => setState(() => _grouped = !_grouped),
-                ),
-                Expanded(
-                  child: _visibleRoms.isEmpty
-                      ? const Center(child: Text(PlaylistStrings.noGamesMatch))
-                      : RomListView(
-                          rows: _grouped
-                              ? const []
-                              : _rows(_visibleRoms),
-                          groups: _grouped ? _buildSystemGroups() : null,
-                          display: RowDisplay.roms,
-                          store: widget.playlistStore,
-                          enableSelection: true,
-                          onDeleteRow: (r) => _lib.deleteRoms(r.paths),
-                          onRowsRemoved: (removed) => setState(() {
-                            final paths = {
-                              for (final r in removed) ...r.paths,
-                            };
-                            _roms.removeWhere(
-                                (x) => paths.contains(x.filePath));
-                          }),
-                          bulkFavorites: true,
-                          bulkPlaylist: true,
-                          onRowsExcluded: (rows) {
-                            final paths = [for (final r in rows) ...r.paths];
-                            setState(() => _roms.removeWhere(
-                                (x) => paths.contains(x.filePath)));
-                          },
-                          onRowExcluded: _excludeRow,
-                          onPlaylistChanged: _loadMembership,
+    final wide = context.hasSideMenuLayout;
+    final playlists = [for (final pl in _allPlaylists) (id: pl.id, name: pl.name)];
+    final counts = filterCounts(_roms, _filter, _membership);
+    final visible = _visibleRoms;
+    final list = visible.isEmpty
+        ? const Center(child: Text(PlaylistStrings.noGamesMatch))
+        : RomListView(
+            rows: _grouped ? const [] : _rows(visible),
+            groups: _grouped ? _buildSystemGroups() : null,
+            display: RowDisplay.roms,
+            store: widget.playlistStore,
+            enableSelection: true,
+            padding: wide ? const EdgeInsets.fromLTRB(20, 20, 20, 80) : null,
+            onDeleteRow: (r) => _lib.deleteRoms(r.paths),
+            onRowsRemoved: (removed) => setState(() {
+              final paths = {for (final r in removed) ...r.paths};
+              _roms.removeWhere((x) => paths.contains(x.filePath));
+            }),
+            bulkFavorites: true,
+            bulkPlaylist: true,
+            onRowsExcluded: (rows) {
+              final paths = [for (final r in rows) ...r.paths];
+              setState(() =>
+                  _roms.removeWhere((x) => paths.contains(x.filePath)));
+            },
+            onRowExcluded: _excludeRow,
+            onPlaylistChanged: _loadMembership,
+          );
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : Column(
+            children: [
+              PlaylistToolbar(
+                filter: _filter,
+                availableGenres: _availableGenres,
+                availableTags: _availableTags,
+                showProgress: _anyProgress,
+                playlists: playlists,
+                counts: counts,
+                grouped: _grouped,
+                note: widget.playlistId == trashId
+                    ? PlaylistStrings.trashNote
+                    : null,
+                onFilterChanged: (f) => setState(() => _filter = f),
+                onGroupedToggle: () => setState(() => _grouped = !_grouped),
+              ),
+              Expanded(
+                child: !wide
+                    ? list
+                    : ValueListenableBuilder<bool>(
+                        valueListenable: filterPanelHiddenListenable,
+                        builder: (context, hidden, _) => Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: list),
+                            if (!hidden)
+                              FilterSidePanel(
+                                filter: _filter,
+                                availableGenres: _availableGenres,
+                                availableTags: _availableTags,
+                                showProgress: _anyProgress,
+                                playlists: playlists,
+                                counts: counts,
+                                onChanged: (f) => setState(() => _filter = f),
+                              ),
+                          ],
                         ),
-                ),
-              ],
+                      ),
+              ),
+            ],
+          );
+    if (!wide) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.playlistName)),
+        body: body,
+      );
+    }
+    return Scaffold(
+      backgroundColor: context.ui.background,
+      body: SideMenuFrame(
+        child: Column(
+          children: [
+            PageHeader(
+              title: widget.playlistName,
+              subtitle: _loading
+                  ? null
+                  : FolderStrings.shownSummary(
+                      visible.length,
+                      _roms.length,
+                      formatBytes(
+                          visible.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
+                    ),
+              leading: const PageBackCrumb(crumb: FolderStrings.crumbLibrary),
             ),
+            Expanded(child: body),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,11 +1,18 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rarm/screens/folder_view.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/widgets/fetch_fab.dart';
+import 'package:rarm/services/filter_panel_pref.dart';
+import 'package:rarm/widgets/filter_panel.dart';
 import 'package:rarm/widgets/folder_toolbar.dart';
+import 'package:rarm/widgets/side_menu.dart';
+
+import 'support/fixtures.dart';
 
 void main() {
   testWidgets('lists ROM files from every folder path', (tester) async {
@@ -26,15 +33,17 @@ void main() {
     // The entire widget pump must happen inside runAsync so that real IO
     // futures complete in the real event loop rather than the fake-async zone.
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        home: FolderView(
-          folderPaths: [a.path, b.path],
-          title: 'PlayStation',
-          consoleId: 12,
-          enabledExtensions: const {'bin'},
-          library: Library(baseDir: dataDir),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FolderView(
+            folderPaths: [a.path, b.path],
+            title: 'PlayStation',
+            consoleId: 12,
+            enabledExtensions: const {'bin'},
+            library: Library(baseDir: dataDir),
+          ),
         ),
-      ));
+      );
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pump();
@@ -55,15 +64,17 @@ void main() {
     final dataDir = Directory.systemTemp.createTempSync('fv_noact_data');
 
     await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        home: FolderView(
-          folderPaths: [a.path],
-          title: 'All games',
-          enabledExtensions: const {'sfc'},
-          library: Library(baseDir: dataDir),
-          showActions: false,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FolderView(
+            folderPaths: [a.path],
+            title: 'All games',
+            enabledExtensions: const {'sfc'},
+            library: Library(baseDir: dataDir),
+            showActions: false,
+          ),
         ),
-      ));
+      );
       await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     await tester.pump();
@@ -75,39 +86,159 @@ void main() {
     dataDir.deleteSync(recursive: true);
   });
 
-  testWidgets('the search & filters toolbar collapses and reappears',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final root = Directory.systemTemp.createTempSync('fv_collapse');
-    final a = Directory('${root.path}/SNES')..createSync();
-    File('${a.path}/Game (USA).sfc').writeAsStringSync('x');
-    final dataDir = Directory.systemTemp.createTempSync('fv_collapse_data');
+  testWidgets(
+    'a desktop window shows the side menu, header, toolbar and filter panel',
+    (tester) async {
+      useDesktopViewport(tester);
+      SharedPreferences.setMockInitialValues({});
+      filterPanelHiddenListenable.value = false;
+      final root = Directory.systemTemp.createTempSync('fv_desktop');
+      final a = Directory('${root.path}/SNES')..createSync();
+      File('${a.path}/Block Stacker (USA).sfc').writeAsStringSync('x');
+      final dataDir = Directory.systemTemp.createTempSync('fv_desktop_data');
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(MaterialApp(
-        home: FolderView(
-          folderPaths: [a.path],
-          title: 'SNES',
-          enabledExtensions: const {'sfc'},
-          library: Library(baseDir: dataDir),
-        ),
-      ));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FolderView(
+              folderPaths: [a.path],
+              title: 'SNES',
+              enabledExtensions: const {'sfc'},
+              library: Library(baseDir: dataDir),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pump();
+
+      expect(find.byType(SideMenu), findsOneWidget);
+      expect(find.text('Library /'), findsOneWidget);
+      expect(find.text('SNES'), findsWidgets); // page title
+      expect(find.text('1 of 1 games shown, 1 B'), findsOneWidget);
+      // The toolbar is always there now; there's no button to hide it.
+      expect(find.byType(FolderToolbar), findsOneWidget);
+      expect(find.byKey(const Key('toolbar_toggle')), findsNothing);
+      expect(find.byType(FilterSidePanel), findsOneWidget);
+      expect(find.byType(FetchFab), findsOneWidget); // the round update button
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        root.deleteSync(recursive: true);
+        dataDir.deleteSync(recursive: true);
+      });
+    },
+  );
+
+  // Overflow stripes don't show in a profile build, so every desktop width
+  // is pumped here. The filter panel must run the list's full height, the
+  // panel toggle must sit at the toolbar's right end, and the subtitle must
+  // show whole (the RA link folds to its icon where room is short).
+  for (final width in const [900.0, 1440.0, 2576.0]) {
+    testWidgets('desktop layout holds at ${width.toInt()}px', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      filterPanelHiddenListenable.value = false;
+      final root = Directory.systemTemp.createTempSync('fv_widths');
+      final a = Directory('${root.path}/snes')..createSync();
+      File('${a.path}/Block Stacker (USA).sfc').writeAsStringSync('x');
+      final dataDir = Directory.systemTemp.createTempSync('fv_widths_data');
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FolderView(
+              folderPaths: [a.path],
+              title: 'Super NES',
+              consoleId: 3,
+              enabledExtensions: const {'sfc'},
+              library: Library(baseDir: dataDir),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final panel = tester.getRect(find.byType(FilterSidePanel));
+      final panelBox = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(FilterSidePanel),
+              matching: find.byType(SingleChildScrollView),
+            )
+            .first,
+      );
+      expect(panelBox.top, panel.top);
+      expect(panelBox.bottom, panel.bottom);
+      expect(panel.bottom, 900);
+      // Flush right, less the toolbar's 20px end padding.
+      expect(tester.getRect(find.byType(FilterPanelToggle)).right, width - 20);
+      final subtitle = tester.renderObject<RenderParagraph>(
+        find.text('1 of 1 games shown, 1 B'),
+      );
+      if (width >= 1440) expect(subtitle.didExceedMaxLines, isFalse);
+      expect(find.byKey(const Key('ra_system_games')), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        root.deleteSync(recursive: true);
+        dataDir.deleteSync(recursive: true);
+      });
     });
-    await tester.pump();
+  }
 
-    expect(find.byType(FolderToolbar), findsNothing); // hidden by default
-    expect(find.text('Game (USA).sfc'), findsOneWidget); // list still there
+  // Kiosk leaves library upkeep to Cleaning. The view stays alive under
+  // Settings, so the switch is made with it already up.
+  for (final desktop in const [true, false]) {
+    testWidgets('the update button follows the mode on a '
+        '${desktop ? 'desktop' : 'phone'}', (tester) async {
+      tester.view.physicalSize =
+          desktop ? const Size(1440, 900) : const Size(380, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      addTearDown(() => appModeListenable.value = AppMode.cleaning);
+      SharedPreferences.setMockInitialValues({});
+      final root = Directory.systemTemp.createTempSync('fv_mode');
+      final a = Directory('${root.path}/snes')..createSync();
+      File('${a.path}/Block Stacker (USA).sfc').writeAsStringSync('x');
+      final dataDir = Directory.systemTemp.createTempSync('fv_mode_data');
+      Finder update() => find.byType(FetchFab);
 
-    await tester.tap(find.byKey(const Key('toolbar_toggle')));
-    await tester.pump();
-    expect(find.byType(FolderToolbar), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FolderView(
+              folderPaths: [a.path],
+              title: 'Super NES',
+              consoleId: 3,
+              enabledExtensions: const {'sfc'},
+              library: Library(baseDir: dataDir),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pump();
+      expect(update(), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('toolbar_toggle')));
-    await tester.pump();
-    expect(find.byType(FolderToolbar), findsNothing);
+      appModeListenable.value = AppMode.gaming;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1)); // the FAB animates out
+      expect(update(), findsNothing);
 
-    root.deleteSync(recursive: true);
-    dataDir.deleteSync(recursive: true);
-  });
+      appModeListenable.value = AppMode.cleaning;
+      await tester.pump();
+      expect(update(), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        root.deleteSync(recursive: true);
+        dataDir.deleteSync(recursive: true);
+      });
+    });
+  }
 }

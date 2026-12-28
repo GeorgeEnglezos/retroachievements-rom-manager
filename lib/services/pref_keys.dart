@@ -40,6 +40,10 @@ abstract final class PrefKeys {
   static const folderGridView = 'folder_grid_view';
   // Grid tile size (max cross-axis extent, px) for the folder game grid.
   static const folderGridSize = 'folder_grid_size';
+  // Desktop side menu hidden with Ctrl+B (owned by side_menu.dart).
+  static const sideMenuHidden = 'side_menu_hidden';
+  // Games grid filter side bar hidden with Ctrl+Alt+B (filter_panel_pref.dart).
+  static const filterPanelHidden = 'filter_panel_hidden';
   // Play-mode listing settings, one JSON blob (see play_view.dart).
   static const playView = 'play_view';
 

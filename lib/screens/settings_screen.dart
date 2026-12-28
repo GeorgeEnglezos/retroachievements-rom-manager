@@ -1,9 +1,13 @@
+import 'dart:ui' show PathMetric;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/folder_stats.dart';
 import '../theme/ui_tokens.dart';
 import '../services/app_mode.dart';
+import '../services/app_theme.dart';
 import '../services/play_view.dart';
 import '../services/backup_service.dart';
 import '../services/credentials.dart';
@@ -16,6 +20,7 @@ import '../services/library_folder.dart';
 import '../strings.dart';
 import '../widgets/clear_data_dialog.dart';
 import '../widgets/app_mode_toggle.dart';
+import '../widgets/page_header.dart';
 import '../widgets/pick_library_folder.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/theme_picker.dart';
@@ -24,6 +29,8 @@ import '../services/settings_bus.dart';
 import '../services/rom_tap.dart';
 import '../widgets/system_settings_section.dart';
 import '../widgets/ui/ui_card.dart';
+import '../widgets/ui/ui_segmented.dart';
+import '../widgets/ui/ui_switch.dart';
 import '../widgets/ui_scale_control.dart';
 import 'setup_wizard.dart';
 
@@ -51,6 +58,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _version = '';
 
+  /// 0 is General, 1 is Systems.
+  int _tab = 0;
+
+  /// Systems and games in the library, for the folder card. Null until
+  /// loaded, and when the library cannot be read.
+  ({int systems, int games})? _counts;
+
   @override
   void initState() {
     super.initState();
@@ -64,7 +78,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       final info = await PackageInfo.fromPlatform();
       if (mounted) {
-        setState(() => _version = SettingsStrings.version(info.version, info.buildNumber));
+        setState(
+          () => _version = SettingsStrings.version(
+            info.version,
+            info.buildNumber,
+          ),
+        );
       }
     } catch (_) {
       // No platform plugin under tests, leave the label blank.
@@ -99,6 +118,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _ignoredCtrl.text = ignored;
       _excludedCtrl.text = excluded;
     });
+    _loadCounts();
+  }
+
+  Future<void> _loadCounts() async {
+    try {
+      final summaries = await (widget.library ?? Library.instance).summaries();
+      if (!mounted) return;
+      setState(
+        () => _counts = (
+          systems: summaries.length,
+          games: summaries.fold(0, (sum, s) => sum + s.titles),
+        ),
+      );
+    } catch (e) {
+      // The counts are a nicety; the card reads fine without them.
+      LogService.error('Settings/counts', 'library read failed', err: e);
+    }
   }
 
   // Sections persist immediately; there is no batched Save step.
@@ -120,10 +156,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await DataWipe(library: widget.library).clear(targets);
       _toast(
-        SettingsStrings.dataDeleted(
-          targets.length,
-          ClearTarget.values.length,
-        ),
+        SettingsStrings.dataDeleted(targets.length, ClearTarget.values.length),
       );
     } catch (e) {
       LogService.error('Settings/clearData', 'wipe failed', err: e);
@@ -160,463 +193,546 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScanSettings.setEnabledExtensions(defaults);
   }
 
-  // Section heading with an optional one-line description. The description is
-  // held to a readable measure so a wide window does not stretch it into one
-  // long line.
-  Widget _heading(String title, String description) {
-    final ui = context.ui;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: ui.display.copyWith(fontSize: 17)),
-        const SizedBox(height: 6),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Text(
-            description,
-            style: TextStyle(fontSize: 13, height: 1.45, color: ui.muted),
-          ),
-        ),
-        const SizedBox(height: 16),
-      ],
-    );
-  }
-
   Widget _accountSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(
-          SettingsStrings.accountTitle,
-          SettingsStrings.accountHelp,
-        ),
-        UiFocusZoom(
-          child: TextField(
-            controller: _usernameCtrl,
-            decoration: const InputDecoration(
-              labelText: SettingsStrings.usernameLabel,
-              isDense: true,
-            ),
-            onChanged: (v) => _setStringPref(PrefKeys.raUsername, v.trim()),
-          ),
-        ),
-        const SizedBox(height: 12),
-        UiFocusZoom(
-          child: TextField(
-            key: const Key('settings-apikey'),
-            controller: _apiKeyCtrl,
-            focusNode: _apiKeyFocus,
-            decoration: const InputDecoration(
-              labelText: SettingsStrings.apiKeyLabel,
-              isDense: true,
-            ),
-            obscureText: true,
-            onEditingComplete: () => saveApiKey(
-              _apiKeyCtrl.text.trim(),
-            ).then((_) => publishSettingsChange()),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _scanFiltersSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(
-          SettingsStrings.scanFiltersTitle,
-          SettingsStrings.scanFiltersHelp,
-        ),
-        UiFocusZoom(
-          child: TextField(
-            controller: _extensionsCtrl,
-            decoration: const InputDecoration(
-              labelText: SettingsStrings.extensionsLabel,
-              hintText: SettingsStrings.extensionsHint,
-              isDense: true,
-            ),
-            minLines: 1,
-            maxLines: 3,
-            onChanged: (v) => ScanSettings.setEnabledExtensions(v),
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Tooltip(
-            message: SettingsStrings.resetExtensionsTooltip,
-            child: UiFocusZoom(
-              child: TextButton(
-                onPressed: _resetExtensions,
-                child: const Text(SettingsStrings.resetExtensionsButton),
-              ),
-            ),
-          ),
-        ),
-        UiFocusZoom(
-          child: TextField(
-            controller: _ignoredCtrl,
-            decoration: const InputDecoration(
-              labelText: SettingsStrings.ignoredFoldersLabel,
-              hintText: SettingsStrings.ignoredFoldersHint,
-              isDense: true,
-            ),
-            minLines: 1,
-            maxLines: 2,
-            onChanged: (v) => ScanSettings.setIgnoredFolders(v),
-          ),
-        ),
-        const SizedBox(height: 12),
-        UiFocusZoom(
-          child: TextField(
-            controller: _excludedCtrl,
-            decoration: const InputDecoration(
-              labelText: SettingsStrings.excludedFilesLabel,
-              hintText: SettingsStrings.excludedFilesHint,
-              helperText: SettingsStrings.excludedFilesHelp,
-              helperMaxLines: 2,
-              isDense: true,
-            ),
-            minLines: 2,
-            maxLines: 6,
-            onChanged: (v) => ScanSettings.setExcludedFilesFromText(v),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _displaySection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(
-          SettingsStrings.displayTitle,
-          SettingsStrings.displayHelp,
-        ),
-        ValueListenableBuilder<NameMode>(
-          valueListenable: nameModeListenable,
-          builder: (context, mode, _) => UiFocusZoom(
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text(SettingsStrings.fullSystemNamesSwitch),
-              value: mode == NameMode.systemName,
-              onChanged: (on) => nameModeListenable.save(
-                on ? NameMode.systemName : NameMode.folderName,
-              ),
-            ),
-          ),
-        ),
-        ValueListenableBuilder<bool>(
-          valueListenable: combineSystemsListenable,
-          builder: (context, on, _) => UiFocusZoom(
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text(SettingsStrings.combineSystemsSwitch),
-              subtitle: const Text(SettingsStrings.combineSystemsHelp),
-              value: on,
-              onChanged: saveCombineSystems,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(SettingsStrings.uiScaleTitle, style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 2),
-        Text(
-          SettingsStrings.uiScaleHelp,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        const UiScaleControl(),
-      ],
-    );
-  }
-
-  Widget _modeSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(SettingsStrings.modeTitle, AppearanceStrings.modeHelp),
-        ValueListenableBuilder<AppMode>(
-          valueListenable: appModeListenable,
-          builder: (context, mode, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AppModeToggle(),
-              if (mode == AppMode.gaming) ...[
-                const SizedBox(height: 24),
-                _kioskListings(),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _romTapSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(
-          SettingsStrings.romTapTitle,
-          SettingsStrings.romTapHelp,
-        ),
-        ValueListenableBuilder<RomTapAction>(
-          valueListenable: romTapListenable,
-          builder: (context, action, _) => UiFocusZoom(
-            child: SegmentedButton<RomTapAction>(
-              segments: const [
-                ButtonSegment(
-                  value: RomTapAction.detail,
-                  label: Text(SettingsStrings.romTapDetail),
-                ),
-                ButtonSegment(value: RomTapAction.play, label: Text(SettingsStrings.romTapPlay)),
-              ],
-              selected: {action},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => romTapListenable.save(s.first),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // One switch bound to a single PlayView flag.
-  Widget _playSwitch(
-    String title,
-    bool value,
-    PlayView Function(bool) update, {
-    String? subtitle,
-  }) {
-    return UiFocusZoom(
-      child: SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        title: Text(title),
-        subtitle: subtitle == null ? null : Text(subtitle),
-        value: value,
-        onChanged: (on) => savePlayView(update(on)),
-      ),
-    );
-  }
-
-  Widget _kioskListings() {
-    return ValueListenableBuilder<PlayView>(
-      valueListenable: playViewListenable,
-      builder: (context, v, _) => Column(
+    return _Section(
+      title: SettingsStrings.accountTitle,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _heading(
-            SettingsStrings.kioskListingsTitle,
-            SettingsStrings.kioskListingsHelp,
-          ),
-          _playSwitch(
-            SettingsStrings.achievementCountSwitch,
-            v.achievementCount,
-            (on) => v.copyWith(achievementCount: on),
-            subtitle: SettingsStrings.achievementCountHelp,
-          ),
-          _playSwitch(SettingsStrings.hotBadgeSwitch, v.hot, (on) => v.copyWith(hot: on)),
-          _playSwitch(
-            SettingsStrings.noAchievementsBadgeSwitch,
-            v.noAchievements,
-            (on) => v.copyWith(noAchievements: on),
-          ),
-          _playSwitch(
-            SettingsStrings.fileTagsSwitch,
-            v.fileTags,
-            (on) => v.copyWith(fileTags: on),
-            subtitle: SettingsStrings.fileTagsHelp,
-          ),
-          const SizedBox(height: 8),
-          Text(SettingsStrings.layoutLabel, style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 4),
-          UiFocusZoom(
-            child: SegmentedButton<PlayLayout>(
-              segments: const [
-                ButtonSegment(
-                  value: PlayLayout.follow,
-                  label: Text(SettingsStrings.layoutFollow),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _Field(
+                  label: SettingsStrings.usernameLabel,
+                  child: UiFocusZoom(
+                    child: TextField(
+                      controller: _usernameCtrl,
+                      onChanged: (v) =>
+                          _setStringPref(PrefKeys.raUsername, v.trim()),
+                    ),
+                  ),
                 ),
-                ButtonSegment(value: PlayLayout.list, label: Text(SettingsStrings.layoutList)),
-                ButtonSegment(value: PlayLayout.grid, label: Text(SettingsStrings.layoutGrid)),
-              ],
-              selected: {v.layout},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) =>
-                  savePlayView(v.copyWith(layout: s.first)),
-            ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _Field(
+                  label: SettingsStrings.apiKeyLabel,
+                  child: UiFocusZoom(
+                    child: TextField(
+                      key: const Key('settings-apikey'),
+                      controller: _apiKeyCtrl,
+                      focusNode: _apiKeyFocus,
+                      obscureText: true,
+                      onEditingComplete: () => saveApiKey(
+                        _apiKeyCtrl.text.trim(),
+                      ).then((_) => publishSettingsChange()),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
+          const _Help(SettingsStrings.accountHelp, top: 8),
         ],
       ),
-    );
-  }
-
-  Widget _themeSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(SettingsStrings.themeTitle, SettingsStrings.themeHelp),
-        const ThemePicker(),
-      ],
     );
   }
 
   Widget _libraryFolderSection() {
+    final ui = context.ui;
     return ValueListenableBuilder<String?>(
       valueListenable: libraryFolderListenable,
-      builder: (context, folder, _) => Column(
+      builder: (context, folder, _) {
+        final counts = _counts;
+        return _Section(
+          title: SettingsStrings.libraryFolderTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: ui.background,
+                        borderRadius: ui.roundMd,
+                        border: Border.all(color: ui.hairline),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.folder_outlined,
+                            size: 16,
+                            color: ui.muted,
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Text(
+                              folder ?? WizardStrings.noFolderPicked,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ui.body.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: folder == null ? ui.muted : ui.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  UiFocusZoom(
+                    child: OutlinedButton(
+                      onPressed: () => pickLibraryFolder(context),
+                      child: Text(
+                        folder == null
+                            ? SettingsStrings.pickFolderButton
+                            : SettingsStrings.changeFolderButton,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              _Help(
+                counts == null || folder == null
+                    ? SettingsStrings.libraryFolderHelp
+                    : SettingsStrings.libraryFolderHelpWithCounts(
+                        groupedCount(counts.systems),
+                        groupedCount(counts.games),
+                      ),
+                top: 8,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _scanFiltersSection() {
+    final ui = context.ui;
+    return _Section(
+      title: SettingsStrings.scanFiltersTitle,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _heading(
-            SettingsStrings.libraryFolderTitle,
-            SettingsStrings.libraryFolderHelp,
-          ),
-          if (folder != null)
-            Text(folder, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 12),
-          UiFocusZoom(
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.folder_open),
-              label: Text(
-                folder == null
-                    ? SettingsStrings.pickFolderButton
-                    : SettingsStrings.changeFolderButton,
-              ),
-              onPressed: () => pickLibraryFolder(context),
+          // Full width, so Reset sits at the row's end, clear of the info icon
+          // (a phone wraps it under the label).
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const _Label(SettingsStrings.extensionsLabel),
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: SettingsStrings.scanFiltersHelp,
+                      child: Icon(Icons.info_outline, size: 16, color: ui.muted),
+                    ),
+                  ],
+                ),
+                Tooltip(
+                  message: SettingsStrings.resetExtensionsTooltip,
+                  child: UiFocusZoom(
+                    child: InkWell(
+                      onTap: _resetExtensions,
+                      child: Text(
+                        SettingsStrings.resetExtensionsButton,
+                        style: ui.body.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(height: 6),
+          UiFocusZoom(
+            child: TextField(
+              controller: _extensionsCtrl,
+              decoration: const InputDecoration(
+                hintText: SettingsStrings.extensionsHint,
+              ),
+              style: const TextStyle(fontSize: 13),
+              minLines: 3,
+              maxLines: 5,
+              onChanged: (v) => ScanSettings.setEnabledExtensions(v),
+            ),
+          ),
+          const SizedBox(height: 14),
+          _Field(
+            label: SettingsStrings.ignoredFoldersLabel,
+            child: UiFocusZoom(
+              child: TextField(
+                controller: _ignoredCtrl,
+                decoration: const InputDecoration(
+                  hintText: SettingsStrings.ignoredFoldersHint,
+                ),
+                minLines: 1,
+                maxLines: 2,
+                onChanged: (v) => ScanSettings.setIgnoredFolders(v),
+              ),
+            ),
+          ),
+          const _Help(SettingsStrings.ignoredFoldersHelp, top: 6),
+          const SizedBox(height: 14),
+          _Field(
+            label: SettingsStrings.excludedFilesLabel,
+            child: UiFocusZoom(
+              child: TextField(
+                controller: _excludedCtrl,
+                decoration: const InputDecoration(
+                  hintText: SettingsStrings.excludedFilesHint,
+                ),
+                style: const TextStyle(fontSize: 13),
+                minLines: 3,
+                maxLines: 6,
+                onChanged: (v) => ScanSettings.setExcludedFilesFromText(v),
+              ),
+            ),
+          ),
+          const _Help(SettingsStrings.excludedFilesHelp, top: 6),
+        ],
+      ),
+    );
+  }
+
+  Widget _displaySection() {
+    return _Section(
+      title: SettingsStrings.displayTitle,
+      child: Column(
+        children: [
+          ValueListenableBuilder<NameMode>(
+            valueListenable: nameModeListenable,
+            builder: (context, mode, _) => _SettingRow(
+              title: SettingsStrings.fullSystemNamesSwitch,
+              subtitle: SettingsStrings.displayHelp,
+              first: true,
+              trailing: UiSwitch(
+                value: mode == NameMode.systemName,
+                onChanged: (on) => nameModeListenable.save(
+                  on ? NameMode.systemName : NameMode.folderName,
+                ),
+              ),
+            ),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: combineSystemsListenable,
+            builder: (context, on, _) => _SettingRow(
+              title: SettingsStrings.combineSystemsSwitch,
+              subtitle: SettingsStrings.combineSystemsHelp,
+              trailing: UiSwitch(value: on, onChanged: saveCombineSystems),
+            ),
+          ),
+          const _SettingRow(
+            title: SettingsStrings.uiScaleTitle,
+            subtitle: SettingsStrings.uiScaleHelp,
+            trailing: UiScaleControl(),
           ),
         ],
       ),
     );
   }
 
-  Widget _dataSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(
-          SettingsStrings.dataTitle,
-          SettingsStrings.dataHelp,
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+  Widget _modeSection() {
+    return _Section(
+      title: SettingsStrings.modeTitle,
+      child: ValueListenableBuilder<AppMode>(
+        valueListenable: appModeListenable,
+        builder: (context, mode, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Tooltip(
-              message: SettingsStrings.backupTooltip,
-              child: UiFocusZoom(
-                child: OutlinedButton.icon(
-                  onPressed: _backup,
-                  icon: const Icon(Icons.save_alt),
-                  label: const Text(SettingsStrings.backupButton),
-                ),
-              ),
-            ),
-            Tooltip(
-              message: SettingsStrings.restoreTooltip,
-              child: UiFocusZoom(
-                child: OutlinedButton.icon(
-                  onPressed: () => restoreBackup(context),
-                  icon: const Icon(Icons.restore),
-                  label: const Text(SettingsStrings.restoreButton),
-                ),
-              ),
-            ),
-            Tooltip(
-              message: SettingsStrings.deleteDataTooltip,
-              child: UiFocusZoom(
-                child: OutlinedButton.icon(
-                  onPressed: _clearData,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text(SettingsStrings.deleteDataButton),
-                ),
-              ),
+            const AppModeToggle(),
+            const _Help(AppearanceStrings.modeHelp, top: 8),
+            const SizedBox(height: 14),
+            // Always on show, so Cleaning users know the options exist; the
+            // switches only take effect, and only move, in Kiosk.
+            SizedBox(
+              width: double.infinity,
+              child: _kioskListings(enabled: mode == AppMode.gaming),
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        _heading(
-          SettingsStrings.setupTitle,
-          SettingsStrings.setupHelp,
+      ),
+    );
+  }
+
+  Widget _romTapSection() {
+    return _Section(
+      title: SettingsStrings.romTapTitle,
+      child: ValueListenableBuilder<RomTapAction>(
+        valueListenable: romTapListenable,
+        builder: (context, action, _) => _Beside(
+          children: [
+            UiSegmented<RomTapAction>(
+              value: action,
+              segments: const [
+                (
+                  value: RomTapAction.detail,
+                  label: SettingsStrings.romTapDetail,
+                  icon: null,
+                ),
+                (
+                  value: RomTapAction.play,
+                  label: SettingsStrings.romTapPlay,
+                  icon: null,
+                ),
+              ],
+              onChanged: romTapListenable.save,
+            ),
+            const _Help(SettingsStrings.romTapHelp),
+          ],
         ),
-        UiFocusZoom(
-          child: OutlinedButton.icon(
-            onPressed: () => showSetupWizard(context),
-            icon: const Icon(Icons.restart_alt),
-            label: const Text(SettingsStrings.setupWizardButton),
+      ),
+    );
+  }
+
+  Widget _kioskListings({required bool enabled}) {
+    final ui = context.ui;
+    return ValueListenableBuilder<PlayView>(
+      valueListenable: playViewListenable,
+      builder: (context, v, _) {
+        // One switch bound to a single PlayView flag.
+        Widget toggle(
+          String title,
+          bool value,
+          PlayView Function(bool) update, {
+          String? help,
+        }) => _KioskRow(
+          title: title,
+          help: help,
+          trailing: UiSwitch(
+            value: value,
+            onChanged: enabled ? (on) => savePlayView(update(on)) : null,
           ),
-        ),
-      ],
-    );
-  }
-
-  // Version + author. Shown only on mobile; the desktop sidebar already
-  // carries the same label in its bottom-left corner.
-  Widget _aboutSection() {
-    final style = Theme.of(context).textTheme.bodySmall;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _heading(SettingsStrings.aboutTitle, SettingsStrings.aboutHelp),
-        if (_version.isNotEmpty) Text(_version, style: style),
-      ],
-    );
-  }
-
-  // Each section is its own card, so a long tab reads as a stack of panels
-  // instead of one ruled column.
-  Widget _column(List<Widget> sections) {
-    return Column(
-      // Stretch, so every card in the column is the same width whatever its
-      // widest control happens to be.
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < sections.length; i++)
-          Padding(
-            padding: EdgeInsets.only(bottom: i == sections.length - 1 ? 0 : 16),
-            child: UiCard(
-              padding: const EdgeInsets.all(20),
-              child: sections[i],
+        );
+        // Full width, rows stretched, so every switch lines up at the right.
+        return CustomPaint(
+          painter: _DashedBorder(color: ui.border, radius: ui.radius),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: SettingsStrings.kioskListingsTitle,
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const TextSpan(text: '   '),
+                      TextSpan(
+                        text: SettingsStrings.kioskListingsHelp,
+                        style: TextStyle(color: ui.muted),
+                      ),
+                    ],
+                  ),
+                  style: ui.body.copyWith(fontSize: 13, height: 18 / 13),
+                ),
+                const SizedBox(height: 4),
+                toggle(
+                  SettingsStrings.achievementCountSwitch,
+                  v.achievementCount,
+                  (on) => v.copyWith(achievementCount: on),
+                  help: SettingsStrings.achievementCountHelp,
+                ),
+                toggle(
+                  SettingsStrings.hotBadgeSwitch,
+                  v.hot,
+                  (on) => v.copyWith(hot: on),
+                ),
+                toggle(
+                  SettingsStrings.noAchievementsBadgeSwitch,
+                  v.noAchievements,
+                  (on) => v.copyWith(noAchievements: on),
+                ),
+                toggle(
+                  SettingsStrings.fileTagsSwitch,
+                  v.fileTags,
+                  (on) => v.copyWith(fileTags: on),
+                  help: SettingsStrings.fileTagsHelp,
+                ),
+                _KioskRow(
+                  title: SettingsStrings.layoutLabel,
+                  trailing: UiSegmented<PlayLayout>(
+                    value: v.layout,
+                    enabled: enabled,
+                    segments: const [
+                      (
+                        value: PlayLayout.follow,
+                        label: SettingsStrings.layoutFollow,
+                        icon: null,
+                      ),
+                      (
+                        value: PlayLayout.list,
+                        label: SettingsStrings.layoutList,
+                        icon: null,
+                      ),
+                      (
+                        value: PlayLayout.grid,
+                        label: SettingsStrings.layoutGrid,
+                        icon: null,
+                      ),
+                    ],
+                    onChanged: (l) => savePlayView(v.copyWith(layout: l)),
+                  ),
+                ),
+              ],
             ),
           ),
-      ],
+        );
+      },
     );
   }
 
-  // Centred, width-capped scroll body shared by every tab.
-  Widget _scroll(double maxWidth, Widget child) => Center(
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 28, 24, 40),
+  Widget _themeSection() {
+    return _Section(
+      title: SettingsStrings.themeTitle,
+      // Dreamcast is appThemeListenable's fallback in app_theme.dart.
+      note: SettingsStrings.themeNote(
+        AppTheme.values.length,
+        AppTheme.dreamcast.label,
+      ),
+      child: const ThemePicker(),
+    );
+  }
+
+  Widget _dataSection() {
+    final ui = context.ui;
+    final items = <Widget>[
+      _DataAction(
+        icon: Icons.download,
+        label: SettingsStrings.backupButton,
+        description: SettingsStrings.backupTooltip,
+        onPressed: _backup,
+      ),
+      _DataAction(
+        icon: Icons.upload,
+        label: SettingsStrings.restoreButton,
+        description: SettingsStrings.restoreTooltip,
+        onPressed: () => restoreBackup(context),
+      ),
+      _DataAction(
+        icon: Icons.delete_outline,
+        label: SettingsStrings.deleteDataButton,
+        description: SettingsStrings.deleteDataTooltip,
+        color: ui.danger,
+        onPressed: _clearData,
+      ),
+      _DataAction(
+        icon: Icons.auto_fix_high,
+        label: SettingsStrings.setupWizardButton,
+        description: SettingsStrings.setupHelp,
+        onPressed: () => showSetupWizard(context),
+      ),
+    ];
+    return _Section(
+      title: SettingsStrings.dataTitle,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          if (c.maxWidth < 700) return Column(children: items);
+          return Column(
+            children: [
+              for (var i = 0; i < items.length; i += 2)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: items[i]),
+                    const SizedBox(width: 28),
+                    Expanded(child: items[i + 1]),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // Version + author. Shown only on mobile; the desktop side menu already
+  // carries the same label in its bottom-left corner.
+  Widget _aboutSection() {
+    return _Section(
+      title: SettingsStrings.aboutTitle,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Help(SettingsStrings.aboutHelp),
+          if (_version.isNotEmpty) _Help(_version, top: 4),
+        ],
+      ),
+    );
+  }
+
+  static Widget _stack(List<Widget> cards) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < cards.length; i++) ...[
+        if (i > 0) const SizedBox(height: 20),
+        cards[i],
+      ],
+    ],
+  );
+
+  // Scroll body shared by both tabs. The scroll view spans the whole pane, so
+  // the wheel works over the margins too; [maxWidth] caps the centred content.
+  Widget _scroll(double maxWidth, Widget child) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(29, 24, 29, 40),
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,
       ),
     ),
   );
 
-  // One tab's body; two columns of section cards when there's room.
-  Widget _tabBody(List<Widget> sections) {
+  Widget _general(bool sideMenu) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final twoColumns = constraints.maxWidth >= 760 && sections.length > 1;
-        final split = (sections.length + 1) ~/ 2;
+        final left = [
+          _accountSection(),
+          _libraryFolderSection(),
+          _scanFiltersSection(),
+        ];
+        final right = [_displaySection(), _modeSection(), _romTapSection()];
+        final below = [
+          _themeSection(),
+          _dataSection(),
+          // Mobile has no side menu, so surface the version here.
+          if (!sideMenu) _aboutSection(),
+        ];
+        if (constraints.maxWidth < 900) {
+          return _scroll(720, _stack([...left, ...right, ...below]));
+        }
+        // Fills the pane between the 29px margins, aligned with the header.
         return _scroll(
-          twoColumns ? 1400 : 720,
-          twoColumns
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _column(sections.sublist(0, split))),
-                    const SizedBox(width: 32),
-                    Expanded(child: _column(sections.sublist(split))),
-                  ],
-                )
-              : _column(sections),
+          double.infinity,
+          _stack([
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _stack(left)),
+                const SizedBox(width: 20),
+                Expanded(child: _stack(right)),
+              ],
+            ),
+            ...below,
+          ]),
         );
       },
     );
@@ -624,73 +740,335 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Shell already shows the title on mobile; AppBar keeps only the tabs.
-    final wide = MediaQuery.sizeOf(context).width >= kBreakWide;
-
-    final general = [
-      _accountSection(),
-      _libraryFolderSection(),
-      _scanFiltersSection(),
-      _displaySection(),
-      _modeSection(),
-      _romTapSection(),
-      _themeSection(),
-      _dataSection(),
-      // Mobile has no sidebar, so surface the version here.
-      if (!wide) _aboutSection(),
-    ];
     final ui = context.ui;
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        backgroundColor: ui.background,
-        // No AppBar: the tabs sit on the page under the title, on a hairline
-        // that runs the full width, the way the rest of the app separates
-        // sections. The shell already shows the title on mobile.
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    final sideMenu = context.hasSideMenuLayout;
+    final tabs = UiSegmented<int>(
+      value: _tab,
+      segments: const [
+        (value: 0, label: SettingsStrings.generalTab, icon: null),
+        (value: 1, label: SettingsStrings.systems, icon: null),
+      ],
+      onChanged: (t) => setState(() => _tab = t),
+    );
+    return Scaffold(
+      backgroundColor: ui.background,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The shell shows the title on mobile; there the switch sits alone
+          // at the top of the page.
+          if (sideMenu)
+            PageHeader(
+              title: SettingsStrings.title,
+              subtitle: SettingsStrings.changesSave,
+              titleTrailing: tabs,
+            )
+          else
             Padding(
-              padding: EdgeInsets.fromLTRB(24, wide ? 24 : 10, 24, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (wide) ...[
-                    Text(SettingsStrings.title, style: ui.display.copyWith(fontSize: 26)),
-                    const SizedBox(height: 16),
-                  ],
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: TabBar(
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      dividerHeight: 0,
-                      tabs: [
-                        UiFocusZoom(child: Tab(text: SettingsStrings.generalTab)),
-                        UiFocusZoom(child: Tab(text: SettingsStrings.systems)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+              child: Align(alignment: Alignment.centerLeft, child: tabs),
             ),
-            Divider(height: 1, thickness: ui.borderWidth, color: ui.border),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _tabBody(general),
-                  // Draws its own cards, so it gets the raw scroll body and the
-                  // full, uncapped width rather than a section card.
-                  _scroll(
+          Expanded(
+            child: _tab == 0
+                ? _general(sideMenu)
+                // Draws its own cards, so it gets the raw scroll body and the
+                // full, uncapped width.
+                : _scroll(
                     double.infinity,
                     SystemSettingsSection(library: widget.library),
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A settings card: the 16px title with an optional grey [note] beside it,
+/// then the content.
+class _Section extends StatelessWidget {
+  final String title;
+  final String? note;
+  final Widget child;
+
+  const _Section({required this.title, required this.child, this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return UiCard(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: title,
+                  style: ui.body.copyWith(
+                    fontSize: 16,
+                    height: 22 / 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (note != null) ...[
+                  const TextSpan(text: '   '),
+                  TextSpan(
+                    text: note,
+                    style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// The bold 13px label over a form control.
+class _Label extends StatelessWidget {
+  final String text;
+  const _Label(this.text);
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: context.ui.body.copyWith(
+      fontSize: 13,
+      height: 18 / 13,
+      fontWeight: FontWeight.w600,
+    ),
+  );
+}
+
+/// A [_Label] over its control.
+class _Field extends StatelessWidget {
+  final String label;
+  final Widget child;
+  const _Field({required this.label, required this.child});
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [_Label(label), const SizedBox(height: 6), child],
+    ),
+  );
+}
+
+/// Grey 13px help text under (or beside) a control.
+class _Help extends StatelessWidget {
+  final String text;
+  final double top;
+  const _Help(this.text, {this.top = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Text(
+        text,
+        style: ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted),
+      ),
+    );
+  }
+}
+
+/// A Display row: title and grey subtitle at the left, the control at the
+/// right, a light rule above every row but the [first].
+class _SettingRow extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final Widget trailing;
+  final bool first;
+
+  const _SettingRow({
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+    this.first = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    // Merged, so a screen reader reads the title with its switch.
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: first ? null : Border(top: BorderSide(color: ui.hairline)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: ui.body.copyWith(fontWeight: FontWeight.w500),
+                  ),
+                  _Help(subtitle),
                 ],
               ),
             ),
+            const SizedBox(width: 16),
+            trailing,
           ],
         ),
       ),
     );
   }
+}
+
+/// A row inside the Kiosk listings box; its [help] shows as a tooltip.
+class _KioskRow extends StatelessWidget {
+  final String title;
+  final String? help;
+  final Widget trailing;
+
+  const _KioskRow({required this.title, required this.trailing, this.help});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final label = Text(
+      title,
+      style: ui.body.copyWith(fontWeight: FontWeight.w500),
+    );
+    // A Wrap, so a phone drops the Layout switch under its label.
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            help == null ? label : Tooltip(message: help!, child: label),
+            // Shrinks rather than overflows on a phone at a large UI scale.
+            FittedBox(fit: BoxFit.scaleDown, child: trailing),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One Data action: a 210px outlined button and what it does beside it, on a
+/// light rule.
+class _DataAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String description;
+  final VoidCallback onPressed;
+  final Color? color;
+
+  const _DataAction({
+    required this.icon,
+    required this.label,
+    required this.description,
+    required this.onPressed,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
+      ),
+      // Top aligned, so the buttons of a pair line up whatever their
+      // descriptions' line counts.
+      child: _Beside(
+        top: true,
+        children: [
+          SizedBox(
+            width: 210,
+            child: UiFocusZoom(
+              child: OutlinedButton.icon(
+                onPressed: onPressed,
+                icon: Icon(icon, size: 16),
+                label: Text(label),
+                style: OutlinedButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  foregroundColor: color,
+                ),
+              ),
+            ),
+          ),
+          _Help(description),
+        ],
+      ),
+    );
+  }
+}
+
+/// The first child with the second beside it, or under it on a narrow card.
+/// Centred beside each other, or [top] aligned.
+class _Beside extends StatelessWidget {
+  final List<Widget> children;
+  final bool top;
+  const _Beside({required this.children, this.top = false});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => c.maxWidth < 480
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [children[0], const SizedBox(height: 8), children[1]],
+          )
+        : Row(
+            crossAxisAlignment: top
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              children[0],
+              const SizedBox(width: 16),
+              Expanded(child: children[1]),
+            ],
+          ),
+  );
+}
+
+/// The dashed outline of the Kiosk listings box.
+class _DashedBorder extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  const _DashedBorder({required this.color, required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final outline = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.5),
+          Radius.circular(radius),
+        ),
+      );
+    for (final PathMetric m in outline.computeMetrics()) {
+      for (double d = 0; d < m.length; d += 7) {
+        canvas.drawPath(m.extractPath(d, d + 4), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) =>
+      old.color != color || old.radius != radius;
 }

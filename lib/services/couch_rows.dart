@@ -4,7 +4,7 @@ import '../strings.dart';
 /// One labelled shelf of games for a big-picture content tab.
 typedef CouchRow = ({String title, List<RomResult> games});
 
-/// Play Next's shelves: one row per console, plus a merged "All Consoles" row.
+/// Play Next's shelves: one row per console, plus a merged "All consoles" row.
 /// Every row is ordered hottest-first (most casual players). Games with no
 /// console name collect under "Other".
 ({List<CouchRow> consoles, CouchRow overall}) playNextRows(
@@ -20,7 +20,12 @@ typedef CouchRow = ({String title, List<RomResult> games});
     list.sort(_hottest);
   }
   final names = byName.keys.toList()
-    ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    // Folders without a known console go last, after the named ones.
+    ..sort((a, b) {
+      final other = PlayNextRowStrings.other;
+      if ((a == other) != (b == other)) return a == other ? 1 : -1;
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    });
   final overall = [...games]..sort(_hottest);
   return (
     consoles: [for (final n in names) (title: n, games: byName[n]!)],

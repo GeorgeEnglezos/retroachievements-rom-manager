@@ -16,6 +16,7 @@ import 'package:rarm/services/scraper/gamelist_importer.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
+import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -27,17 +28,21 @@ void main() {
 
   // The wizard is a modal, so every test opens it the way the app does: over
   // a live route it pops back to when finished.
-  Future<void> open(WidgetTester tester,
-      [SetupWizard wizard = const SetupWizard()]) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: uiTheme(UiTokens.light),
-      home: Builder(
-        builder: (context) => TextButton(
-          onPressed: () => showSetupWizard(context, wizard),
-          child: const Text('open'),
+  Future<void> open(
+    WidgetTester tester, [
+    SetupWizard wizard = const SetupWizard(),
+  ]) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: uiTheme(UiTokens.standard),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showSetupWizard(context, wizard),
+            child: const Text('open'),
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pump();
   }
@@ -45,12 +50,13 @@ void main() {
   // Continue is disabled by a null onPressed.
   bool continueEnabled(WidgetTester tester) =>
       tester
-          .widget<UiButton>(find.widgetWithText(UiButton, 'CONTINUE'))
+          .widget<UiButton>(find.widgetWithText(UiButton, 'Continue'))
           .onPressed !=
       null;
 
-  testWidgets('skipping marks setup done so it never shows again',
-      (tester) async {
+  testWidgets('skipping marks setup done so it never shows again', (
+    tester,
+  ) async {
     await open(tester);
     await tester.pump();
 
@@ -67,9 +73,11 @@ void main() {
     await tester.pump();
 
     expect(
-        find.text('Welcome to Retroachievements Rom Manager'), findsOneWidget);
+      find.text('Welcome to RARM'),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     expect(find.text('Username'), findsOneWidget);
@@ -79,48 +87,56 @@ void main() {
     await open(tester);
     await tester.pump();
 
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BACK'));
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
 
     expect(
-        find.text('Welcome to Retroachievements Rom Manager'), findsOneWidget);
+      find.text('Welcome to RARM'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('a rejected key blocks the step and saves nothing',
-      (tester) async {
-    await open(tester, SetupWizard(
-      verifyCredentials: (u, k) async => throw Exception('HTTP 401'),
-    ));
+  testWidgets('a rejected key blocks the step and saves nothing', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      SetupWizard(
+        verifyCredentials: (u, k) async => throw Exception('HTTP 401'),
+      ),
+    );
     await tester.pump();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('setup-username')), 'player');
     await tester.enterText(find.byKey(const Key('setup-apikey')), 'wrong');
-    await tester.tap(find.text('VERIFY'));
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining("couldn't sign in"), findsOneWidget);
+    expect(find.textContaining("Couldn't sign in"), findsOneWidget);
     expect(continueEnabled(tester), isFalse);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(PrefKeys.raUsername), isNull);
     expect(await readApiKey(), '');
   });
 
-  testWidgets('a verified key saves username, key and avatar path',
-      (tester) async {
-    await open(tester, SetupWizard(
-      verifyCredentials: (u, k) async => '/UserPic/Player.png',
-    ));
+  testWidgets('a verified key saves username, key and avatar path', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+    );
     await tester.pump();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('setup-username')), 'player');
     await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('VERIFY'));
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
 
     expect(continueEnabled(tester), isTrue);
@@ -128,8 +144,11 @@ void main() {
     expect(prefs.getString(PrefKeys.raUsername), 'player');
     // Checked before readApiKey(), which would migrate a plaintext write away
     // and hide it. Reading the key back is not enough on its own.
-    expect(prefs.getString(PrefKeys.raApiKey), isNull,
-        reason: 'the key must never touch the plaintext pref on the way in');
+    expect(
+      prefs.getString(PrefKeys.raApiKey),
+      isNull,
+      reason: 'the key must never touch the plaintext pref on the way in',
+    );
     expect(await readApiKey(), 'good');
     // RA's media host is case-sensitive, so the authoritative path is stored
     // rather than one rebuilt from the typed username.
@@ -137,15 +156,16 @@ void main() {
   });
 
   testWidgets('credentials entered before skipping are kept', (tester) async {
-    await open(tester, SetupWizard(
-      verifyCredentials: (u, k) async => '/UserPic/Player.png',
-    ));
+    await open(
+      tester,
+      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+    );
     await tester.pump();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('setup-username')), 'player');
     await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('VERIFY'));
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Skip setup'));
@@ -157,18 +177,20 @@ void main() {
     expect(prefs.getBool(PrefKeys.setupDone), isTrue);
   });
 
-  testWidgets('editing a field after verifying locks Continue again',
-      (tester) async {
-    await open(tester, SetupWizard(
-      verifyCredentials: (u, k) async => '/UserPic/Player.png',
-    ));
+  testWidgets('editing a field after verifying locks Continue again', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+    );
     await tester.pump();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('setup-username')), 'player');
     await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('VERIFY'));
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
     expect(continueEnabled(tester), isTrue);
 
@@ -182,27 +204,29 @@ void main() {
     expect(find.textContaining('Signed in as'), findsNothing);
   });
 
-  testWidgets('the re-lock survives leaving and returning to the step',
-      (tester) async {
-    await open(tester, SetupWizard(
-      verifyCredentials: (u, k) async => '/UserPic/Player.png',
-    ));
+  testWidgets('the re-lock survives leaving and returning to the step', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+    );
     await tester.pump();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byKey(const Key('setup-username')), 'player');
     await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('VERIFY'));
+    await tester.tap(find.text('Verify'));
     await tester.pumpAndSettle();
 
     // Dropping focus lets the PageView discard the step's state, so anything
     // the step remembered about being verified is gone on the way back.
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('CONTINUE'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BACK'));
+    await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
 
     // Still verified: the text matches the pair that passed.
@@ -216,8 +240,9 @@ void main() {
     expect(find.textContaining('Signed in as'), findsNothing);
   });
 
-  testWidgets('correcting a console mapping persists an override',
-      (tester) async {
+  testWidgets('correcting a console mapping persists an override', (
+    tester,
+  ) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_test');
     addTearDown(() => root.deleteSync(recursive: true));
     Directory(p.join(root.path, 'Mystery System')).createSync();
@@ -226,11 +251,14 @@ void main() {
     // real event loop; outside runAsync the folder walk never finishes. Poll
     // rather than sleeping a fixed span, which races a loaded CI box.
     await tester.runAsync(() async {
-      await open(tester, SetupWizard(
-        verifyCredentials: (u, k) async => '/UserPic/Player.png',
-        initialFolder: root.path,
-        initialStep: 2,
-      ));
+      await open(
+        tester,
+        SetupWizard(
+          verifyCredentials: (u, k) async => '/UserPic/Player.png',
+          initialFolder: root.path,
+          initialStep: 2,
+        ),
+      );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
       while (find.text('Mystery System').evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) {
@@ -260,11 +288,14 @@ void main() {
     Directory(p.join(root.path, 'BIOS')).createSync();
 
     await tester.runAsync(() async {
-      await open(tester, SetupWizard(
-        verifyCredentials: (u, k) async => '/UserPic/Player.png',
-        initialFolder: root.path,
-        initialStep: 2,
-      ));
+      await open(
+        tester,
+        SetupWizard(
+          verifyCredentials: (u, k) async => '/UserPic/Player.png',
+          initialFolder: root.path,
+          initialStep: 2,
+        ),
+      );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
       while (find.text('BIOS').evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) fail('folder row never appeared');
@@ -275,9 +306,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Ticked means "scan this folder", so a fresh folder starts checked.
-    bool checked() => tester
-        .widget<Checkbox>(find.byKey(const Key('exclude-BIOS')))
-        .value!;
+    bool checked() =>
+        tester.widget<Checkbox>(find.byKey(const Key('exclude-BIOS'))).value!;
     expect(checked(), isTrue);
 
     await tester.tap(find.byKey(const Key('exclude-BIOS')));
@@ -303,13 +333,15 @@ void main() {
     File(p.join(system.path, 'demo.gb')).writeAsStringSync('x');
 
     await tester.runAsync(() async {
-      await open(tester, SetupWizard(
-        verifyCredentials: (u, k) async => '/UserPic/Player.png',
-        initialFolder: root.path,
-        initialStep: 2,
-        importScrapedData: (r, paths) async =>
-            const ImportResult([], 0, {}),
-      ));
+      await open(
+        tester,
+        SetupWizard(
+          verifyCredentials: (u, k) async => '/UserPic/Player.png',
+          initialFolder: root.path,
+          initialStep: 2,
+          importScrapedData: (r, paths) async => const ImportResult([], 0, {}),
+        ),
+      );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
       while (find.text('1 ROM').evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) fail('initial count never landed');
@@ -337,15 +369,17 @@ void main() {
     expect(find.text('counting…'), findsNothing);
   });
 
-  testWidgets('scraped data beside the ROMs is imported during setup',
-      (tester) async {
+  testWidgets('scraped data beside the ROMs is imported during setup', (
+    tester,
+  ) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_scrape');
     addTearDown(() => root.deleteSync(recursive: true));
     final system = Directory(p.join(root.path, 'Game Boy'))..createSync();
     final rom = File(p.join(system.path, 'demo.gb'))..writeAsStringSync('x');
     File(p.join(system.path, 'gamelist.xml')).writeAsStringSync(
-        '<gameList><game><path>./demo.gb</path>'
-        '<name>Demo</name></game></gameList>');
+      '<gameList><game><path>./demo.gb</path>'
+      '<name>Demo</name></game></gameList>',
+    );
 
     // The importer itself is covered by the gamelist_importer tests; what
     // matters here is that the wizard hands it the ROMs the walk actually
@@ -363,12 +397,15 @@ void main() {
     }
 
     await tester.runAsync(() async {
-      await open(tester, SetupWizard(
-        verifyCredentials: (u, k) async => '/UserPic/Player.png',
-        initialFolder: root.path,
-        initialStep: 2,
-        importScrapedData: fakeImport,
-      ));
+      await open(
+        tester,
+        SetupWizard(
+          verifyCredentials: (u, k) async => '/UserPic/Player.png',
+          initialFolder: root.path,
+          initialStep: 2,
+          importScrapedData: fakeImport,
+        ),
+      );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
       while (find.textContaining('Found Skraper media').evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) {
@@ -382,35 +419,34 @@ void main() {
 
     expect(seenRoot, root.path);
     expect(seenPaths, contains(rom.path));
-    expect(
-      find.textContaining('1 game across 1 system'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('1 game across 1 system'), findsOneWidget);
   });
 
-  testWidgets('starting the first scan queues it for the home screen',
-      (tester) async {
+  testWidgets('starting the first scan queues it for the home screen', (
+    tester,
+  ) async {
     firstScanRequest.value = false;
     addTearDown(() => firstScanRequest.value = false);
 
     await open(tester, const SetupWizard(initialStep: 4));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('START SCAN'));
+    await tester.tap(find.text('Start scan'));
     await tester.pump();
 
     expect(firstScanRequest.value, isTrue);
   });
 
-  testWidgets('choosing later finishes setup without queuing a scan',
-      (tester) async {
+  testWidgets('choosing later finishes setup without queuing a scan', (
+    tester,
+  ) async {
     firstScanRequest.value = false;
     addTearDown(() => firstScanRequest.value = false);
 
     await open(tester, const SetupWizard(initialStep: 4));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('LATER'));
+    await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
@@ -419,15 +455,16 @@ void main() {
     expect(prefs.getBool(PrefKeys.setupDone), isTrue);
   });
 
-  testWidgets('finishing closes the modal back onto the page under it',
-      (tester) async {
+  testWidgets('finishing closes the modal back onto the page under it', (
+    tester,
+  ) async {
     addTearDown(() => firstScanRequest.value = false);
 
     await open(tester, const SetupWizard(initialStep: 4));
     await tester.pumpAndSettle();
-    expect(find.text('Ready to scan'), findsOneWidget);
+    expect(find.text('Ready for the first scan'), findsOneWidget);
 
-    await tester.tap(find.text('LATER'));
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SetupWizard), findsNothing);
@@ -438,13 +475,37 @@ void main() {
     await open(tester);
     await tester.pumpAndSettle();
 
-    for (final name in ['WELCOME', 'ACCOUNT', 'LIBRARY', 'STYLE', 'SCAN']) {
+    for (final name in ['Welcome', 'Account', 'Library', 'Style', 'Scan']) {
       expect(find.text(name), findsOneWidget, reason: name);
     }
   });
 
-  testWidgets('picking Kiosk on the style step saves the mode',
-      (tester) async {
+  // Done steps are filled and ticked, the current one filled and bold, the
+  // rest empty.
+  testWidgets('the step bar shows the steps done so far', (tester) async {
+    await open(tester, const SetupWizard(initialStep: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 3 of 5'), findsOneWidget);
+    final bar = find.byType(WizardStepBar);
+    expect(find.descendant(of: bar, matching: find.byIcon(Icons.check)),
+        findsNWidgets(2));
+    expect(
+        tester.widget<UiProgressBar>(
+            find.descendant(of: bar, matching: find.byType(UiProgressBar))).value,
+        3 / 5);
+    final current = tester.widget<Text>(
+        find.descendant(of: bar, matching: find.text('Library')));
+    expect(current.style?.fontWeight, FontWeight.w700);
+  });
+
+  testWidgets('the first step has no Back', (tester) async {
+    await open(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Back'), findsNothing);
+  });
+
+  testWidgets('picking Kiosk on the style step saves the mode', (tester) async {
     addTearDown(() => appModeListenable.value = AppMode.cleaning);
 
     await open(tester, const SetupWizard(initialStep: 3));
@@ -456,24 +517,26 @@ void main() {
     expect(appModeListenable.value, AppMode.gaming);
   });
 
-  testWidgets('the scan step swaps Continue for the scan choices',
-      (tester) async {
+  testWidgets('the scan step swaps Continue for the scan choices', (
+    tester,
+  ) async {
     await open(tester, const SetupWizard(initialStep: 4));
     await tester.pumpAndSettle();
 
     // One set of actions, in the footer: no dead Continue beside them.
-    expect(find.text('CONTINUE'), findsNothing);
-    expect(find.text('START SCAN'), findsOneWidget);
-    expect(find.text('LATER'), findsOneWidget);
-    expect(find.text('BACK'), findsOneWidget);
+    expect(find.text('Continue'), findsNothing);
+    expect(find.text('Start scan'), findsOneWidget);
+    expect(find.text('Later'), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
   });
 
-  testWidgets('restore on the welcome step asks before replacing anything',
-      (tester) async {
+  testWidgets('restore on the welcome step asks before replacing anything', (
+    tester,
+  ) async {
     await open(tester);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('RESTORE FROM BACKUP'));
+    await tester.tap(find.text('Restore from backup'));
     await tester.pumpAndSettle();
     expect(find.text('Restore from backup?'), findsOneWidget);
 
@@ -483,6 +546,94 @@ void main() {
     expect(find.text('Restore from backup?'), findsNothing);
     expect(find.byType(SetupWizard), findsOneWidget);
   });
+
+  // Phones get the full-screen modal; the folder table stacks name over
+  // count there, and an excluded row must still fit.
+  testWidgets('the folder step lays out on a phone', (tester) async {
+    tester.view.physicalSize = const Size(380, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final root = Directory.systemTemp.createTempSync('setup_wizard_phone');
+    addTearDown(() => root.deleteSync(recursive: true));
+    Directory(p.join(root.path, 'Handheld')).createSync();
+
+    await tester.runAsync(() async {
+      await open(
+        tester,
+        SetupWizard(
+          initialFolder: root.path,
+          initialStep: 2,
+          importScrapedData: (r, paths) async => const ImportResult([], 0, {}),
+        ),
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (find.text('Handheld').evaluate().isEmpty) {
+        if (DateTime.now().isAfter(deadline)) fail('folder row never appeared');
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump();
+      }
+    });
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('exclude-Handheld')));
+    await tester.pumpAndSettle();
+    expect(find.text('Excluded, not scanned'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // The modal hugs a short step instead of stretching to the window, and a
+  // long folder list scrolls inside it rather than overflowing. Overflow
+  // stripes don't show in a profile build, so each width is pumped.
+  for (final width in const [900.0, 1440.0, 2576.0]) {
+    testWidgets('the modal hugs its step at ${width.toInt()}px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await open(tester);
+      await tester.pumpAndSettle();
+      final welcome = tester.getRect(find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first);
+      expect(welcome.height, lessThan(900 * 0.85));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a long folder list scrolls inside the modal at '
+        '${width.toInt()}px', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final root = Directory.systemTemp.createTempSync('setup_wizard_widths');
+      addTearDown(() => root.deleteSync(recursive: true));
+      for (var i = 0; i < 30; i++) {
+        Directory(p.join(root.path, 'Console $i')).createSync();
+      }
+
+      await tester.runAsync(() async {
+        await open(
+          tester,
+          SetupWizard(
+            initialFolder: root.path,
+            initialStep: 2,
+            importScrapedData: (r, paths) async =>
+                const ImportResult([], 0, {}),
+          ),
+        );
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (find.text('Console 0').evaluate().isEmpty) {
+          if (DateTime.now().isAfter(deadline)) fail('folders never appeared');
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first).bottom, lessThan(900));
+      expect(find.text('Continue'), findsOneWidget);
+      expect(tester.getRect(find.text('Continue')).bottom, lessThan(900));
+    });
+  }
 
   testWidgets('tapping outside does not dismiss it', (tester) async {
     await open(tester);

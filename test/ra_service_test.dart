@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:rarm/services/http_throttle.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/models/user_progress.dart';
 
@@ -136,7 +141,7 @@ void main() {
           },
         ),
       );
-      expect(progress.lastPlayed, DateTime.parse('2026-05-03 12:00:00'));
+      expect(progress.lastPlayed, DateTime.utc(2026, 5, 3, 12));
     });
 
     test('lastPlayed is null when no achievements earned', () {
@@ -204,7 +209,7 @@ void main() {
         ..['HighestAwardDate'] = '2026-07-04 09:00:00';
       final (_, progress) = parseHelper(data);
       expect(progress.highestAward, RaAward.completed);
-      expect(progress.highestAwardDate, DateTime.parse('2026-07-04 09:00:00'));
+      expect(progress.highestAwardDate, DateTime.utc(2026, 7, 4, 9));
     });
 
     test('award defaults to none when absent', () {
@@ -333,7 +338,7 @@ void main() {
       expect(a.displayOrder, 1);
       expect(a.numAwarded, 500);
       expect(a.trueRatio, 33);
-      expect(a.dateEarned, DateTime.parse('2026-05-01 10:00:00'));
+      expect(a.dateEarned, DateTime.utc(2026, 5, 1, 10));
       expect(a.dateEarnedHardcore, isNull);
     });
 
@@ -413,7 +418,7 @@ void main() {
 
     test('dateModified parsed; null when absent', () {
       final entries = RaService.parseGameList(sample());
-      expect(entries.first.dateModified, DateTime.parse('2026-01-02 03:04:05'));
+      expect(entries.first.dateModified, DateTime.utc(2026, 1, 2, 3, 4, 5));
       expect(entries[1].dateModified, isNull);
     });
 
@@ -422,7 +427,7 @@ void main() {
       final back = RaGameListEntry.fromJson(entry.toJson());
       expect(back.gameId, 1);
       expect(back.hashes, ['abc123', 'def456']);
-      expect(back.dateModified, DateTime.parse('2026-01-02 03:04:05'));
+      expect(back.dateModified, DateTime.utc(2026, 1, 2, 3, 4, 5));
     });
   });
 
@@ -451,7 +456,7 @@ void main() {
 
     test('captures lastPlayed from MostRecentAwardedDate', () {
       final g = RaService.parseCompletionProgress(payload()).single;
-      expect(g.lastPlayed, DateTime.parse('2026-05-03 12:00:00'));
+      expect(g.lastPlayed, DateTime.utc(2026, 5, 3, 12));
     });
 
     test('lastPlayed null when date absent', () {
@@ -468,7 +473,7 @@ void main() {
         ..['HighestAwardDate'] = '2026-06-01 08:00:00';
       final g = RaService.parseCompletionProgress(data).single;
       expect(g.highestAward, RaAward.beatenHardcore);
-      expect(g.highestAwardDate, DateTime.parse('2026-06-01 08:00:00'));
+      expect(g.highestAwardDate, DateTime.utc(2026, 6, 1, 8));
     });
 
     test('award is none and date null when absent', () {
@@ -520,7 +525,7 @@ void main() {
       expect(u.gameTitle, 'Doom');
       expect(u.points, 10);
       expect(u.hardcore, isTrue);
-      expect(u.date, DateTime.parse('2026-05-03 12:00:00'));
+      expect(u.date, DateTime.utc(2026, 5, 3, 12));
       expect(u.badgeUrl, 'https://media.retroachievements.org/Badge/12345.png');
     });
 
@@ -536,6 +541,51 @@ void main() {
 
     test('a non-list payload yields no unlocks', () {
       expect(RaService.parseRecentAchievements(<String, dynamic>{}), isEmpty);
+    });
+  });
+
+  group('raDate', () {
+    final utc = DateTime.utc(2026, 9, 27, 22, 51, 16);
+
+    // RA sends most timestamps as UTC with no zone on them.
+    test('reads a zone-less timestamp as UTC', () {
+      expect(raDate('2026-09-27 22:51:16'), utc);
+      // Also the shape older builds wrote into the system files.
+      expect(raDate('2026-09-27T22:51:16.000'), utc);
+    });
+
+    test('keeps the instant of a zoned timestamp', () {
+      expect(raDate('2026-09-27T22:51:16.000Z'), utc);
+      expect(raDate('2026-09-28T01:51:16+03:00'), utc);
+    });
+  });
+
+  group('getGameInfoAndUserProgress', () {
+    test('asks for the award metadata, so the award date comes back', () async {
+      // Like the server: HighestAward* are only sent when a=1.
+      final ra = RaService(
+        username: 'u',
+        apiKey: 'k',
+        throttle: HttpThrottle(
+          minGap: Duration.zero,
+          client: MockClient(
+            (req) async => http.Response(
+              jsonEncode({
+                if (req.url.queryParameters['a'] == '1') ...{
+                  'HighestAwardKind': 'mastered',
+                  'HighestAwardDate': '2026-09-27T22:51:16+00:00',
+                },
+              }),
+              200,
+            ),
+          ),
+        ),
+      );
+
+      final (_, progress) = await ra.getGameInfoAndUserProgress(7);
+
+      expect(progress.highestAward, RaAward.mastered);
+      expect(progress.highestAwardDate, DateTime.utc(2026, 9, 27, 22, 51, 16));
     });
   });
 

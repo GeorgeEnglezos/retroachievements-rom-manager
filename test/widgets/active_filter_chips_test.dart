@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/services/rom_filter.dart';
 import 'package:rarm/widgets/active_filter_chips.dart';
 
@@ -24,24 +23,25 @@ void main() {
   });
 
   testWidgets('renders a chip per active criterion', (tester) async {
-    await tester.pumpWidget(host(
-      const RomFilter(
-        statuses: {RomStatus.supported},
-        includePlaylistIds: {'fav'},
+    await tester.pumpWidget(
+      host(
+        const RomFilter(
+          statuses: {StatusChoice.matched},
+          includePlaylistIds: {'fav'},
+        ),
+        (_) {},
       ),
-      (_) {},
-    ));
-    expect(find.text('Supported'), findsOneWidget);
+    );
+    expect(find.text('Matched'), findsOneWidget);
     expect(find.text('Favorites: only'), findsOneWidget);
   });
 
   testWidgets('removing a status chip clears that status', (tester) async {
     RomFilter? got;
-    await tester.pumpWidget(host(
-      const RomFilter(statuses: {RomStatus.supported}),
-      (f) => got = f,
-    ));
+    await tester.pumpWidget(
+      host(const RomFilter(statuses: {StatusChoice.matched}), (f) => got = f),
+    );
     await tester.tap(find.byIcon(Icons.close).first);
-    expect(got?.statuses.contains(RomStatus.supported), isFalse);
+    expect(got?.statuses.contains(StatusChoice.matched), isFalse);
   });
 }

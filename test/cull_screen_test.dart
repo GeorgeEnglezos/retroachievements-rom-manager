@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/screens/cull_screen.dart';
 import 'package:rarm/services/cull_store.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/widgets/page_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixtures.dart';
 
 // The picker loads the library from disk, and real IO futures never complete in
 // the fake-async zone testWidgets runs in, so the pump has to happen inside
@@ -32,6 +35,25 @@ void main() {
     });
     await tester.pump();
 
+    expect(find.textContaining('No scanned systems yet'), findsOneWidget);
+  });
+
+  testWidgets('desktop: the page header names the tab over the empty message',
+      (tester) async {
+    useDesktopViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    CullStore().clear();
+    final dataDir = Directory.systemTemp.createTempSync('cull_screen_wide');
+    addTearDown(() => dataDir.deleteSync(recursive: true));
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+          MaterialApp(home: CullScreen(library: Library(baseDir: dataDir))));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+
+    expect(find.widgetWithText(PageHeader, 'Cull'), findsOneWidget);
     expect(find.textContaining('No scanned systems yet'), findsOneWidget);
   });
 }

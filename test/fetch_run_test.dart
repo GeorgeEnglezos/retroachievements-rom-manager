@@ -15,38 +15,48 @@ import 'package:rarm/services/scan_run.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 GameInfo _info(int gameId, {int achievements = 24}) => GameInfo(
-      gameId: gameId,
-      title: 'Racer $gameId',
-      consoleName: 'Genesis',
-      consoleId: 1,
-      achievementCount: achievements,
-    );
+  gameId: gameId,
+  title: 'Racer $gameId',
+  consoleName: 'Genesis',
+  consoleId: 1,
+  achievementCount: achievements,
+);
 
-CompletedGame _completed(int gameId,
-        {int awarded = 0, int hardcore = 0, int maxPossible = 24}) =>
-    CompletedGame(
-      gameId: gameId,
-      title: 'Racer $gameId',
-      consoleName: 'Genesis',
-      numAwarded: awarded,
-      numAwardedHardcore: hardcore,
-      maxPossible: maxPossible,
-    );
+CompletedGame _completed(
+  int gameId, {
+  int awarded = 0,
+  int hardcore = 0,
+  int maxPossible = 24,
+}) => CompletedGame(
+  gameId: gameId,
+  title: 'Racer $gameId',
+  consoleName: 'Genesis',
+  numAwarded: awarded,
+  numAwardedHardcore: hardcore,
+  maxPossible: maxPossible,
+);
 
 class _FakeRa extends RaService {
   _FakeRa() : super(username: 'u', apiKey: 'k');
 
   int achievements = 24;
+  RaAward award = RaAward.none;
   List<CompletedGame>? sweepResult; // null -> throw
   int detailCalls = 0;
 
   @override
   Future<(GameInfo, UserProgress)> getGameInfoAndUserProgress(
-      int gameId) async {
+    int gameId,
+  ) async {
     detailCalls++;
     return (
       _info(gameId, achievements: achievements),
-      UserProgress(gameId: gameId, earnedAchievements: 5, earnedHardcore: 2),
+      UserProgress(
+        gameId: gameId,
+        earnedAchievements: 5,
+        earnedHardcore: 2,
+        highestAward: award,
+      ),
     );
   }
 
@@ -254,7 +264,10 @@ void main() {
     await runFolderFetch(
       folderPath: romDir.path,
       plan: const FetchPlan(
-          scope: FetchScope.all, match: true, matchReFetchAll: true),
+        scope: FetchScope.all,
+        match: true,
+        matchReFetchAll: true,
+      ),
       extensions: const {'md'},
       library: library,
       run: ScanRun()..start(),
@@ -293,7 +306,10 @@ void main() {
     final result = await runFolderFetch(
       folderPath: romDir.path,
       plan: const FetchPlan(
-          scope: FetchScope.all, match: true, matchReFetchAll: true),
+        scope: FetchScope.all,
+        match: true,
+        matchReFetchAll: true,
+      ),
       extensions: const {'md'},
       library: library,
       run: ScanRun()..start(),
@@ -314,121 +330,227 @@ void main() {
   // cached console list, so a scan must not make that call.
   group('deferred game detail', () {
     RaGameListEntry listed(int gameId) => RaGameListEntry(
-          gameId: gameId,
-          title: 'Racer $gameId',
+      gameId: gameId,
+      title: 'Racer $gameId',
+      consoleId: 1,
+      imageIcon: '/Images/$gameId.png',
+      achievementCount: 24,
+      points: 300,
+      hashes: const ['abc'],
+    );
+
+    test(
+      'a matched ROM is described from the cached list, with no API call',
+      () async {
+        rom('one.md');
+        final cache = RaCache(baseDir: cacheDir);
+        await cache.storeConsole(1, [listed(7)]);
+        final ra = _FakeRa();
+
+        final result = await runFolderFetch(
+          folderPath: romDir.path,
+          plan: const FetchPlan(
+            scope: FetchScope.all,
+            match: true,
+            progress: true,
+          ),
+          extensions: const {'md'},
+          library: library,
+          run: ScanRun()..start(),
+          raCache: cache,
+          detailCache: {},
+          service: ra,
           consoleId: 1,
-          imageIcon: '/Images/$gameId.png',
-          achievementCount: 24,
-          points: 300,
-          hashes: const ['abc'],
+          progressByGameId: {7: _completed(7, awarded: 4, hardcore: 1)},
+          hash: (path) async => 'abc',
+          lookupGameId: (md5) async => 7,
         );
 
-    test('a matched ROM is described from the cached list, with no API call',
-        () async {
-      rom('one.md');
-      final cache = RaCache(baseDir: cacheDir);
-      await cache.storeConsole(1, [listed(7)]);
-      final ra = _FakeRa();
-
-      final result = await runFolderFetch(
-        folderPath: romDir.path,
-        plan: const FetchPlan(scope: FetchScope.all, match: true, progress: true),
-        extensions: const {'md'},
-        library: library,
-        run: ScanRun()..start(),
-        raCache: cache,
-        detailCache: {},
-        service: ra,
-        consoleId: 1,
-        progressByGameId: {7: _completed(7, awarded: 4, hardcore: 1)},
-        hash: (path) async => 'abc',
-        lookupGameId: (md5) async => 7,
-      );
-
-      final game = result.saved.games.single;
-      expect(ra.detailCalls, 0);
-      expect(game.gameInfo!.title, 'Racer 7');
-      expect(game.gameInfo!.achievementCount, 24);
-      expect(game.gameInfo!.points, 300);
-      // The list row's thumbnail comes from the icon, which the list carries.
-      expect(game.gameInfo!.imageIcon, '/Images/7.png');
-      // Box art does not, and is left for the detail dialog to fetch.
-      expect(game.gameInfo!.imageBoxArt, isNull);
-      expect(game.progress!.earnedAchievements, 4);
-      expect(game.progress!.earnedHardcore, 1);
-    });
+        final game = result.saved.games.single;
+        expect(ra.detailCalls, 0);
+        expect(game.gameInfo!.title, 'Racer 7');
+        expect(game.gameInfo!.achievementCount, 24);
+        expect(game.gameInfo!.points, 300);
+        // The list row's thumbnail comes from the icon, which the list carries.
+        expect(game.gameInfo!.imageIcon, '/Images/7.png');
+        // Box art does not, and is left for the detail dialog to fetch.
+        expect(game.gameInfo!.imageBoxArt, isNull);
+        expect(game.progress!.earnedAchievements, 4);
+        expect(game.progress!.earnedHardcore, 1);
+      },
+    );
 
     // GetGameList ships roughly one hash per game, so a secondary dump resolves
     // through dorequest and has no list entry to describe it. Naming those is
     // worth the call; there are few per run.
-    test('a game missing from the list still falls back to the per-game call',
-        () async {
-      rom('one.md');
-      final cache = RaCache(baseDir: cacheDir);
-      await cache.storeConsole(1, [listed(7)]); // game 9 is not in the list
-      final ra = _FakeRa();
+    test(
+      'a game missing from the list still falls back to the per-game call',
+      () async {
+        rom('one.md');
+        final cache = RaCache(baseDir: cacheDir);
+        await cache.storeConsole(1, [listed(7)]); // game 9 is not in the list
+        final ra = _FakeRa();
 
-      final result = await runFolderFetch(
-        folderPath: romDir.path,
-        plan: const FetchPlan(scope: FetchScope.all, match: true),
-        extensions: const {'md'},
-        library: library,
-        run: ScanRun()..start(),
-        raCache: cache,
-        detailCache: {},
-        service: ra,
-        consoleId: 1,
-        hash: (path) async => 'zzz',
-        lookupGameId: (md5) async => 9,
-      );
+        final result = await runFolderFetch(
+          folderPath: romDir.path,
+          plan: const FetchPlan(scope: FetchScope.all, match: true),
+          extensions: const {'md'},
+          library: library,
+          run: ScanRun()..start(),
+          raCache: cache,
+          detailCache: {},
+          service: ra,
+          consoleId: 1,
+          hash: (path) async => 'zzz',
+          lookupGameId: (md5) async => 9,
+        );
 
-      expect(ra.detailCalls, 1);
-      expect(result.saved.games.single.gameInfo!.title, 'Racer 9');
-    });
+        expect(ra.detailCalls, 1);
+        expect(result.saved.games.single.gameInfo!.title, 'Racer 9');
+      },
+    );
+
+    // This pass builds a new entry rather than copying the stored one, so it
+    // has to carry the award date over itself, and only within the same game.
+    for (final (stored, keeps) in [(9, true), (8, false)]) {
+      test('a re-fetched detail ${keeps ? 'keeps' : 'drops'} the award date '
+          'stored for game $stored', () async {
+        rom('one.md');
+        final awarded = DateTime.utc(2026, 9, 27, 22, 51, 16);
+        await library.save(
+          SystemData(
+            systemId: '',
+            systemPath: romDir.path,
+            games: [
+              GameEntry(
+                filePath: p.join(romDir.path, 'one.md'),
+                fileName: 'one.md',
+                fileSize: 1,
+                md5: 'zzz',
+                gameId: stored,
+                matched: true,
+                noMatch: false,
+                lastScanned: DateTime(2026, 1, 1),
+                gameInfo: _info(stored),
+                progress: UserProgress(
+                  gameId: stored,
+                  earnedAchievements: 5,
+                  earnedHardcore: 2,
+                  highestAward: RaAward.beatenHardcore,
+                  highestAwardDate: awarded,
+                ),
+                hashConsoleId: 1,
+              ),
+            ],
+            dismissedDuplicatePairs: <String>{},
+            consoleId: 1,
+          ),
+        );
+        final ra = _FakeRa()..award = RaAward.beatenHardcore;
+        final cache = RaCache(baseDir: cacheDir);
+        await cache.storeConsole(1, [listed(7)]);
+
+        final result = await runFolderFetch(
+          folderPath: romDir.path,
+          plan: const FetchPlan(
+            scope: FetchScope.all,
+            match: true,
+            matchReFetchAll: true,
+          ),
+          extensions: const {'md'},
+          library: library,
+          run: ScanRun()..start(),
+          raCache: cache,
+          detailCache: {},
+          service: ra,
+          consoleId: 1,
+          hash: (path) async => 'zzz',
+          lookupGameId: (md5) async => 9,
+        );
+
+        expect(ra.detailCalls, 1);
+        expect(
+          result.saved.games.single.progress!.highestAwardDate,
+          keeps ? awarded : isNull,
+        );
+      });
+    }
 
     // Re-hash every ROM re-processes entries a previous scan already enriched.
     // The cached list has no box art, so writing it straight over the stored
     // entry would delete art the user already has.
-    test('re-hashing keeps rich detail an earlier scan already stored',
-        () async {
+    test(
+      're-hashing keeps rich detail an earlier scan already stored',
+      () async {
+        rom('one.md');
+        final cache = RaCache(baseDir: cacheDir);
+        await cache.storeConsole(1, [listed(7)]);
+        await library.save(
+          SystemData(
+            systemId: '',
+            systemPath: romDir.path,
+            games: [
+              GameEntry(
+                filePath: p.join(romDir.path, 'one.md'),
+                fileName: 'one.md',
+                fileSize: 1,
+                md5: 'abc',
+                gameId: 7,
+                matched: true,
+                noMatch: false,
+                lastScanned: DateTime(2026, 1, 1),
+                gameInfo: GameInfo(
+                  gameId: 7,
+                  title: 'Racer 7',
+                  consoleName: 'Genesis',
+                  consoleId: 1,
+                  achievementCount: 24,
+                  imageIcon: '/Images/7.png',
+                  imageBoxArt: '/Images/box.png',
+                  genre: 'Racing',
+                ),
+                progress: null,
+                hashConsoleId: 1,
+              ),
+            ],
+            dismissedDuplicatePairs: <String>{},
+            consoleId: 1,
+          ),
+        );
+
+        final result = await runFolderFetch(
+          folderPath: romDir.path,
+          plan: const FetchPlan(
+            scope: FetchScope.all,
+            match: true,
+            matchReFetchAll: true,
+          ),
+          extensions: const {'md'},
+          library: library,
+          run: ScanRun()..start(),
+          raCache: cache,
+          detailCache: {},
+          service: _FakeRa(),
+          consoleId: 1,
+          hash: (path) async => 'abc',
+          lookupGameId: (md5) async => 7,
+        );
+
+        final info = result.saved.games.single.gameInfo!;
+        expect(info.imageBoxArt, '/Images/box.png');
+        expect(info.genre, 'Racing');
+      },
+    );
+
+    // The set-update banner compares achievement counts across scans; the
+    // cached list carries the count, so deferring the detail must not blind it.
+    test('a grown set is still detected off the cached list', () async {
       rom('one.md');
       final cache = RaCache(baseDir: cacheDir);
       await cache.storeConsole(1, [listed(7)]);
-      await library.save(SystemData(
-        systemId: '',
-        systemPath: romDir.path,
-        games: [
-          GameEntry(
-            filePath: p.join(romDir.path, 'one.md'),
-            fileName: 'one.md',
-            fileSize: 1,
-            md5: 'abc',
-            gameId: 7,
-            matched: true,
-            noMatch: false,
-            lastScanned: DateTime(2026, 1, 1),
-            gameInfo: GameInfo(
-              gameId: 7,
-              title: 'Racer 7',
-              consoleName: 'Genesis',
-              consoleId: 1,
-              achievementCount: 24,
-              imageIcon: '/Images/7.png',
-              imageBoxArt: '/Images/box.png',
-              genre: 'Racing',
-            ),
-            progress: null,
-            hashConsoleId: 1,
-          ),
-        ],
-        dismissedDuplicatePairs: <String>{},
-        consoleId: 1,
-      ));
-
-      final result = await runFolderFetch(
+      Future<FolderRunResult> scan() => runFolderFetch(
         folderPath: romDir.path,
-        plan: const FetchPlan(
-            scope: FetchScope.all, match: true, matchReFetchAll: true),
+        plan: const FetchPlan(scope: FetchScope.all, match: true),
         extensions: const {'md'},
         library: library,
         run: ScanRun()..start(),
@@ -439,31 +561,6 @@ void main() {
         hash: (path) async => 'abc',
         lookupGameId: (md5) async => 7,
       );
-
-      final info = result.saved.games.single.gameInfo!;
-      expect(info.imageBoxArt, '/Images/box.png');
-      expect(info.genre, 'Racing');
-    });
-
-    // The set-update banner compares achievement counts across scans; the
-    // cached list carries the count, so deferring the detail must not blind it.
-    test('a grown set is still detected off the cached list', () async {
-      rom('one.md');
-      final cache = RaCache(baseDir: cacheDir);
-      await cache.storeConsole(1, [listed(7)]);
-      Future<FolderRunResult> scan() => runFolderFetch(
-            folderPath: romDir.path,
-            plan: const FetchPlan(scope: FetchScope.all, match: true),
-            extensions: const {'md'},
-            library: library,
-            run: ScanRun()..start(),
-            raCache: cache,
-            detailCache: {},
-            service: _FakeRa(),
-            consoleId: 1,
-            hash: (path) async => 'abc',
-            lookupGameId: (md5) async => 7,
-          );
       await scan(); // first scan records 24
 
       await cache.storeConsole(1, [
@@ -478,7 +575,10 @@ void main() {
       final result = await runFolderFetch(
         folderPath: romDir.path,
         plan: const FetchPlan(
-            scope: FetchScope.all, match: true, matchReFetchAll: true),
+          scope: FetchScope.all,
+          match: true,
+          matchReFetchAll: true,
+        ),
         extensions: const {'md'},
         library: library,
         run: ScanRun()..start(),
@@ -572,8 +672,10 @@ void main() {
         consoleId: 1,
       );
 
-      expect(result.saved.games.single.progress?.earnedAchievements,
-          before.progress?.earnedAchievements);
+      expect(
+        result.saved.games.single.progress?.earnedAchievements,
+        before.progress?.earnedAchievements,
+      );
     });
   });
 
@@ -636,6 +738,5 @@ void main() {
 
       expect(result.skipReason, isNull);
     });
-
   });
 }

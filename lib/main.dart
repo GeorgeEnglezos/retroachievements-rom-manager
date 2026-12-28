@@ -14,6 +14,7 @@ import 'services/library_folder.dart';
 import 'services/log_service.dart';
 import 'services/pref_keys.dart';
 import 'services/ui_scale.dart';
+import 'services/side_menu.dart';
 import 'services/single_instance.dart';
 import 'theme/ui_theme.dart';
 import 'widgets/app_shell.dart';
@@ -37,6 +38,7 @@ void main() {
     await initPlayView();
     await romTapListenable.init();
     await initLibraryFolder();
+    await initSideMenu();
     await Library.instance.init();
     final prefs = await SharedPreferences.getInstance();
     final setupDone = prefs.getBool(PrefKeys.setupDone) ?? false;

@@ -19,14 +19,32 @@ void main() {
     }
   });
 
-  test('every palette shares the rounded, hairline geometry', () {
+  test('every palette shares the flat, hairline geometry', () {
+    // Tiles 3, controls 6, cards and dialogs 8: the redesign's three radii.
     for (final ui in palettes.values) {
       expect(ui.borderWidth, 1);
-      expect(ui.radius, 16);
-      expect(ui.roundSm, BorderRadius.circular(10));
-      expect(ui.roundMd, BorderRadius.circular(22));
-      expect(ui.roundLg, BorderRadius.circular(28));
+      expect(ui.roundSm, BorderRadius.circular(3));
+      expect(ui.roundMd, BorderRadius.circular(6));
+      expect(ui.roundLg, BorderRadius.circular(8));
     }
+  });
+
+  test('the new roles fall back to the base palette when not set', () {
+    // The eight app palettes declare none of the redesign roles; they must
+    // keep painting buttons, bars and the menu in their own accent and ground.
+    const ui = UiTokens.dark;
+    expect(ui.primary, ui.accent);
+    expect(ui.onPrimary, ui.background);
+    expect(ui.progress, ui.accent);
+    expect(ui.danger, ui.warning);
+    expect(ui.menuBg, ui.background);
+    expect(ui.menuInk, ui.text);
+    expect(ui.menuMuted, ui.muted);
+    expect(ui.navSelectedBg, ui.surfaceAlt);
+    expect(ui.navSelectedFg, ui.text);
+    expect(ui.stripe, isEmpty);
+    expect(UiTokens.slate.navSelectedBg, UiTokens.slate.accent);
+    expect(UiTokens.slate.navSelectedFg, UiTokens.slate.background);
   });
 
   test('accents expose five distinct hues per palette', () {
@@ -80,10 +98,51 @@ void main() {
       }
     });
 
+    test('$name fills carry readable ink', () {
+      final pairs = {
+        'onPrimary on primary': (ui.onPrimary, ui.primary),
+        'onDanger on danger': (ui.onDanger, ui.danger),
+        'selected menu item': (ui.navSelectedFg, ui.navSelectedBg),
+        'menu ink': (ui.menuInk, ui.menuBg),
+        'menu muted': (ui.menuMuted, ui.menuBg),
+      };
+      for (final p in pairs.entries) {
+        expect(
+          contrastRatio(p.value.$1, p.value.$2),
+          greaterThanOrEqualTo(4.5),
+          reason: '$name ${p.key}',
+        );
+      }
+    });
+
+    test('$name progress fill stands out from its trough', () {
+      // The count printed beside every bar carries the number, so the fill
+      // only has to read as different from the empty blocks (the design's
+      // own 1.8:1 bar).
+      expect(
+        contrastRatio(ui.progress, ui.trough),
+        greaterThanOrEqualTo(1.8),
+        reason: '$name progress on trough',
+      );
+    });
+
+    test('$name empty blocks can be seen', () {
+      // A bar draws one block per achievement, so the empty ones carry the
+      // total: they must not vanish into the ground or a card.
+      for (final ground in [ui.background, ui.surface]) {
+        expect(
+          contrastRatio(ui.trough, ground),
+          greaterThanOrEqualTo(1.12),
+          reason: '$name trough',
+        );
+      }
+    });
+
     test('$name border reads as a component boundary', () {
-      // cardShadow and controlShadow are both Offset.zero, so the border is the
-      // only thing separating a card, panel or dialog from its ground. If it
-      // drops below 3:1 those edges stop existing for a lot of people.
+      // Nothing casts a shadow, so the border is the only edge a button,
+      // input or segmented control has. If it drops below 3:1 those controls
+      // stop existing for a lot of people. Cards use the lighter hairline, as
+      // drawn: their surface already differs from the ground.
       expect(
         contrastRatio(ui.border, ui.surface),
         greaterThanOrEqualTo(3.0),
@@ -94,7 +153,7 @@ void main() {
 
   test('on-scrim inks clear AA against the scrim', () {
     // The scrim is theme-independent, so palette ink cannot be used on it:
-    // light's olive accentGames lands at ~3:1. These three exist for that.
+    // a light palette's dark accent lands near 3:1. These three exist for that.
     for (final ink in [kOnScrim, kOnScrimMuted, kOnScrimAccent]) {
       expect(contrastRatio(ink, kScrim), greaterThanOrEqualTo(4.5));
     }
@@ -105,8 +164,15 @@ void main() {
     expect(wider.radius, 4);
     expect(wider.surfaceAlt, Colors.black);
 
-    final mid = UiTokens.light.lerp(UiTokens.dark, 1);
+    final mid = UiTokens.dreamcast.lerp(UiTokens.dark, 1);
     expect(mid.surfaceAlt, UiTokens.dark.surfaceAlt);
     expect(mid.accentAlt, UiTokens.dark.accentAlt);
+    expect(mid.primary, UiTokens.dark.primary);
+    expect(mid.navSelectedBg, UiTokens.dark.navSelectedBg);
+    expect(mid.stripe, UiTokens.dark.stripe);
+
+    final recoloured = UiTokens.dark.copyWith(primary: Colors.black);
+    expect(recoloured.primary, Colors.black);
+    expect(recoloured.progress, UiTokens.dark.progress);
   });
 }
