@@ -4,8 +4,8 @@ import 'ui_focusable.dart';
 
 typedef UiDropdownItem<T> = ({T value, String label});
 
-/// Dropdown: a button-styled trigger (current label + ▾) that opens a
-/// PopupMenu of [items]. Dimmed and inert when [enabled] is false.
+/// Dropdown: a 36px control-styled trigger (current label + chevron) that
+/// opens a PopupMenu of [items]. Dimmed and inert when [enabled] is false.
 class UiDropdown<T> extends StatelessWidget {
   final T value;
   final List<UiDropdownItem<T>> items;
@@ -41,19 +41,19 @@ class UiDropdown<T> extends StatelessWidget {
               ),
           ],
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            height: 36,
+            padding: const EdgeInsets.only(left: 12, right: 8),
             decoration: BoxDecoration(
               color: ui.surface,
               borderRadius: ui.roundMd,
               border: Border.all(color: ui.border, width: ui.borderWidth),
-              boxShadow: ui.shadow(ui.controlShadow),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_currentLabel, style: ui.labelCaps),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_drop_down, size: 18, color: ui.text),
+                Text(_currentLabel, style: ui.body),
+                const SizedBox(width: 6),
+                Icon(Icons.keyboard_arrow_down, size: 18, color: ui.text),
               ],
             ),
           ),

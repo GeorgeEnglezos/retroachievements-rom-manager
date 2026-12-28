@@ -99,4 +99,22 @@ void main() {
     ]);
     expect(cards.single.memberKeys, {'ra:77'});
   });
+
+  group('cullTotals', () {
+    test('sums cards and counts only fully decided consoles as done', () {
+      final t = cullTotals([
+        (done: 3, total: 3),
+        (done: 2, total: 5),
+        (done: 0, total: 4),
+      ]);
+      expect(t.decided, 5);
+      expect(t.games, 12);
+      expect(t.done, 1);
+      expect(t.consoles, 3);
+    });
+
+    test('an empty console is never done', () {
+      expect(cullTotals([(done: 0, total: 0)]).done, 0);
+    });
+  });
 }

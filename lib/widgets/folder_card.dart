@@ -124,10 +124,11 @@ class _FolderCardState extends State<FolderCard>
             children: [
               Positioned.fill(child: ConsoleLogo(consoleId: widget.consoleId)),
               if (widget.favorite)
-                const Positioned(
+                Positioned(
                   top: 0,
                   right: 0,
-                  child: Icon(Icons.favorite, size: 16, color: kFavoriteColor),
+                  child: Icon(Icons.favorite,
+                      size: 16, color: context.ui.favoriteFill),
                 ),
             ],
           ),
@@ -211,6 +212,8 @@ class FolderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Read before ConsoleCard's light theme takes over.
+    final heart = context.ui.favoriteFill;
     return ConsoleCard(
       onTap: onTap,
       padding: const EdgeInsets.all(12),
@@ -228,8 +231,7 @@ class FolderRow extends StatelessWidget {
                 children: [
                   Row(children: [
                     if (favorite) ...[
-                      const Icon(Icons.favorite,
-                          size: 14, color: kFavoriteColor),
+                      Icon(Icons.favorite, size: 14, color: heart),
                       const SizedBox(width: 6),
                     ],
                     Expanded(
@@ -285,22 +287,42 @@ class ConsoleAccentBar extends StatelessWidget {
         );
 }
 
-/// [ConsoleLogo] on a 48px light plate, for list rows on a dark surface: most
-/// logos are dark ink, so they need the same light card the Library tiles use.
+/// [ConsoleLogo] on a 48px tall plate: a grey well in a light palette, white
+/// under a dark one (most logos are dark ink). [width] and [height] resize it
+/// (the Library cards' big chip).
 class ConsoleLogoPlate extends StatelessWidget {
   final int? consoleId;
+  final double width;
+  final double height;
 
-  const ConsoleLogoPlate({super.key, required this.consoleId});
+  /// Draws the hairline around the plate (the cull and storage rows).
+  final bool outlined;
+
+  const ConsoleLogoPlate({
+    super.key,
+    required this.consoleId,
+    this.width = 48,
+    this.height = 48,
+    this.outlined = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return SizedBox.square(
-      dimension: 48,
+    return SizedBox(
+      width: width,
+      height: height,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: ui.cardSurface,
-          borderRadius: ui.roundSm,
+          // The boards draw the plain plate as a grey well on the white card;
+          // a dark palette keeps the white plate the dark-ink logos need.
+          color: outlined || ui.brightness == Brightness.dark
+              ? ui.cardSurface
+              : ui.surfaceAlt,
+          borderRadius: outlined ? ui.roundMd : ui.roundSm,
+          border: outlined
+              ? Border.all(color: ui.hairline, width: ui.borderWidth)
+              : null,
         ),
         child: Padding(
           padding: const EdgeInsets.all(6),

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import '../../theme/ui_tokens.dart';
 import 'ui_focusable.dart';
 
-/// Rounded search text field with a clear (✕) button. The [controller] is
+/// The 36px search field: magnifier, control border, accent border on focus,
+/// and a clear (✕) button. The [controller] is
 /// owned by the parent; this widget listens to it to show/hide the clear button.
 class UiSearchField extends StatefulWidget {
   final TextEditingController controller;
@@ -36,9 +37,9 @@ class _SearchFieldState extends State<UiSearchField> {
   }
 
   OutlineInputBorder _border(Color c) => OutlineInputBorder(
-        borderRadius: context.ui.roundMd,
-        borderSide: BorderSide(color: c, width: context.ui.borderWidth),
-      );
+    borderRadius: context.ui.roundMd,
+    borderSide: BorderSide(color: c, width: context.ui.borderWidth),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +49,13 @@ class _SearchFieldState extends State<UiSearchField> {
       style: ui.body,
       decoration: InputDecoration(
         isDense: true,
-        prefixIcon: Icon(Icons.search, color: ui.text),
+        constraints: const BoxConstraints(minHeight: 36, maxHeight: 36),
+        // Vertical padding makes the drawn box 36 high; the constraints alone
+        // only size the widget around a 20px box.
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        prefixIcon: Icon(Icons.search, size: 16, color: ui.muted),
+        prefixIconConstraints: const BoxConstraints(minWidth: 36),
+        hintStyle: ui.body.copyWith(color: ui.muted),
         hintText: widget.hintText,
         filled: true,
         fillColor: ui.surface,
@@ -57,14 +64,19 @@ class _SearchFieldState extends State<UiSearchField> {
         focusedBorder: _border(ui.accent),
         suffixIcon: widget.controller.text.isNotEmpty
             ? UiFocusZoom(
-              child: IconButton(
-                  icon: const Icon(Icons.clear, size: 18),
+                child: IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 32,
+                    height: 32,
+                  ),
+                  icon: const Icon(Icons.clear, size: 16),
                   onPressed: () {
                     widget.controller.clear();
                     widget.onChanged('');
                   },
                 ),
-            )
+              )
             : null,
       ),
       onChanged: widget.onChanged,

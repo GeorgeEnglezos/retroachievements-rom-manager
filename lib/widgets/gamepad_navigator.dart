@@ -7,8 +7,6 @@ import 'package:gamepads/gamepads.dart';
 
 import '../services/gamepad.dart';
 import '../services/log_service.dart';
-import '../theme/ui_tokens.dart';
-import '../strings.dart';
 
 const _initialRepeatDelay = Duration(milliseconds: 400);
 const _repeatInterval = Duration(milliseconds: 110);
@@ -33,11 +31,7 @@ class _GamepadNavigatorState extends State<GamepadNavigator> {
   final _normalizer = GamepadNormalizer();
   StreamSubscription<NormalizedGamepadEvent>? _sub;
   Timer? _repeatTimer;
-  Timer? _connectPoll;
   GamepadAction? _heldDirection;
-  // Whether at least one controller is connected, from the last poll. Drives the
-  // hint footer; the plugin has no connect/disconnect event, so we poll for it.
-  bool _connected = false;
 
   @override
   void initState() {
@@ -53,11 +47,6 @@ class _GamepadNavigatorState extends State<GamepadNavigator> {
       _sub = Gamepads.events
           .transform(_normalizer.transformer)
           .listen(_onEvent);
-      // ponytail: the plugin has no connect/disconnect event, so poll the list.
-      // 1.5s is well under human patience for "I plugged in my pad".
-      _connectPoll =
-          Timer.periodic(const Duration(milliseconds: 1500), (_) => _pollPads());
-      _pollPads();
     } catch (e) {
       // No plugin registered (e.g. under widget tests) — input just stays off.
       LogService.debug('Gamepad', 'events unavailable: $e');
@@ -68,23 +57,7 @@ class _GamepadNavigatorState extends State<GamepadNavigator> {
   void dispose() {
     _sub?.cancel();
     _repeatTimer?.cancel();
-    _connectPoll?.cancel();
     super.dispose();
-  }
-
-  // Track whether any controller is connected, so the hint footer shows only
-  // when one is. Connecting a pad no longer switches modes; it just works in
-  // whichever mode the app is in.
-  Future<void> _pollPads() async {
-    final int count;
-    try {
-      count = (await Gamepads.list()).length;
-    } catch (_) {
-      return; // listing failed; leave the last-known state alone
-    }
-    if (!mounted) return;
-    final connected = count > 0;
-    if (connected != _connected) setState(() => _connected = connected);
   }
 
   void _onEvent(NormalizedGamepadEvent e) {
@@ -160,86 +133,5 @@ class _GamepadNavigatorState extends State<GamepadNavigator> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!_connected) return widget.child;
-    // A controller is plugged in: keep the app exactly as it is and add a
-    // persistent hint strip along the bottom so the pad controls are discoverable
-    // in any mode.
-    return Column(
-      children: [
-        Expanded(child: widget.child),
-        const _GamepadFooter(),
-      ],
-    );
-  }
-}
-
-/// The controller-hint strip shown at the bottom while a pad is connected. Sits
-/// above `MaterialApp`'s route content, so it carries no Material ancestor: every
-/// bit of text sets its own style from the theme tokens.
-class _GamepadFooter extends StatelessWidget {
-  const _GamepadFooter();
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: ui.surface,
-        border: Border(top: BorderSide(color: ui.border, width: ui.borderWidth)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              _Hint(
-                  glyph: ShellStrings.navigateGlyph,
-                  label: ShellStrings.navigateHint),
-              SizedBox(width: 20),
-              _Hint(
-                  glyph: ShellStrings.selectGlyph,
-                  label: ShellStrings.selectHint),
-              SizedBox(width: 20),
-              _Hint(
-                  glyph: ShellStrings.backGlyph,
-                  label: ShellStrings.backHint),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Hint extends StatelessWidget {
-  final String glyph;
-  final String label;
-  const _Hint({required this.glyph, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 22,
-          height: 22,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: ui.surfaceAlt,
-            shape: BoxShape.circle,
-            border: Border.all(color: ui.border, width: ui.borderWidth),
-          ),
-          child: Text(glyph,
-              style: ui.labelCaps.copyWith(fontSize: 11, letterSpacing: 0)),
-        ),
-        const SizedBox(width: 6),
-        Text(label, style: ui.body.copyWith(color: ui.muted)),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => widget.child;
 }

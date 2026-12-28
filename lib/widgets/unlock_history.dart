@@ -4,39 +4,25 @@ import '../services/ra_service.dart' show RecentUnlock;
 import '../services/recent_unlocks.dart';
 import '../theme/ui_tokens.dart';
 import 'ra_image.dart';
+import 'ui/ui_section_title.dart';
 import '../strings.dart';
 
-/// A compact "recent achievement unlocks" panel, shown on Home in every UX mode
-/// (dashboard and couch). Loads its own data once from RA and is always visible:
-/// it shows a spinner while loading and a short message when there is nothing to
-/// show, so the container the design calls for is present in every state.
+/// Home's "Recent unlocks": the section title, then a card of the latest
+/// achievements (badge, name, points, game and time, description). Loads its
+/// own data once from RA and is always visible: a spinner while loading and a
+/// short message when there is nothing to show.
 ///
 /// ponytail: self-loads on mount; there's no push from RA, so a just-earned
 /// achievement appears next time Home is opened. Fine for a read-only panel.
 class UnlockHistory extends StatefulWidget {
-  /// Fixed width when placed in a side column (couch Home); null fills its slot.
-  final double? width;
-
-  /// Fill the parent's height and never scroll, showing only the rows that fit
-  /// (couch Home, which must sit on one screen). Off: sizes to content, capped
-  /// and scrollable, for the standard dashboard.
+  /// Fill the parent's height, scrolling inside the card (Home's side column
+  /// and the phone layout's fixed box). Off: sizes to content, capped.
   final bool fillHeight;
-
-  /// Row scale factor, so the panel grows with the covers beside it on a big
-  /// window instead of staying fixed-size (1.0 = the base design). The fitted
-  /// couch Home passes the covers' own growth here; everywhere else keeps 1.0.
-  final double scale;
 
   /// Test seam: skips the network and renders these directly.
   final List<RecentUnlock>? preview;
 
-  const UnlockHistory({
-    super.key,
-    this.width,
-    this.fillHeight = false,
-    this.scale = 1.0,
-    this.preview,
-  });
+  const UnlockHistory({super.key, this.fillHeight = false, this.preview});
 
   @override
   State<UnlockHistory> createState() => _UnlockHistoryState();
@@ -69,24 +55,22 @@ class _UnlockHistoryState extends State<UnlockHistory> {
           final unlocks = snap.data ?? const <RecentUnlock>[];
           if (unlocks.isEmpty) {
             body = Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 snap.hasError
                     ? HomeStrings.unlocksLoadFailed
                     : HomeStrings.noUnlocks,
-                style: TextStyle(color: ui.muted, fontSize: 12),
+                style: ui.body.copyWith(fontSize: 13, color: ui.muted),
               ),
             );
           } else {
             final list = ListView.separated(
-              // Couch Home fills its column; the dashboard sizes to content and
-              // caps its height. Both scroll so every unlock is reachable.
               shrinkWrap: !widget.fillHeight,
               padding: EdgeInsets.zero,
               itemCount: unlocks.length,
-              separatorBuilder: (_, _) => SizedBox(height: 10 * widget.scale),
-              itemBuilder: (_, i) =>
-                  _UnlockRow(unlock: unlocks[i], scale: widget.scale),
+              separatorBuilder: (_, _) =>
+                  Container(height: 1, color: ui.hairline),
+              itemBuilder: (_, i) => _UnlockRow(unlock: unlocks[i]),
             );
             body = widget.fillHeight
                 ? Expanded(child: list)
@@ -96,105 +80,94 @@ class _UnlockHistoryState extends State<UnlockHistory> {
                   );
           }
         }
-        return _panel(context, body);
+        final card = Container(
+          decoration: BoxDecoration(
+            color: ui.surface,
+            border: Border.all(color: ui.hairline),
+            borderRadius: ui.roundLg,
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize:
+                widget.fillHeight ? MainAxisSize.max : MainAxisSize.min,
+            children: [body],
+          ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: widget.fillHeight ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            const UiSectionTitle(HomeStrings.recentUnlocks),
+            const SizedBox(height: 10),
+            widget.fillHeight ? Expanded(child: card) : card,
+          ],
+        );
       },
     );
-  }
-
-  Widget _panel(BuildContext context, Widget body) {
-    final ui = context.ui;
-    final panel = Container(
-      decoration: BoxDecoration(color: ui.surface, borderRadius: ui.roundMd),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: widget.fillHeight ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12, left: 4),
-            child: Text(HomeStrings.recentUnlocks, style: ui.labelCaps),
-          ),
-          body,
-        ],
-      ),
-    );
-    return widget.width == null
-        ? panel
-        : SizedBox(width: widget.width, child: panel);
   }
 }
 
 class _UnlockRow extends StatelessWidget {
   final RecentUnlock unlock;
 
-  /// Row scale (1.0 = base). Badge, gaps and text sizes multiply by this so the
-  /// panel keeps pace with the covers beside it on a large window.
-  final double scale;
-
-  const _UnlockRow({required this.unlock, this.scale = 1.0});
+  const _UnlockRow({required this.unlock});
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RaImage(
-          url: unlock.badgeUrl,
-          width: 40 * scale,
-          height: 40 * scale,
-          fit: BoxFit.cover,
-          borderRadius: ui.roundSm,
-          placeholder: ColoredBox(color: ui.surfaceAlt),
-          error: ColoredBox(
-            color: ui.surfaceAlt,
-            child: Icon(Icons.emoji_events, color: ui.muted, size: 20 * scale),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          RaImage(
+            url: unlock.badgeUrl,
+            width: 40,
+            height: 40,
+            fit: BoxFit.cover,
+            borderRadius: ui.roundSm,
+            placeholder: ColoredBox(color: ui.surfaceAlt),
+            error: ColoredBox(
+              color: ui.surfaceAlt,
+              child: Icon(Icons.emoji_events, color: ui.muted, size: 20),
+            ),
           ),
-        ),
-        SizedBox(width: 10 * scale),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                unlock.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13 * scale,
-                  fontWeight: FontWeight.w600,
-                  color: ui.text,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(unlock.title,
+                          style: ui.body.copyWith(
+                              height: 18 / 14, fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('${unlock.points}',
+                        style: ui.body.copyWith(
+                            fontWeight: FontWeight.w600, color: ui.accent)),
+                  ],
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.only(top: 2 * scale),
-                child: Text(
-                  unlock.gameTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11 * scale, color: ui.muted),
-                ),
-              ),
-              if (unlock.description.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(top: 2 * scale),
-                  child: Text(
-                    unlock.description,
-                    maxLines: 2,
+                Text(HomeStrings.unlockLine(unlock.gameTitle, unlock.date),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11 * scale, color: ui.text),
+                    style: ui.body.copyWith(
+                        fontSize: 12, height: 16 / 12, color: ui.muted)),
+                if (unlock.description.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(unlock.description,
+                        style: ui.body.copyWith(fontSize: 13, height: 17 / 13)),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
-        SizedBox(width: 8 * scale),
-        Text(
-          '${unlock.points}',
-          style: ui.labelCaps.copyWith(color: ui.accent, fontSize: 12 * scale),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

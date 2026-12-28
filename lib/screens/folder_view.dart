@@ -28,6 +28,7 @@ import '../models/game_entry.dart';
 import '../models/user_progress.dart';
 import '../services/disc_decompressor.dart';
 import '../services/disc_formats.dart';
+import '../services/rom_entry.dart';
 import '../services/rom_file_lister.dart';
 import '../services/rom_filter.dart';
 import '../services/least_played_score.dart';
@@ -35,7 +36,13 @@ import '../services/disc_grouping.dart';
 import '../models/folder_sort.dart';
 import '../models/rom_row.dart';
 import '../models/rom_group.dart';
+import '../models/folder_stats.dart' show formatBytes;
+import '../services/filter_panel_pref.dart';
 import '../widgets/android_disc_hashing_dialog.dart';
+import '../widgets/filter_panel.dart';
+import '../widgets/page_header.dart';
+import '../widgets/page_back_crumb.dart';
+import '../widgets/side_menu_frame.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/folder_toolbar.dart';
 import '../widgets/fetch_fab.dart';
@@ -43,10 +50,15 @@ import '../widgets/fetch_tasks_dialog.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/row_display.dart';
 import '../widgets/require_credentials.dart';
+import '../widgets/rom_grid_item.dart' show isTouchPlatform;
 import '../widgets/rom_list_view.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/ui/ui_focusable.dart';
 import '../strings.dart';
+
+/// The header width from which the RA game list link shows its full label
+/// beside the title and the subtitle.
+const _fullRaLinkMinWidth = 1500.0;
 
 class _GroupHeader {
   final Color color;
@@ -94,9 +106,6 @@ class _FolderViewState extends State<FolderView> {
   FolderSort _folderSort = FolderSort.alphabetical;
   bool _sortAscending = true;
   bool _gridView = false;
-  // Whether the search + filters toolbar is shown. Collapsing it hands the whole
-  // body to the game list, which matters most on a short landscape phone.
-  bool _toolbarVisible = false;
   double _gridSize = FolderToolbar.gridSizeDefault;
   // The layout actually drawn. Play mode can pin it, in which case the toolbar
   // toggle is hidden and _gridView keeps whatever cleaning last chose.
@@ -191,15 +200,24 @@ class _FolderViewState extends State<FolderView> {
   void initState() {
     super.initState();
     _lib.addListener(_onLibraryChanged);
+    appModeListenable.addListener(_onModeChanged);
     _loadPersisted();
     _loadPlaylists();
     _loadSortPref();
+    loadFilterPanelHidden();
   }
 
   @override
   void dispose() {
     _lib.removeListener(_onLibraryChanged);
+    appModeListenable.removeListener(_onModeChanged);
     super.dispose();
+  }
+
+  // This view stays alive under Settings, so a mode switch must redraw it
+  // (Kiosk drops the update button).
+  void _onModeChanged() {
+    if (mounted) setState(() {});
   }
 
   // Only a wipe reloads: this view saves to the library itself mid-fetch, so
@@ -310,72 +328,27 @@ class _FolderViewState extends State<FolderView> {
     });
   }
 
-  // Rebuilds a system's file from the in-memory _roms and updates the index.
+  // Saves a system's file from the in-memory _roms and updates the index.
   Future<void> _persistSystem(String systemPath) async {
     final existing = _systemData[systemPath];
-    final games = <GameEntry>[];
-    for (final r in _roms.where((r) => p.isWithin(systemPath, r.filePath))) {
-      games.add(
-        GameEntry(
-          filePath: r.filePath,
-          fileName: r.fileName,
-          fileSize: r.fileSize,
-          md5: r.md5Hash,
-          gameId: r.gameId,
-          matched: r.status == RomStatus.supported,
-          noMatch: r.status == RomStatus.unsupported,
-          lastScanned: DateTime.now(),
-          hashConsoleId: r.hashConsoleId,
-          gameInfo: _romToGameInfo(r),
-          progress: r.earnedAchievements == null
-              ? null
-              : UserProgress(
-                  gameId: r.gameId ?? 0,
-                  earnedAchievements: r.earnedAchievements!,
-                  earnedHardcore: r.earnedHardcore ?? 0,
-                  lastPlayed: r.lastPlayed,
-                  highestAward: r.highestAward ?? RaAward.none,
-                  highestAwardDate: r.highestAwardDate,
-                ),
-        ),
-      );
-    }
     final consoleId =
         widget.consoleId ?? await ScanSettings.consoleIdForFolder(systemPath);
+    // The library's copy, not _systemData: the detail dialog saves achievement
+    // lists straight to the library, which this view's snapshot never sees.
+    final stored = {
+      for (final g in (await _lib.load(systemPath)).games) g.filePath: g,
+    };
     final data = SystemData(
       systemId: existing?.systemId ?? '',
       systemPath: systemPath,
       consoleId: consoleId,
-      games: games,
+      games: [
+        for (final r in _roms.where((r) => p.isWithin(systemPath, r.filePath)))
+          entryFromRom(r, stored[r.filePath]),
+      ],
       dismissedDuplicatePairs: existing?.dismissedDuplicatePairs ?? <String>{},
     );
     _systemData[systemPath] = await _lib.save(data);
-  }
-
-  GameInfo? _romToGameInfo(RomResult r) {
-    if (r.status != RomStatus.supported || r.gameId == null) return null;
-    // A row whose detail fetch failed reads as supported but carries only the
-    // "Game #id" placeholder. Persisting that as real GameInfo would bake the
-    // placeholder in: later scans would treat the entry as resolved and reuse
-    // it forever. Leave it null so a rescan still fetches the real thing.
-    if (r.achievementCount == null) return null;
-    return GameInfo(
-      gameId: r.gameId!,
-      title: r.gameTitle ?? '',
-      consoleName: r.consoleName ?? '',
-      consoleId: r.consoleId,
-      achievementCount: r.achievementCount ?? 0,
-      imageIcon: r.imageIcon,
-      imageBoxArt: r.imageBoxArt,
-      imageTitle: r.imageTitle,
-      imageIngame: r.imageIngame,
-      publisher: r.publisher,
-      developer: r.developer,
-      genre: r.genre,
-      released: r.released,
-      points: r.points,
-      numPlayersCasual: r.numPlayersCasual ?? 0,
-    );
   }
 
   Future<void> _showTaskDialog() async {
@@ -578,6 +551,10 @@ class _FolderViewState extends State<FolderView> {
             applyGameInfo(rom, info);
             applyProgress(rom, progress);
           });
+          // The row has no achievement list; storing it here keeps the fresh
+          // one from being replaced by the older stored list on the save below.
+          await saveGameDetail(rom.filePath,
+              info: info, progress: progress, library: _lib);
         }
       } catch (e) {
         LogService.error('FolderView/fetchSingle', 'game ${rom.gameId}: $e');
@@ -780,27 +757,89 @@ class _FolderViewState extends State<FolderView> {
     return score == null ? CommonStrings.noValue : score.round().toString();
   }
 
+  Widget _buildList() => LayoutBuilder(
+                  builder: (context, c) {
+                    // Square covers, matching Home's shelves: derive the real
+                    // column width, then size each cell to that width plus the
+                    // text block so the art box comes out square at any tile
+                    // size (a fixed childAspectRatio can't, since the text is a
+                    // constant height while the art scales with width).
+                    // A tiny margin around the grid gives popped-out edge tiles
+                    // room before they clip, so its width comes off the space
+                    // the column math divides up.
+                    // The desktop layout spaces the page as drawn: 20px
+                    // margins, 16px columns, 18px rows.
+                    final wide = context.hasSideMenuLayout;
+                    final gridPadding = wide
+                        ? const EdgeInsets.all(20)
+                        : const EdgeInsets.all(8);
+                    final colGap = wide ? 16.0 : 10.0;
+                    final gridWidth = _effectiveGrid
+                        ? c.maxWidth - gridPadding.horizontal
+                        : c.maxWidth;
+                    final cols = gridColumns(gridWidth, _gridSize, colGap);
+                    final tileW = (gridWidth - colGap * (cols - 1)) / cols;
+                    return RomListView(
+                      rows: _filter.onlyDuplicates ? const [] : _listingRows(),
+                      groups: _filter.onlyDuplicates ? _buildDupGroups() : null,
+                      display: _filter.onlyDuplicates
+                          ? RowDisplay.groupedRoms
+                          : RowDisplay.roms,
+                      store: _playlistStore,
+                      enableSelection: true,
+                      // With the filter panel shown, the corner button is over
+                      // the panel, not over this list.
+                      clearFab: wide &&
+                          _showFetch &&
+                          filterPanelHiddenListenable.value,
+                      gridView: _effectiveGrid,
+                      padding: _effectiveGrid || wide ? gridPadding : null,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        crossAxisSpacing: colGap,
+                        mainAxisSpacing: wide ? 18 : 10,
+                        mainAxisExtent:
+                            tileW + gridTextBlock(isTouchPlatform(context)),
+                      ),
+                      onDeleteRow: (r) => _lib.deleteRoms(r.paths),
+                      onRowsRemoved: (removed) => setState(() {
+                        final paths = {for (final r in removed) ..._pathsOf(r)};
+                        _roms.removeWhere((x) => paths.contains(x.filePath));
+                      }),
+                      bulkFavorites: true,
+                      bulkPlaylist: true,
+                      onRowsExcluded: (rows) =>
+                          _onExcluded([for (final r in rows) ..._pathsOf(r)]),
+                      onRowExcluded: (r) => _onExcluded(_pathsOf(r)),
+                      onRowFetch: (r) => _fetchSingleRom(r.rom!),
+                      onRowDismissDuplicate: (r) => _onDismissSingle(r.rom!),
+                      onPlaylistChanged: _loadPlaylists,
+                    );
+                  },
+                );
+
+  bool get _showFetch => widget.showActions && _raSupported && !gamingMode;
+
+  /// "202 of 219 games shown, 3.2 GB": the filtered list against the whole.
+  String _shownSummary(List<RomResult> shown) => FolderStrings.shownSummary(
+        gameCount([for (final r in shown) r.filePath]),
+        gameCount([for (final r in _roms) r.filePath]),
+        formatBytes(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
+      );
+
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final wide = context.hasSideMenuLayout;
     // Same gate the shell uses: an Android phone held sideways. There the top
     // AppBar costs scarce height, so its controls move to a slim left rail that
     // matches the shell's landscape rail. The system name is dropped: you
     // picked the system to get here.
     final landscapePhone = context.isLandscapePhone;
-    final toggle = UiFocusZoom(
-      child: IconButton(
-        key: const Key('toolbar_toggle'),
-        icon: Icon(_toolbarVisible ? Icons.expand_less : Icons.tune),
-        tooltip: _toolbarVisible
-            ? FolderStrings.hideSearchAndFilters
-            : FolderStrings.showSearchAndFilters,
-        onPressed: () => setState(() => _toolbarVisible = !_toolbarVisible),
-      ),
-    );
     // Only for a single-console RA view: a non-RA folder has no RA page, and
     // the mixed All games view (no actions) has no one console.
-    final raSystemButton = widget.showActions && _raSupported && !_loading
+    final showRaLink = widget.showActions && _raSupported && !_loading;
+    final raSystemButton = showRaLink
         ? UiFocusZoom(
             child: IconButton(
               key: const Key('ra_system_games'),
@@ -810,12 +849,13 @@ class _FolderViewState extends State<FolderView> {
             ),
           )
         : null;
+    final counts = filterCounts(_roms, _filter, _membership);
+    final list = _loading ? null : _buildList();
     final content = _loading
         ? const Center(child: CircularProgressIndicator())
         : Column(
             children: [
-              if (_toolbarVisible)
-                FolderToolbar(
+              FolderToolbar(
                   filter: _filter,
                   sort: _folderSort,
                   sortAscending: _sortAscending,
@@ -830,6 +870,7 @@ class _FolderViewState extends State<FolderView> {
                   playlists: [
                     for (final pl in _playlists) (id: pl.id, name: pl.name),
                   ],
+                  counts: counts,
                   onFilterChanged: (f) => setState(() => _filter = f),
                   onSortChanged: (s) async {
                     setState(() => _folderSort = s);
@@ -858,57 +899,67 @@ class _FolderViewState extends State<FolderView> {
                   onHotToggle: (on) => setState(() => _hot = on),
                 ),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, c) {
-                    // Square covers, matching Home's shelves: derive the real
-                    // column width, then size each cell to that width plus the
-                    // text block so the art box comes out square at any tile
-                    // size (a fixed childAspectRatio can't, since the text is a
-                    // constant height while the art scales with width).
-                    // A tiny margin around the grid gives popped-out edge tiles
-                    // room before they clip, so its width comes off the space
-                    // the column math divides up.
-                    const gridPadding = EdgeInsets.all(8);
-                    final gridWidth = _effectiveGrid
-                        ? c.maxWidth - gridPadding.horizontal
-                        : c.maxWidth;
-                    final cols = gridColumns(gridWidth, _gridSize, 10);
-                    final tileW = (gridWidth - 10 * (cols - 1)) / cols;
-                    return RomListView(
-                      rows: _filter.onlyDuplicates ? const [] : _listingRows(),
-                      groups: _filter.onlyDuplicates ? _buildDupGroups() : null,
-                      display: _filter.onlyDuplicates
-                          ? RowDisplay.groupedRoms
-                          : RowDisplay.roms,
-                      store: _playlistStore,
-                      enableSelection: true,
-                      gridView: _effectiveGrid,
-                      padding: _effectiveGrid ? gridPadding : null,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: cols,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        mainAxisExtent: tileW + gridTextBlock,
-                      ),
-                      onDeleteRow: (r) => _lib.deleteRoms(r.paths),
-                      onRowsRemoved: (removed) => setState(() {
-                        final paths = {for (final r in removed) ..._pathsOf(r)};
-                        _roms.removeWhere((x) => paths.contains(x.filePath));
-                      }),
-                      bulkFavorites: true,
-                      bulkPlaylist: true,
-                      onRowsExcluded: (rows) =>
-                          _onExcluded([for (final r in rows) ..._pathsOf(r)]),
-                      onRowExcluded: (r) => _onExcluded(_pathsOf(r)),
-                      onRowFetch: (r) => _fetchSingleRom(r.rom!),
-                      onRowDismissDuplicate: (r) => _onDismissSingle(r.rom!),
-                      onPlaylistChanged: _loadPlaylists,
-                    );
-                  },
-                ),
+                child: wide
+                    ? ValueListenableBuilder<bool>(
+                        valueListenable: filterPanelHiddenListenable,
+                        builder: (context, hidden, _) => Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: list!),
+                            if (!hidden)
+                              FilterSidePanel(
+                                filter: _filter,
+                                availableGenres: _availableGenres,
+                                availableTags: _availableTags,
+                                showProgress: _anyProgress,
+                                playlists: [
+                                  for (final pl in _playlists)
+                                    (id: pl.id, name: pl.name),
+                                ],
+                                counts: counts,
+                                onChanged: (f) => setState(() => _filter = f),
+                              ),
+                          ],
+                        ),
+                      )
+                    : list!,
               ),
             ],
           );
+    if (wide) {
+      return Scaffold(
+        backgroundColor: ui.background,
+        body: SideMenuFrame(
+          child: Column(
+            children: [
+              LayoutBuilder(
+                builder: (context, header) => PageHeader(
+                title: widget.title,
+                subtitle: _loading ? null : _shownSummary(_visibleRoms),
+                leading: const PageBackCrumb(crumb: FolderStrings.crumbLibrary),
+                actions: [
+                  if (showRaLink)
+                    HeaderLink(
+                      key: const Key('ra_system_games'),
+                      label: FolderStrings.raGameList,
+                      tooltip: FolderStrings.openRaSystemGames,
+                      onTap: _openRaSystemGames,
+                      // ponytail: a width threshold, not a measurement. Below
+                      // it the link folds to its icon so the subtitle shows in
+                      // full; measure the heading if a long title still clips.
+                      compact: header.maxWidth < _fullRaLinkMinWidth,
+                    ),
+                ],
+                ),
+              ),
+              Expanded(child: content),
+            ],
+          ),
+        ),
+        floatingActionButton:
+            _showFetch ? FetchFab(onPressed: _showTaskDialog) : null,
+      );
+    }
     return Scaffold(
       backgroundColor: ui.surface,
       appBar: landscapePhone
@@ -916,7 +967,7 @@ class _FolderViewState extends State<FolderView> {
           : AppBar(
               backgroundColor: ui.surface,
               title: Text(widget.title),
-              actions: [?raSystemButton, toggle],
+              actions: [?raSystemButton],
             ),
       body: landscapePhone
           ? SafeArea(
@@ -946,7 +997,6 @@ class _FolderViewState extends State<FolderView> {
                             ),
                           ),
                           ?raSystemButton,
-                          toggle,
                           Divider(
                             height: 8,
                             color: ui.border,
@@ -974,9 +1024,7 @@ class _FolderViewState extends State<FolderView> {
             )
           : content,
       floatingActionButton:
-          widget.showActions && _raSupported
-          ? FetchFab(onPressed: _showTaskDialog)
-          : null,
+          _showFetch ? FetchFab(onPressed: _showTaskDialog) : null,
     );
   }
 }

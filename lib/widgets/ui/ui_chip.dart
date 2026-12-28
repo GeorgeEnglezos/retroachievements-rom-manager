@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../../theme/ui_tokens.dart';
 import 'ui_focusable.dart';
 
-/// Pill chip. Selected = accent fill + background-colored text; unselected =
-/// surface fill + normal ink. A trailing ✕ appears when [onRemove] is set
-/// (tapping it calls [onRemove], not [onTap]).
+/// Filter chip. Selected = primary fill + its ink; unselected = surface behind
+/// the control border. A trailing ✕ appears when [onRemove] is set (tapping it
+/// calls [onRemove], not [onTap]).
 class UiChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -24,35 +24,40 @@ class UiChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final fg = selected ? ui.background : ui.text;
+    final fg = selected ? ui.onPrimary : ui.text;
     // Only a tappable chip is focusable; a plain display tag (onTap null) stays
     // out of the d-pad path.
     return UiFocusable(
       onPressed: onTap,
-      borderRadius: UiTokens.pill,
+      borderRadius: ui.roundMd,
       flourish: FocusFlourish.none,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: EdgeInsets.fromLTRB(10, 4, onRemove != null ? 6 : 10, 4),
+          padding: EdgeInsets.fromLTRB(10, 5, onRemove != null ? 6 : 10, 5),
           decoration: BoxDecoration(
-            color: selected ? ui.accent : ui.surface,
-            borderRadius: UiTokens.pill,
-            border: Border.all(color: ui.border, width: ui.borderWidth),
+            color: selected ? ui.primary : ui.surface,
+            borderRadius: ui.roundMd,
+            border: selected
+                ? null
+                : Border.all(color: ui.border, width: ui.borderWidth),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 13, color: fg),
-                const SizedBox(width: 4),
+                Icon(icon, size: 14, color: fg),
+                const SizedBox(width: 6),
               ],
               Text(
                 label,
-                style: ui.labelCaps.copyWith(color: fg, letterSpacing: 0.5),
+                style: ui.labelCaps.copyWith(
+                  color: fg,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
               if (onRemove != null) ...[
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 GestureDetector(
                   onTap: onRemove,
                   child: Icon(Icons.close, size: 14, color: fg),

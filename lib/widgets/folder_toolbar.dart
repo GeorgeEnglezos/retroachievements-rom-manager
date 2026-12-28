@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../models/folder_sort.dart';
 import '../services/rom_filter.dart';
@@ -11,8 +13,14 @@ import 'filter_panel.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
 
-/// Full-width, GB-themed two-tier folder toolbar. Owns the search field and the
-/// inline filter panel; all sort/view/duplicates state lives in the parent and
+/// The wide row's search field: room for "Search name or title" in full.
+const _wideSearchWidth = 220.0;
+
+/// The games grid toolbar. On a wide window one row: search, sort, order,
+/// Duplicates, Hot, the active filter chips, tile size, List / Grid and the
+/// filter side bar toggle (the side bar itself sits beside the list, see
+/// [FilterSidePanel]). Narrower, two rows with an inline filter panel. Owns
+/// the search field; all sort/view/duplicates state lives in the parent and
 /// flows in via props + callbacks.
 class FolderToolbar extends StatefulWidget {
   final RomFilter filter;
@@ -29,6 +37,7 @@ class FolderToolbar extends StatefulWidget {
   final bool hot;
   final bool showHot;
   final List<({String id, String name})> playlists;
+  final FilterCounts counts;
   // Grid tile size (max cross-axis extent, px) and its live/commit callbacks.
   // The slider only shows in grid view when [onGridSizeChanged] is wired.
   final double gridSize;
@@ -63,6 +72,7 @@ class FolderToolbar extends StatefulWidget {
     this.onGridSizeChanged,
     this.onGridSizeChangeEnd,
     required this.playlists,
+    this.counts = noFilterCounts,
     required this.onFilterChanged,
     required this.onSortChanged,
     required this.onDirectionToggle,
@@ -103,21 +113,23 @@ class _FolderToolbarState extends State<FolderToolbar> {
   }
 
   List<FolderSort> get _sortOptions => [
-        FolderSort.alphabetical,
-        FolderSort.achievementCount,
-        FolderSort.progress,
-        FolderSort.lastPlayed,
-        FolderSort.leastPlayed,
-      ];
+    FolderSort.alphabetical,
+    FolderSort.achievementCount,
+    FolderSort.progress,
+    FolderSort.lastPlayed,
+    FolderSort.leastPlayed,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (context.hasSideMenuLayout) return _wideRow(ui);
     return Container(
       decoration: BoxDecoration(
         color: ui.surface,
         border: Border(
-            bottom: BorderSide(color: ui.border, width: ui.borderWidth)),
+          bottom: BorderSide(color: ui.border, width: ui.borderWidth),
+        ),
       ),
       padding: const EdgeInsets.all(8),
       child: Column(
@@ -141,11 +153,126 @@ class _FolderToolbarState extends State<FolderToolbar> {
                   availableTags: widget.availableTags,
                   showProgress: widget.showProgress,
                   playlists: widget.playlists,
+                  counts: widget.counts,
                   onChanged: widget.onFilterChanged,
                 ),
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// The desktop toolbar, one 60px row as drawn. Sort, order, the toggles and
+  /// the chips in the middle take all the free width (so the panel toggle
+  /// sits flush right) and scroll sideways when a narrow window can't fit
+  /// them. The search field shows its whole hint, giving up width only on a
+  /// narrow window.
+  Widget _wideRow(UiTokens ui) {
+    final locked = _dupActive || widget.hot;
+    final middle = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final w in [
+            UiDropdown<FolderSort>(
+              value: _sortOptions.contains(widget.sort)
+                  ? widget.sort
+                  : FolderSort.alphabetical,
+              enabled: !locked,
+              items: [
+                for (final s in _sortOptions)
+                  (value: s, label: folderSortLabel(s)),
+              ],
+              onChanged: widget.onSortChanged,
+            ),
+            UiSegmented<bool>(
+              value: widget.sortAscending,
+              enabled: !locked,
+              segments: const [
+                (value: false, label: FolderStrings.highFirst, icon: null),
+                (value: true, label: FolderStrings.lowFirst, icon: null),
+              ],
+              onChanged: (v) {
+                if (v != widget.sortAscending) widget.onDirectionToggle();
+              },
+            ),
+            if (widget.anyDuplicates)
+              UiChip(
+                label: FolderStrings.duplicatesToggle,
+                selected: _dupActive,
+                onTap: () => widget.onDuplicatesToggle(!_dupActive),
+              ),
+            if (widget.showHot)
+              UiChip(
+                label: FolderStrings.hotToggle,
+                selected: widget.hot,
+                onTap: () => widget.onHotToggle(!widget.hot),
+              ),
+            ...activeFilterChips(
+              filter: widget.filter,
+              playlists: widget.playlists,
+              onChanged: widget.onFilterChanged,
+            ),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              // Chips stand as tall as the other 36px controls.
+              child: SizedBox(height: 36, child: w),
+            ),
+        ],
+      ),
+    );
+    return Container(
+      height: 60,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ui.hairline)),
+      ),
+      child: Row(
+        children: [
+          // Only Expanded children share the free width: a loose Flexible
+          // search used to keep its unused share as a gap at the row's end.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) => Row(
+                children: [
+                  SizedBox(
+                    // At most half of what the right-hand controls leave, so
+                    // a narrow window still has room for sort and order.
+                    width: math.min(_wideSearchWidth, c.maxWidth / 2),
+                    child: UiSearchField(
+                      controller: _textController,
+                      hintText: FolderStrings.searchHint,
+                      onChanged: (v) => widget.onFilterChanged(
+                        widget.filter.copyWith(text: v),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: middle),
+                ],
+              ),
+            ),
+          ),
+          if (widget.gridView && widget.onGridSizeChanged != null)
+            Tooltip(message: FolderStrings.tileSize, child: _gridSizeSlider()),
+          if (widget.showViewToggle) ...[
+            const SizedBox(width: 8),
+            UiSegmented<bool>(
+              value: widget.gridView,
+              segments: const [
+                (value: false, label: FolderStrings.listLayout, icon: null),
+                (value: true, label: FolderStrings.gridLayout, icon: null),
+              ],
+              onChanged: (v) {
+                if (v != widget.gridView) widget.onViewToggle();
+              },
+            ),
+          ],
+          const SizedBox(width: 8),
+          FilterPanelToggle(activeCount: widget.filter.activeCount),
         ],
       ),
     );
@@ -176,13 +303,15 @@ class _FolderToolbarState extends State<FolderToolbar> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.photo_size_select_large, size: 16, color: ui.muted),
+          Icon(Icons.crop_square, size: 16, color: ui.muted),
           SizedBox(
             width: 120,
             child: UiFocusZoom(
               child: Slider(
-                value: widget.gridSize
-                    .clamp(FolderToolbar.gridSizeMin, FolderToolbar.gridSizeMax),
+                value: widget.gridSize.clamp(
+                  FolderToolbar.gridSizeMin,
+                  FolderToolbar.gridSizeMax,
+                ),
                 min: FolderToolbar.gridSizeMin,
                 max: FolderToolbar.gridSizeMax,
                 onChanged: widget.onGridSizeChanged,
@@ -202,15 +331,17 @@ class _FolderToolbarState extends State<FolderToolbar> {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(FolderStrings.sortLabel, style: ui.labelCaps.copyWith(color: ui.muted)),
+        Text(
+          FolderStrings.sortLabel,
+          style: ui.labelCaps.copyWith(color: ui.muted),
+        ),
         UiDropdown<FolderSort>(
           value: _sortOptions.contains(widget.sort)
               ? widget.sort
               : FolderSort.alphabetical,
           enabled: !_dupActive && !widget.hot,
           items: [
-            for (final s in _sortOptions)
-              (value: s, label: folderSortLabel(s)),
+            for (final s in _sortOptions) (value: s, label: folderSortLabel(s)),
           ],
           onChanged: widget.onSortChanged,
         ),

@@ -42,6 +42,17 @@ String compactCount(int n) {
   return '$n';
 }
 
+// Full count with thousands separators: 1307 -> 1,307.
+String groupedCount(int n) {
+  final digits = n.abs().toString();
+  final out = StringBuffer(n < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
+}
+
 // Fraction of achievements earned, clamped to [0, 1]; 0 when there is no set.
 double achievementFraction(int earned, int total) =>
     total == 0 ? 0.0 : (earned / total).clamp(0.0, 1.0);

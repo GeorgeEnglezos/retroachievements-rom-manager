@@ -7,7 +7,11 @@ import 'package:rarm/services/cull_store.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/screens/cull_deck.dart';
 import 'package:rarm/widgets/cull_card.dart';
+import 'package:rarm/widgets/side_menu_frame.dart';
+import 'package:rarm/widgets/ui/ui_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixtures.dart';
 
 CullCardData _card(String name) {
   final rom = RomResult(filePath: 'snes/$name.sfc', fileName: '$name.sfc');
@@ -31,7 +35,7 @@ Finder _topIcon(IconData icon) =>
 
 bool _undoEnabled(WidgetTester tester) =>
     tester
-        .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'UNDO'))
+        .widget<CullVerdictButton>(find.widgetWithText(CullVerdictButton, 'Undo'))
         .onPressed !=
     null;
 
@@ -73,7 +77,7 @@ void main() {
       await tester.pumpWidget(_deck([alpha, beta]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, beta.memberKey);
@@ -90,7 +94,7 @@ void main() {
       await tester.pumpWidget(_deck([alpha, beta]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'KEEP'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, beta.memberKey);
@@ -174,7 +178,7 @@ void main() {
       await tester.pumpWidget(_deck([_card('alpha'), _card('beta')]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'KEEP'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pump();
 
       expect(_undoEnabled(tester), true);
@@ -187,9 +191,9 @@ void main() {
       await tester.pumpWidget(_deck([alpha, beta]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'UNDO'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Undo'));
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, alpha.memberKey);
@@ -208,9 +212,9 @@ void main() {
       await tester.pumpWidget(_deck([alpha, _card('beta')]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'UNDO'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Undo'));
       await tester.pumpAndSettle();
 
       expect(await CullStore().decided(), isEmpty);
@@ -223,7 +227,7 @@ void main() {
       final alpha = _card('alpha');
       await tester.pumpWidget(_deck([alpha, _card('beta')]));
       await tester.pump();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
       await tester.pumpAndSettle();
 
       // A second console's deck: its own history is empty, so undo must stay
@@ -244,12 +248,12 @@ void main() {
       final beta = _card('beta');
       await tester.pumpWidget(_deck([alpha, beta]));
       await tester.pump();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'KEEP'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Start over'));
+      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, alpha.memberKey);
@@ -263,12 +267,12 @@ void main() {
       final beta = _card('beta');
       await tester.pumpWidget(_deck([alpha, beta]));
       await tester.pump();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'KEEP'));
+      await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.tap(find.widgetWithText(UiButton, 'Cancel'));
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, beta.memberKey);
@@ -328,7 +332,7 @@ void main() {
 
       await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Start over'));
+      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
       await tester.pumpAndSettle();
 
       expect(find.text('alpha.sfc'), findsNothing);
@@ -362,7 +366,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('All SNES games decided.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Next: NES'));
+      await tester.tap(find.widgetWithText(UiButton, 'Next: NES'));
       expect(jumped, isTrue);
     });
 
@@ -373,8 +377,8 @@ void main() {
       await tester.pump();
 
       expect(find.text('Every console is done.'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
-      expect(find.widgetWithText(TextButton, 'Start over'), findsOneWidget);
+      expect(find.textContaining('Next:'), findsNothing);
+      expect(find.widgetWithText(UiButton, 'Start over'), findsOneWidget);
     });
   });
 
@@ -395,15 +399,80 @@ void main() {
     await tester.pumpWidget(_deck([_card('alpha'), _card('beta'), _card('gamma')]));
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+    await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
     await tester.pumpAndSettle();
     expect(hint, findsOneWidget);
 
-    ScaffoldMessenger.of(tester.element(find.byType(CullDeck)))
-        .hideCurrentSnackBar();
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'TRASH'));
+    // The banner times out on its own.
+    await tester.pump(const Duration(seconds: 6));
+    expect(hint, findsNothing);
+    await tester.tap(find.widgetWithText(CullVerdictButton, 'Trash'));
     await tester.pumpAndSettle();
     expect(hint, findsNothing);
+  });
+
+  group('desktop', () {
+    testWidgets('header carries the crumb, the progress and Start over',
+        (tester) async {
+      useDesktopViewport(tester);
+      final alpha = _card('alpha');
+      await tester.pumpWidget(
+          _deck([alpha, _card('beta')], decided: {alpha.memberKey}));
+      await tester.pump();
+
+      expect(find.byType(SideMenuFrame), findsOneWidget);
+      expect(find.text('Cull /'), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
+      expect(find.text('decided'), findsOneWidget);
+      expect(find.widgetWithText(UiButton, 'Start over'), findsOneWidget);
+    });
+
+    testWidgets('the swipe verdicts name their keys and the swipe hints show',
+        (tester) async {
+      useDesktopViewport(tester);
+      await tester.pumpWidget(_deck([_card('alpha'), _card('beta')]));
+      await tester.pump();
+
+      expect(find.descendant(
+              of: find.widgetWithText(CullVerdictButton, 'Trash'),
+              matching: find.text('Left')),
+          findsOneWidget);
+      expect(find.descendant(
+              of: find.widgetWithText(CullVerdictButton, 'Keep'),
+              matching: find.text('Right')),
+          findsOneWidget);
+      expect(find.text('Swipe left\nto trash'), findsOneWidget);
+      expect(find.text('Swipe right\nto keep'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    // Overflow stripes don't show in profile builds, so the test is the guard.
+    for (final width in [900.0, 1440.0, 2576.0]) {
+      testWidgets('a tall $width wide window caps the card and keeps the '
+          'hints beside it, without overflow', (tester) async {
+        tester.view.physicalSize = Size(width, 1455);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(_deck([_card('alpha'), _card('beta')]));
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        final card = tester.getRect(find.byType(Dismissible));
+        expect(card.height, lessThanOrEqualTo(560));
+        // The hints hug the card instead of the window edges.
+        final hint = tester.getRect(find.text('Swipe left\nto trash'));
+        expect(card.left - hint.center.dx, lessThan(80));
+      });
+    }
+
+    testWidgets('header Start over opens the confirm', (tester) async {
+      useDesktopViewport(tester);
+      await tester.pumpWidget(_deck([_card('alpha')]));
+      await tester.pump();
+
+      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start over?'), findsOneWidget);
+    });
   });
 }

@@ -11,18 +11,25 @@ class ScanProgress extends ChangeNotifier {
   bool cancelling = false;
   double? value; // null => indeterminate
   String label = '';
+  // Items done out of [total]; total is 0 while the count is unknown.
+  int done = 0;
+  int total = 0;
   VoidCallback? onCancel;
 
   void publish({
     required bool running,
     double? value,
     String label = '',
+    int done = 0,
+    int total = 0,
     VoidCallback? onCancel,
   }) {
     if (!this.running && running) cancelling = false; // a new run starts clean
     this.running = running;
     this.value = value;
     this.label = label;
+    this.done = done;
+    this.total = total;
     this.onCancel = onCancel;
     notifyListeners();
   }
@@ -42,6 +49,8 @@ class ScanProgress extends ChangeNotifier {
     cancelling = false;
     value = null;
     label = '';
+    done = 0;
+    total = 0;
     onCancel = null;
     notifyListeners();
   }

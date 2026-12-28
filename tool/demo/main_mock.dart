@@ -5,10 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:rarm/main.dart' as app;
 import 'package:rarm/services/console_map.dart';
 import 'package:rarm/services/pref_keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'demo_paths.dart';
 
 /// Screenshot mode on your real library: the normal app and data, narrowed to
 /// one manufacturer's systems and shown under a fake RetroAchievements name.
@@ -22,11 +25,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// mastered, to preview the detail dialog's mastery pulse. Profile mode, because debug wraps the app in the
 /// DevicePreview frame.
 ///
-/// Settings are a copy held in memory, so the real settings file is never
-/// written. RA calls still go to the real site under your real name; only the
-/// name, avatar and other systems' unlocks are swapped out of what comes back.
-/// App data (scans, artwork cache) is the real one, so avoid destructive
-/// actions. Close the real app first; only one instance runs.
+/// Settings are a copy held in memory and app data (scans, caches, API key) is
+/// a copy under `C:\Users\Public\RARM Mock`, redone each launch, so nothing
+/// saved here reaches the real files. ROM files are the real ones, so avoid
+/// destructive actions. RA calls still go to the real site under your real name;
+/// only the name, avatar and other systems' unlocks are swapped out of what
+/// comes back. Close the real app first; only one instance runs.
 const fakeName = 'PixelPilgrim';
 const only = String.fromEnvironment('ONLY', defaultValue: 'Sony');
 const masterAll = bool.fromEnvironment('MASTER_ALL');
@@ -47,6 +51,15 @@ Future<void> main() async {
     Platform.environment['APPDATA']!,
     'com.georgeenglezos',
     'RA ROM Manager',
+  );
+  useCopyOfAppData(
+    Directory(base),
+    Directory(
+      p.join(
+        Platform.environment['PUBLIC'] ?? Directory.systemTemp.path,
+        'RARM Mock',
+      ),
+    ),
   );
   final real =
       jsonDecode(
@@ -109,6 +122,24 @@ Future<void> main() async {
   // Created outside the zone below, so it stays a real network client.
   final handle = aliasedRa(network: http.Client(), realName: realName);
   http.runWithClient(app.main, () => MockClient(handle));
+}
+
+/// Points every app file write at a fresh copy of [real] under [scratch], so
+/// nothing the mock saves, faked unlocks included, reaches the real data.
+void useCopyOfAppData(Directory real, Directory scratch) {
+  if (scratch.existsSync()) scratch.deleteSync(recursive: true);
+  for (final f in real.listSync(recursive: true, followLinks: false)) {
+    if (f is! File) continue;
+    final name = p.relative(f.path, from: real.path);
+    // Settings live in memory, and that file carries the real name.
+    if (name == 'shared_preferences.json' || p.split(name).first == 'logs') {
+      continue;
+    }
+    final to = p.join(scratch.path, 'support', name);
+    Directory(p.dirname(to)).createSync(recursive: true);
+    f.copySync(to);
+  }
+  PathProviderPlatform.instance = DemoPaths(scratch.path);
 }
 
 /// Passes every request to [network], asking RA as [realName] wherever the

@@ -1,11 +1,15 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/rom_group.dart';
 import 'package:rarm/models/rom_row.dart';
 import 'package:rarm/services/member_key.dart';
 import 'package:rarm/services/playlist_store.dart';
+import 'package:rarm/widgets/bulk_action_bar.dart';
 import 'package:rarm/widgets/row_display.dart';
 import 'package:rarm/widgets/rom_list_view.dart';
+import 'package:rarm/widgets/ui/ui_checkbox.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fixtures.dart';
@@ -15,127 +19,155 @@ RomRow _row(String path) => RomRow(title: path, filePath: path);
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('bulk favorites toggles the selected rows and notifies',
-      (tester) async {
+  testWidgets('bulk favorites only adds, keeping rows already in', (
+    tester,
+  ) async {
     useDesktopViewport(tester);
-    final store = PlaylistStore();
+    final store = PlaylistStore()..clear();
+    // 'a' is a favorite already: a toggle would have taken it out.
+    await store.addMember(
+      favoritesId,
+      memberKeyFor(gameId: null, filePath: 'a'),
+    );
     var playlistChanged = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: RomListView(
-          rows: [_row('a'), _row('b')],
-          display: RowDisplay.roms,
-          store: store,
-          enableSelection: true,
-          initialSelected: const {'a', 'b'},
-          bulkFavorites: true,
-          onPlaylistChanged: () => playlistChanged++,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a'), _row('b')],
+            display: RowDisplay.roms,
+            store: store,
+            enableSelection: true,
+            initialSelected: const {'a', 'b'},
+            bulkFavorites: true,
+            onPlaylistChanged: () => playlistChanged++,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.favorite));
+    await tester.tap(find.text('Add to favorites'));
     await tester.pumpAndSettle();
 
     expect(store.isFavorite(memberKeyFor(gameId: null, filePath: 'a')), isTrue);
     expect(store.isFavorite(memberKeyFor(gameId: null, filePath: 'b')), isTrue);
     expect(playlistChanged, 1);
-    expect(find.text('Added 2 to Favorites'), findsOneWidget);
+    expect(
+      find.text('Added 1 to Favorites'),
+      findsOneWidget,
+    ); // only 'b' was new
   });
 
   testWidgets('unsupported bulk actions hide their buttons', (tester) async {
     useDesktopViewport(tester);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: RomListView(
-          rows: [_row('a')],
-          display: RowDisplay.roms,
-          store: PlaylistStore(),
-          enableSelection: true,
-          initialSelected: const {'a'},
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a')],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            enableSelection: true,
+            initialSelected: const {'a'},
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
-    expect(find.byIcon(Icons.favorite), findsNothing);
-    expect(find.byIcon(Icons.playlist_add), findsNothing);
-    expect(find.byIcon(Icons.block), findsNothing);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    expect(find.text('Add to favorites'), findsNothing);
+    expect(find.text('Add to playlist'), findsNothing);
+    expect(find.text('Exclude from scans'), findsNothing);
+    expect(find.text('Move to Recycle Bin'), findsOneWidget);
   });
 
-  testWidgets("leadings render one icon per row, in the tile's art slot",
-      (tester) async {
+  testWidgets("leadings render one icon per row, in the tile's art slot", (
+    tester,
+  ) async {
     useDesktopViewport(tester);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: RomListView(
-          rows: [_row('a'), _row('b')],
-          display: RowDisplay.storage,
-          store: PlaylistStore(),
-          // Second entry null: that row must fall back to its own art rather
-          // than range-error.
-          leadings: const [Icon(Icons.videogame_asset), null],
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a'), _row('b')],
+            display: RowDisplay.storage,
+            store: PlaylistStore(),
+            // Second entry null: that row must fall back to its own art rather
+            // than range-error.
+            leadings: const [Icon(Icons.videogame_asset), null],
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
 
     expect(find.byIcon(Icons.videogame_asset), findsOneWidget);
   });
 
   testWidgets(
-      'delete runs each selected row through onDeleteRow and reports only the gone ones',
-      (tester) async {
-    useDesktopViewport(tester);
+    'delete runs each selected row through onDeleteRow and reports only the gone ones',
+    (tester) async {
+      useDesktopViewport(tester);
 
-    final rows = [_row('a'), _row('b'), _row('c')];
-    final deleted = <String>[];
-    List<RomRow>? removed;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: RomListView(
-          rows: rows,
-          display: RowDisplay.roms,
-          store: PlaylistStore(),
-          enableSelection: true,
-          initialSelected: const {'a', 'b', 'c'},
-          onDeleteRow: (r) async {
-            deleted.add(r.filePath!);
-            return r.filePath != 'b'; // 'b' fails
-          },
-          onRowsRemoved: (r) => removed = r,
+      final rows = [_row('a'), _row('b'), _row('c')];
+      final deleted = <String>[];
+      List<RomRow>? removed;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RomListView(
+              rows: rows,
+              display: RowDisplay.roms,
+              store: PlaylistStore(),
+              enableSelection: true,
+              initialSelected: const {'a', 'b', 'c'},
+              onDeleteRow: (r) async {
+                deleted.add(r.filePath!);
+                return r.filePath != 'b'; // 'b' fails
+              },
+              onRowsRemoved: (r) => removed = r,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Move to Recycle Bin')); // bulk bar
+      await tester.pumpAndSettle();
+      // The confirmation names the count and lists every file.
+      expect(find.text('Move 3 files to the Recycle Bin?'), findsOneWidget);
+      expect(find.text('b'), findsNWidgets(2)); // row + file list
+      await tester.tap(find.text('Move to Recycle Bin').last); // confirm dialog
+      await tester.pumpAndSettle();
+
+      expect(deleted, ['a', 'b', 'c']);
+      expect(removed!.map((r) => r.filePath), ['a', 'c']);
+    },
+  );
+
+  testWidgets('a group header collapses and re-expands only its own rows', (
+    tester,
+  ) async {
+    useDesktopViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            groups: [
+              RomGroup(label: 'SNES', rows: [_row('a')], summary: '1 result'),
+              RomGroup(label: 'NES', rows: [_row('b')]),
+            ],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+          ),
         ),
       ),
-    ));
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.delete_outline)); // bulk bar Delete
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last); // confirm dialog
-    await tester.pumpAndSettle();
-
-    expect(deleted, ['a', 'b', 'c']);
-    expect(removed!.map((r) => r.filePath), ['a', 'c']);
-  });
-
-  testWidgets('a group header collapses and re-expands only its own rows',
-      (tester) async {
-    useDesktopViewport(tester);
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: RomListView(
-          groups: [
-            RomGroup(label: 'SNES', rows: [_row('a')]),
-            RomGroup(label: 'NES', rows: [_row('b')]),
-          ],
-          display: RowDisplay.roms,
-          store: PlaylistStore(),
-        ),
-      ),
-    ));
+    );
     await tester.pump();
     expect(find.text('a'), findsOneWidget);
+    // A summary of its own stands in for the games and size line.
+    expect(find.text('1 result'), findsOneWidget);
+    expect(find.textContaining('1 game,'), findsOneWidget);
 
     await tester.tap(find.text('SNES'));
     await tester.pumpAndSettle();
@@ -173,5 +205,159 @@ void main() {
     test('guards against a non-positive target', () {
       expect(gridColumns(800, 0, 10), 1);
     });
+  });
+
+  for (final desktop in const [true, false]) {
+    testWidgets('the selection bar sits ${desktop ? 'at the foot' : 'on top'} '
+        'of a ${desktop ? 'desktop' : 'narrow'} list', (tester) async {
+      if (desktop) useDesktopViewport(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RomListView(
+              rows: [_row('a'), _row('b')],
+              display: RowDisplay.roms,
+              store: PlaylistStore(),
+              enableSelection: true,
+              initialSelected: const {'a'},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final bar = tester.getRect(find.byType(BulkActionBar));
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      if (desktop) {
+        expect(bar.bottom, screen.height - 14);
+      } else {
+        expect(bar.top, 0);
+      }
+      // The X clears the selection either way.
+      await tester.tap(find.byTooltip('Clear selection'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BulkActionBar), findsNothing);
+    });
+  }
+
+  testWidgets('the floating bar stops short of the corner button', (
+    tester,
+  ) async {
+    useDesktopViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a')],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            enableSelection: true,
+            clearFab: true,
+            initialSelected: const {'a'},
+          ),
+          floatingActionButton: FloatingActionButton(onPressed: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final bar = tester.getRect(find.byType(BulkActionBar));
+    final fab = tester.getRect(find.byType(FloatingActionButton));
+    expect(bar.right, lessThanOrEqualTo(fab.left));
+  });
+
+  testWidgets('the last row can scroll clear of the corner button', (
+    tester,
+  ) async {
+    useDesktopViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [for (var i = 0; i < 40; i++) _row('row$i')],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            clearFab: true,
+          ),
+          floatingActionButton: FloatingActionButton(onPressed: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.drag(
+      find.byType(CustomScrollView),
+      const Offset(0, -10000),
+    );
+    await tester.pumpAndSettle();
+
+    final fab = tester.getRect(find.byType(FloatingActionButton));
+    expect(
+      tester.getRect(find.text('row39')).bottom,
+      lessThanOrEqualTo(fab.top),
+    );
+  });
+
+  // Lighting the row on hover must not rebuild what is inside it: a click that
+  // lands as the pointer arrives would lose the check box's tap to the row.
+  testWidgets('a check box click as the mouse arrives ticks the row', (
+    tester,
+  ) async {
+    useDesktopViewport(tester);
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a'), _row('b')],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            enableSelection: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final box = tester.getCenter(find.byType(UiCheckbox).first);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    // No frame between arriving and pressing, so the hover lights mid-click.
+    await mouse.moveTo(box);
+    await mouse.down(box);
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BulkActionBar), findsOneWidget);
+  });
+
+  // A mouse click never moves focus, and Esc is a shortcut on the list, so a
+  // selection made with the mouse has to pull focus in for Esc to work.
+  testWidgets('Esc clears a selection made with the mouse', (tester) async {
+    useDesktopViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [_row('a'), _row('b')],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            enableSelection: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(UiCheckbox).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(BulkActionBar), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(BulkActionBar), findsNothing);
   });
 }

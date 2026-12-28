@@ -1,12 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/cull_deck_builder.dart';
 import 'package:rarm/services/playlist_store.dart';
+import 'package:rarm/services/ra_service.dart' show RaAward;
 import 'package:rarm/services/scraper/scraped_store.dart';
 import 'package:rarm/widgets/cull_card.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
@@ -108,8 +110,8 @@ void main() {
       expect(find.textContaining('Platformer'), findsOneWidget);
       expect(find.textContaining('1994'), findsOneWidget);
       expect(find.textContaining('Imported Co'), findsOneWidget);
-      expect(find.textContaining('350 pts'), findsOneWidget);
-      expect(find.textContaining('1.2K players'), findsOneWidget);
+      expect(find.textContaining('350 points'), findsOneWidget);
+      expect(find.textContaining('1,200 players'), findsOneWidget);
     });
 
     testWidgets('renders no meta line at all when there is nothing to show',
@@ -128,7 +130,7 @@ void main() {
       final texts =
           tester.widgetList<Text>(find.byType(Text)).map((t) => t.data);
       expect(texts, isNot(contains('')));
-      expect(texts.any((t) => t != null && t.contains('·')), false);
+      expect(texts.any((t) => t != null && t.contains(', ')), false);
     });
   });
 
@@ -422,9 +424,34 @@ void main() {
         ),
       ));
 
-      expect(find.text('ACHIEVEMENTS'), findsOneWidget);
+      expect(find.text('Achievements'), findsOneWidget);
       expect(find.text('21/60'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the readout names the award, what is left and the set figures',
+        (tester) async {
+      final rom = RomResult(filePath: 'snes/zeta.sfc', fileName: 'zeta.sfc')
+        ..status = RomStatus.supported
+        ..gameId = 7
+        ..achievementCount = 60
+        ..earnedAchievements = 21
+        ..highestAward = RaAward.beatenHardcore
+        ..points = 1250
+        ..lastPlayed = DateTime(2026, 9, 27);
+      var searched = false;
+      await tester.pumpWidget(wide(CullCard(
+        card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:7'),
+        onSearch: () => searched = true,
+        fetchDetail: (_) async => false,
+      )));
+
+      expect(find.text('Beaten in hardcore'), findsOneWidget);
+      expect(find.text('39 to go for mastery'), findsOneWidget);
+      expect(find.text('1,250'), findsOneWidget);
+      expect(find.text('Sep 27, 2026'), findsOneWidget);
+      await tester.tap(find.text('Search Google'));
+      expect(searched, isTrue);
     });
 
     testWidgets('a game with no set gets no achievement readout',
@@ -446,7 +473,90 @@ void main() {
         ),
       ));
 
-      expect(find.text('ACHIEVEMENTS'), findsNothing);
+      expect(find.text('Achievements'), findsNothing);
+    });
+
+    testWidgets('with no set the pictures sit centred, not left', (tester) async {
+      final rom = RomResult(filePath: 'snes/eta.sfc', fileName: 'eta.sfc')
+        ..status = RomStatus.supported
+        ..gameId = 8
+        ..imageBoxArt = '/Images/eta_box.png'
+        ..imageTitle = '/Images/eta_title.png';
+      await tester.pumpWidget(wide(CullCard(
+        card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:8'),
+        onSearch: () {},
+        fetchDetail: (_) async => false,
+      )));
+
+      final cover = tester.getRect(find.byType(RaImage).at(0));
+      final shot = tester.getRect(find.byType(RaImage).at(1));
+      final card = tester.getRect(find.byType(CullCard));
+      // Equal room either side of the cover-plus-shots group.
+      expect(cover.left - card.left,
+          moreOrLessEquals(card.right - shot.right, epsilon: 1));
+    });
+
+    testWidgets('badges that wrap start flush with the title', (tester) async {
+      tester.view.physicalSize = const Size(1600, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // 18px per glyph in the test font: the name fills the line, so every
+      // badge lands on the second one.
+      const title = 'Lancer Raven The Complete Works';
+      final rom = RomResult(
+          filePath: 'ps2/lancer.chd',
+          fileName: 'Armored Lancer (USA) (En,Fr).chd')
+        ..status = RomStatus.supported
+        ..gameId = 9
+        ..gameTitle = title
+        ..achievementCount = 40;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 480,
+            width: 1100,
+            child: CullCard(
+              card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:9'),
+              onSearch: () {},
+              fetchDetail: (_) async => false,
+            ),
+          ),
+        ),
+      ));
+
+      final line = find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().startsWith(title));
+      // Each badge is a Padding riding in the line; the first one leads the
+      // wrapped row.
+      final first = tester.getRect(
+          find.descendant(of: line, matching: find.byType(Padding)).first);
+      expect(first.top, greaterThan(tester.getRect(line).top + 20));
+      expect(first.left, tester.getRect(line).left);
+      expect(tester.renderObject<RenderParagraph>(line).didExceedMaxLines,
+          isFalse);
+    });
+
+    testWidgets('the title keeps its room, and no badge is cut',
+        (tester) async {
+      // The test font draws every glyph 1em wide, so a short title already
+      // needs more than the half of the line the badges used to take.
+      useDesktopViewport(tester);
+      const title = 'Lancer Raven';
+      final rom = RomResult(
+          filePath: 'ps2/lancer.chd', fileName: 'Armored Lancer (USA).chd')
+        ..status = RomStatus.supported
+        ..gameId = 9
+        ..gameTitle = title
+        ..achievementCount = 40;
+      await tester.pumpWidget(wide(CullCard(
+        card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:9'),
+        onSearch: () {},
+        fetchDetail: (_) async => false,
+      )));
+
+      final line = tester.renderObject<RenderParagraph>(find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().startsWith(title)));
+      expect(line.didExceedMaxLines, isFalse);
     });
   });
 }

@@ -2,38 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/services/home_dashboard.dart';
+import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/widgets/bigpicture/couch_home.dart';
 import 'package:rarm/widgets/bigpicture/couch_hero.dart';
+import 'package:rarm/widgets/bigpicture/cover_row.dart';
+import 'package:rarm/widgets/bigpicture/home_shelf.dart';
 
 RomResult _g(String path, String title) =>
-    RomResult(filePath: path, fileName: '$title.sfc')..gameTitle = title;
+    RomResult(filePath: path, fileName: '$title.sfc')
+      ..gameTitle = title
+      ..earnedAchievements = 3
+      ..achievementCount = 10;
 
-HomeDashboard _dashboardWithBothHeroes() => HomeDashboard(
-      spotlight: _g('/a.sfc', 'Alpha'),
-      beatSpotlight: _g('/b.sfc', 'Beta'),
-      continuePlaying: const [],
-      closestToMastery: const [],
-      popularUnplayed: const [],
-      stats: DashboardStats.empty,
-    );
+HomeDashboard _dashboard({List<RomResult> row = const []}) => HomeDashboard(
+  spotlight: _g('/a.sfc', 'Alpha'),
+  beatSpotlight: _g('/b.sfc', 'Beta'),
+  continuePlaying: row,
+  closestToMastery: const [],
+  popularUnplayed: const [],
+  stats: DashboardStats.empty,
+);
 
 void main() {
-  group('CouchHome hero banners', () {
-    Widget app() => MaterialApp(
-          home: Scaffold(
-            body: CouchHome(
-              dashboard: _dashboardWithBothHeroes(),
-              onOpen: (_) {},
-              onIgnore: (_) {},
-            ),
-          ),
-        );
+  void size(WidgetTester tester, Size s) {
+    tester.view.physicalSize = s;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+  }
 
+  Widget app({List<RomResult> row = const []}) => MaterialApp(
+    home: Scaffold(
+      body: CouchHome(
+        dashboard: _dashboard(row: row),
+        store: PlaylistStore(),
+        onOpen: (_) {},
+        onPlay: (_) {},
+        onDetails: (_) {},
+        onIgnore: (_) {},
+      ),
+    ),
+  );
+
+  group('CouchHome featured games', () {
     testWidgets('stack vertically on a phone-width screen', (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
+      size(tester, const Size(360, 800));
       await tester.pumpWidget(app());
 
       final heroes = find.byType(CouchHero);
@@ -44,12 +56,8 @@ void main() {
       expect(beatCenter.dy, lessThan(masteryCenter.dy));
     });
 
-    testWidgets('stay side by side on a wider compact screen',
-        (tester) async {
-      tester.view.physicalSize = const Size(700, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
+    testWidgets('stay side by side on a wider compact screen', (tester) async {
+      size(tester, const Size(700, 800));
       await tester.pumpWidget(app());
 
       final heroes = find.byType(CouchHero);
@@ -61,40 +69,119 @@ void main() {
     });
   });
 
-  group('couchFillTileWidth', () {
-    test('a wider row grows the tiles', () {
-      expect(CouchHome.couchFillTileWidth(1600),
-          greaterThan(CouchHome.couchFillTileWidth(1100)));
+  group('rows', () {
+    final games = [for (var i = 0; i < 12; i++) _g('/$i.sfc', 'Game $i')];
+
+    testWidgets(
+      'the desktop layout fits whole tiles and never scrolls sideways',
+      (tester) async {
+        size(tester, const Size(1210, 900)); // the page beside a 230 menu
+        await tester.pumpWidget(app(row: games));
+        await tester.pump();
+
+        expect(find.byType(CoverRow), findsNothing);
+        final shown = find.byType(HomeTile).evaluate().length;
+        expect(shown, lessThan(games.length));
+        // A full row's tiles stretch to end flush with the row.
+        final rowRight = tester.getTopRight(find.byType(HomeShelf)).dx;
+        expect(
+          tester.getTopRight(find.byType(HomeTile).last).dx,
+          moreOrLessEquals(rowRight, epsilon: 0.5),
+        );
+      },
+    );
+
+    testWidgets('a row with fewer games than slots keeps natural tiles', (
+      tester,
+    ) async {
+      size(tester, const Size(1210, 900));
+      await tester.pumpWidget(app(row: games.take(2).toList()));
+      await tester.pump();
+
+      expect(tester.getSize(find.byType(HomeTile).first).width,
+          HomeTile.naturalSize);
     });
 
-    test('a narrow window bottoms out at the floor', () {
-      // Too narrow to give six covers room: clamps to the minimum, the same
-      // size the compact layout uses.
-      expect(CouchHome.couchFillTileWidth(400),
-          CouchHome.couchFillTileWidth(100));
+    // Overflow stripes don't show in profile builds, so the test is the
+    // guard: the narrowest desktop, the board's window and a maximized one.
+    for (final width in [900.0, 1440.0, 2576.0]) {
+      testWidgets('lays out without overflow at $width wide', (tester) async {
+        size(tester, Size(width, 900));
+        await tester.pumpWidget(app(row: games));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the narrowest desktop window, beside the menu, still fits', (
+      tester,
+    ) async {
+      size(tester, const Size(900, 600));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                const SizedBox(width: 230),
+                Expanded(
+                  child: CouchHome(
+                    dashboard: HomeDashboard(
+                      spotlight: games[0],
+                      beatSpotlight: games[1],
+                      continuePlaying: games,
+                      closestToMastery: games,
+                      popularUnplayed: games,
+                      stats: DashboardStats.empty,
+                    ),
+                    store: PlaylistStore(),
+                    onOpen: (_) {},
+                    onPlay: (_) {},
+                    onDetails: (_) {},
+                    onIgnore: (_) {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(HomeShelf), findsNWidgets(3));
     });
 
-    test('a very wide window stops growing at the ceiling', () {
-      expect(CouchHome.couchFillTileWidth(5000),
-          CouchHome.couchFillTileWidth(3000));
+    testWidgets('a narrow window keeps the scrolling cover rows', (
+      tester,
+    ) async {
+      size(tester, const Size(700, 800));
+      await tester.pumpWidget(app(row: games));
+      expect(find.byType(CoverRow), findsOneWidget);
+      expect(find.byType(HomeShelf), findsNothing);
+    });
+  });
+
+  group('CouchHero.textWidthFor', () {
+    test('keeps the drawn 330 on the board and grows to 480 when wide', () {
+      expect(CouchHero.textWidthFor(528), 330);
+      expect(CouchHero.textWidthFor(700), greaterThan(330));
+      expect(CouchHero.textWidthFor(1100), 480);
+    });
+  });
+
+  group('HomeShelf.tilesFor', () {
+    // The board's row is 840 wide and holds seven tiles.
+    test('seven tiles fit the drawn row', () {
+      expect(HomeShelf.tilesFor(840), 7);
     });
 
-    // UiZoom hands a zoomed-in layout a viewport shrunk by the scale, then
-    // paints the result back up by it. Sizing from the logical width alone let
-    // the fixed tile chrome eat the difference, so covers came out smaller the
-    // further you zoomed in; they have to grow with the zoom like everything
-    // else in the app.
-    test('zoom grows covers instead of shrinking them', () {
-      const width = 1400.0;
-      final at100 = CouchHome.couchFillTileWidth(width);
-      final at125 = CouchHome.couchFillTileWidth(width / 1.25, scale: 1.25) * 1.25;
-      expect(at125, closeTo(at100 * 1.25, 0.01));
+    test('a tile more needs room for the tile and its gap', () {
+      final w = 7 * (HomeTile.naturalSize + HomeShelf.gap) - HomeShelf.gap;
+      expect(HomeShelf.tilesFor(w), 7);
+      expect(HomeShelf.tilesFor(w - 1), 6);
     });
 
-    test('a normal window lands strictly between floor and ceiling', () {
-      final mid = CouchHome.couchFillTileWidth(1400);
-      expect(mid, greaterThan(CouchHome.couchFillTileWidth(400)));
-      expect(mid, lessThan(CouchHome.couchFillTileWidth(5000)));
+    test('never drops below one', () {
+      expect(HomeShelf.tilesFor(10), 1);
     });
   });
 }

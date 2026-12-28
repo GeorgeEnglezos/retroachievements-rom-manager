@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../services/android_emulators.dart';
 import '../strings.dart';
+import '../theme/ui_tokens.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import 'ui/ui_focusable.dart';
 
 /// Android app picker: lists installed launchable apps (known emulators first)
@@ -37,43 +40,43 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final apps = _apps;
-    return AlertDialog(
-      title: const Text(SettingsStrings.appPickerTitle),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: apps == null
-            ? const SizedBox(
-                height: 80, child: Center(child: CircularProgressIndicator()))
-            : apps.isEmpty
-                ? const Text(SettingsStrings.noApps)
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: apps.length,
-                    itemBuilder: (_, i) {
-                      final app = apps[i];
-                      return UiFocusZoom(
+    final ui = context.ui;
+    return UiDialog(
+      title: SettingsStrings.appPickerTitle,
+      actions: [
+        UiButton(
+          label: SettingsStrings.cancel,
+          variant: UiButtonVariant.secondary,
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+      // A plain column: the dialog already scrolls its content.
+      child: apps == null
+          ? const SizedBox(
+              height: 80, child: Center(child: CircularProgressIndicator()))
+          : apps.isEmpty
+              ? const Text(SettingsStrings.noApps)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final app in apps)
+                      UiFocusZoom(
                         child: ListTile(
                           dense: true,
-                          leading: Icon(app.known
-                              ? Icons.videogame_asset
-                              : Icons.android),
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                              app.known
+                                  ? Icons.videogame_asset
+                                  : Icons.android,
+                              color: ui.text),
                           title: Text(app.label),
                           subtitle: Text(app.package,
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                           onTap: () => Navigator.pop(context, app),
                         ),
-                      );
-                    },
-                  ),
-      ),
-      actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(SettingsStrings.cancel),
-          ),
-        ),
-      ],
+                      ),
+                  ],
+                ),
     );
   }
 }

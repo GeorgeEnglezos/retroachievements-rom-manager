@@ -19,7 +19,7 @@ class UiPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: ui.trough,
         borderRadius: ui.roundLg,
-        border: Border.all(color: ui.border, width: ui.borderWidth),
+        border: Border.all(color: ui.hairline, width: ui.borderWidth),
         boxShadow: ui.shadow(),
       ),
       child: DefaultTextStyle(

@@ -1,0 +1,202 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rarm/services/new_files_notice.dart';
+import 'package:rarm/services/scan_progress.dart';
+import 'package:rarm/services/side_menu.dart';
+import 'package:rarm/services/update_check.dart';
+import 'package:rarm/widgets/app_shell.dart';
+import 'package:rarm/widgets/side_menu.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    ScanProgress.instance.stop();
+    newFilesNoticeListenable.value = null;
+    sideMenuHiddenListenable.value = false;
+  });
+  tearDown(() {
+    ScanProgress.instance.stop();
+    newFilesNoticeListenable.value = null;
+    sideMenuHiddenListenable.value = false;
+  });
+
+  Future<void> pumpMenu(
+    WidgetTester tester, {
+    List<int> nav = kCleaningNav,
+    ReleaseUpdate? update,
+    VoidCallback? onDismissUpdate,
+    ValueChanged<int>? onSelect,
+    int active = 0,
+    Size size = const Size(900, 600),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              SideMenu(
+                dests: kShellDests,
+                nav: nav,
+                active: active,
+                onSelect: onSelect ?? (_) {},
+                version: 'v9.9.9+1',
+                update: update,
+                onDismissUpdate: onDismissUpdate ?? () {},
+              ),
+              const Expanded(child: SizedBox()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('cleaning shows both groups; gaming keeps the reduced set', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    for (final t in [
+      'Play',
+      'Home',
+      'Library',
+      'Play next',
+      'Maintenance',
+      'Cull',
+      'Storage',
+      'Logs',
+      'Settings',
+      'v9.9.9+1',
+    ]) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+
+    await pumpMenu(tester, nav: kGamingNav);
+    for (final t in ['Maintenance', 'Cull', 'Storage', 'Logs']) {
+      expect(find.text(t), findsNothing, reason: t);
+    }
+    expect(find.text('Settings'), findsOneWidget);
+  });
+
+  testWidgets('tapping an item reports its destination index', (tester) async {
+    int? picked;
+    await pumpMenu(tester, onSelect: (i) => picked = i);
+    await tester.tap(find.text('Storage'));
+    expect(picked, 4);
+    await tester.tap(find.text('Settings'));
+    expect(picked, 6);
+  });
+
+  testWidgets('the Ctrl+B button hides the menu', (tester) async {
+    await pumpMenu(tester);
+    await tester.tap(find.text('Ctrl+B'));
+    await tester.pump();
+    expect(sideMenuHiddenListenable.value, isTrue);
+  });
+
+  testWidgets('with nothing active the notices stack is absent', (
+    tester,
+  ) async {
+    await pumpMenu(tester);
+    expect(find.byType(SideMenuNotices), findsOneWidget);
+    expect(find.text('Updating library'), findsNothing);
+    expect(find.textContaining('new files'), findsNothing);
+    expect(find.textContaining('is out'), findsNothing);
+  });
+
+  testWidgets('library update shows its count, step and a working Cancel', (
+    tester,
+  ) async {
+    var cancels = 0;
+    ScanProgress.instance.publish(
+      running: true,
+      value: 41 / 74,
+      done: 41,
+      total: 74,
+      label: 'System 3 of 12: Test Console',
+      onCancel: () => cancels++,
+    );
+    await pumpMenu(tester);
+
+    expect(find.text('Updating library'), findsOneWidget);
+    expect(find.text('41/74'), findsOneWidget);
+    expect(find.text('System 3 of 12: Test Console'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(cancels, 1);
+    expect(find.text('Cancelling…'), findsOneWidget);
+
+    ScanProgress.instance.stop();
+    await tester.pump();
+    expect(find.text('Updating library'), findsNothing);
+  });
+
+  testWidgets('new files offer fetches from the menu', (tester) async {
+    var fetched = 0;
+    newFilesNoticeListenable.value = (count: 37, onFetch: () => fetched++);
+    await pumpMenu(tester);
+
+    expect(
+      find.textContaining('37 new files found since the last scan.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Fetch'));
+    expect(fetched, 1);
+  });
+
+  testWidgets('a newer release can be dismissed', (tester) async {
+    var dismissed = 0;
+    await pumpMenu(
+      tester,
+      update: const ReleaseUpdate(
+        version: '1.5.0',
+        url: 'https://example.test/release',
+      ),
+      onDismissUpdate: () => dismissed++,
+    );
+
+    expect(find.textContaining('Version 1.5.0 is out.'), findsOneWidget);
+    expect(find.text('Get update'), findsOneWidget);
+    await tester.tap(find.byTooltip('Skip this version'));
+    expect(dismissed, 1);
+  });
+
+  testWidgets('all three notices fit a short desktop window', (tester) async {
+    ScanProgress.instance.publish(
+      running: true,
+      value: 0.5,
+      done: 1,
+      total: 2,
+      label: 'Step text',
+    );
+    newFilesNoticeListenable.value = (count: 3, onFetch: () {});
+    await pumpMenu(
+      tester,
+      size: const Size(900, 600),
+      update: const ReleaseUpdate(
+        version: '1.5.0',
+        url: 'https://example.test/release',
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Updating library'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+  });
+
+  // Grey on the selected fill was unreadable, so the version takes the same
+  // ink as the Settings label once Settings is the open page.
+  testWidgets('the version reads in the selected ink on Settings', (
+    tester,
+  ) async {
+    Color? ink(String text) => tester.widget<Text>(find.text(text)).style?.color;
+    await pumpMenu(tester, active: 6);
+    expect(ink('v9.9.9+1'), ink('Settings'));
+
+    await pumpMenu(tester);
+    expect(ink('v9.9.9+1'), isNot(ink('Settings')));
+  });
+}

@@ -24,6 +24,9 @@ void main() {
     run.tick();
     expect(ScanProgress.instance.value, 0.5);
     expect(run.done, 2);
+    // The side menu prints the count beside its bar ("2/4").
+    expect(ScanProgress.instance.done, 2);
+    expect(ScanProgress.instance.total, 4);
   });
 
   test('addTotal grows the denominator across folders', () {

@@ -9,6 +9,7 @@ import '../services/console_map.dart';
 import '../services/emulator_catalog.dart';
 import '../services/emulator_store.dart';
 import '../services/library.dart';
+import '../services/library_folder.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
 import '../strings.dart';
@@ -165,11 +166,15 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final root = libraryFolderListenable.value;
     // The inventory sits beside (or above) the systems it feeds: add an
-    // emulator here and it drops straight into their dropdowns.
+    // emulator there and it drops straight into their dropdowns.
     final emulators = EmulatorSettingsSection(onChanged: _refresh);
     final systems = UiCollapsibleCard(
       title: SettingsStrings.systems,
+      note: data == null || root == null
+          ? null
+          : SettingsStrings.systemsNote(data.rows.length, root),
       description: SettingsStrings.systemsHelp,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,36 +196,51 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                // As many cards per row as still clear ~390px each; the
-                // dropdowns and the args field need that width to stay readable.
+                // As many cards per row as still clear ~440px each: the
+                // label column plus a Console dropdown wide enough for its
+                // longest auto-detect label ("Auto-detect (PlayStation
+                // Portable)") in full.
                 const gap = 16.0;
-                final columns = ((constraints.maxWidth + gap) ~/ 408).clamp(
-                  1,
-                  99,
-                );
-                final width =
-                    (constraints.maxWidth - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
+                final columns =
+                    ((constraints.maxWidth + gap) ~/ (440 + gap)).clamp(1, 99);
+                final cards = [
+                  for (final row in data.rows)
+                    _SystemCard(
+                      key: ValueKey(row.folder),
+                      row: row,
+                      emulators: data.emulators,
+                      connection: row.consoleId == null
+                          ? null
+                          : data.connections[row.consoleId],
+                      shared: data.sharedConsoleIds.contains(row.consoleId),
+                      consoleItems: _consoleItems,
+                      onConsoleChanged: (v) => _setConsole(row.folder, v),
+                      onEmulatorChanged: (v) =>
+                          _setEmulator(row.consoleId!, v),
+                    ),
+                ];
+                // Rows of equal-height cards, so a card with a note does not
+                // leave its neighbour short.
+                return Column(
                   children: [
-                    for (final row in data.rows)
-                      SizedBox(
-                        width: width,
-                        child: _SystemCard(
-                          key: ValueKey(row.folder),
-                          row: row,
-                          emulators: data.emulators,
-                          connection: row.consoleId == null
-                              ? null
-                              : data.connections[row.consoleId],
-                          shared: data.sharedConsoleIds.contains(row.consoleId),
-                          consoleItems: _consoleItems,
-                          onConsoleChanged: (v) => _setConsole(row.folder, v),
-                          onEmulatorChanged: (v) =>
-                              _setEmulator(row.consoleId!, v),
+                    for (var i = 0; i < cards.length; i += columns) ...[
+                      if (i > 0) const SizedBox(height: gap),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var j = i; j < i + columns; j++) ...[
+                              if (j > i) const SizedBox(width: gap),
+                              Expanded(
+                                child: j < cards.length
+                                    ? cards[j]
+                                    : const SizedBox.shrink(),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
+                    ],
                   ],
                 );
               },
@@ -230,20 +250,21 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Side by side from 1100px; Systems keeps 2/3 for its card grid.
+        // Side by side from 1100px; the emulator list keeps a fixed column
+        // and the systems take the rest.
         if (constraints.maxWidth >= 1100) {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: emulators),
-              const SizedBox(width: 24),
-              Expanded(flex: 2, child: systems),
+              Expanded(child: systems),
+              const SizedBox(width: 20),
+              SizedBox(width: 340, child: emulators),
             ],
           );
         }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [emulators, const SizedBox(height: 24), systems],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [emulators, const SizedBox(height: 20), systems],
         );
       },
     );
@@ -280,157 +301,171 @@ class _SystemCard extends StatelessWidget {
     final ui = context.ui;
     final consoleId = row.consoleId;
     final s = row.summary;
+    final note = ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    // Emulator connections are keyed by console, so a folder with no console
+    // has nothing to connect yet; its rows show, disabled, with the reason.
+    final connectable = consoleId != null && emulators.isNotEmpty;
     return UiCard(
       padding: const EdgeInsets.all(14),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _LogoTile(consoleId: consoleId),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            children: [
+              _LogoTile(consoleId: consoleId),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        row.folder,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    if (consoleId != null &&
-                        !ConsoleMap.isRaSupported(consoleId))
-                      UiBadge(label: SettingsStrings.noRetroAchievements, color: ui.muted),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  SettingsStrings.systemStats(
-                    s.titles,
-                    formatBytes(s.totalSizeBytes),
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                _LabelledField(
-                  label: SettingsStrings.consoleLabel,
-                  child: UiFocusZoom(
-                    child: DropdownButton<int?>(
-                      key: Key('console-${row.folder}'),
-                      isExpanded: true,
-                      isDense: true,
-                      value: row.override,
-                      hint: Text(
-                        SettingsStrings.consoleAuto(_detectedLabel),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onChanged: onConsoleChanged,
-                      items: [
-                        DropdownMenuItem<int?>(
-                          value: null,
-                          child: UiFocusZoom(
-                            child: Text(
-                              SettingsStrings.consoleAutoDetect(_detectedLabel),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          row.folder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                              fontSize: 16, fontWeight: FontWeight.w600),
                         ),
-                        for (final e in consoleItems)
-                          DropdownMenuItem<int?>(
-                            value: e.key,
-                            child: UiFocusZoom(
-                              child: Text(
-                                e.value,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
+                        if (consoleId != null &&
+                            !ConsoleMap.isRaSupported(consoleId))
+                          UiBadge(
+                              label: SettingsStrings.noRetroAchievements,
+                              color: ui.muted),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (consoleId == null)
-                  Text(
-                    SettingsStrings.pickConsoleFirst,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  )
-                else ...[
-                  _LabelledField(
-                    label: SettingsStrings.emulatorLabel,
-                    child: emulators.isEmpty
-                        ? Text(
-                            SettingsStrings.noEmulatorsAdded,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          )
-                        : UiFocusZoom(
-                            child: DropdownButton<String?>(
-                              key: Key('emulator-${row.folder}'),
-                              isExpanded: true,
-                              isDense: true,
-                              value:
-                                  emulators.any(
-                                    (e) => e.id == connection?.emulatorId,
-                                  )
-                                  ? connection!.emulatorId
-                                  : null,
-                              hint: const Text(SettingsStrings.emulatorNotSet),
-                              onChanged: onEmulatorChanged,
-                              items: [
-                                const DropdownMenuItem<String?>(
-                                  value: null,
-                                  child: UiFocusZoom(child: Text(SettingsStrings.emulatorNotSet)),
-                                ),
-                                for (final e in emulators)
-                                  DropdownMenuItem<String?>(
-                                    value: e.id,
-                                    child: UiFocusZoom(child: Text(e.name)),
-                                  ),
-                              ],
-                            ),
-                          ),
-                  ),
-                  // Emulator connections are keyed by console, not by folder,
-                  // so folders mapped to the same console cannot differ. Say so
-                  // rather than letting one card silently change another.
-                  if (shared)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        SettingsStrings.sharedConsole,
-                        style: Theme.of(context).textTheme.bodySmall,
+                    Text(
+                      SettingsStrings.systemStats(
+                        s.totalGames,
+                        formatBytes(s.totalSizeBytes),
                       ),
+                      style: note.copyWith(fontSize: 14),
                     ),
-                  // Args are desktop-only; Android launches via intent.
-                  if (connection != null && !Platform.isAndroid)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: AutoSaveTextField(
-                        key: ValueKey('sysargs-$consoleId'),
-                        value: connection!.args,
-                        label: SettingsStrings.argumentsLabel,
-                        onSave: (v) => EmulatorStore.setConnection(
-                          consoleId,
-                          connection!.emulatorId,
-                          v,
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _LabelledField(
+            label: SettingsStrings.consoleLabel,
+            child: _Box(
+              child: UiFocusZoom(
+                child: DropdownButton<int?>(
+                  key: Key('console-${row.folder}'),
+                  isExpanded: true,
+                  value: row.override,
+                  hint: Text(
+                    SettingsStrings.consoleAutoDetect(_detectedLabel),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: ui.text),
+                  ),
+                  onChanged: onConsoleChanged,
+                  items: [
+                    DropdownMenuItem<int?>(
+                      value: null,
+                      child: UiFocusZoom(
+                        child: Text(
+                          SettingsStrings.consoleAutoDetect(_detectedLabel),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
-                ],
-              ],
+                    for (final e in consoleItems)
+                      DropdownMenuItem<int?>(
+                        value: e.key,
+                        child: UiFocusZoom(
+                          child: Text(
+                            e.value,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
+          const SizedBox(height: 8),
+          _LabelledField(
+            label: SettingsStrings.emulatorLabel,
+            child: _Box(
+              enabled: connectable,
+              child: UiFocusZoom(
+                child: DropdownButton<String?>(
+                  key: Key('emulator-${row.folder}'),
+                  isExpanded: true,
+                  value: emulators.any((e) => e.id == connection?.emulatorId)
+                      ? connection!.emulatorId
+                      : null,
+                  hint: Text(
+                    emulators.isEmpty
+                        ? SettingsStrings.noEmulatorsAdded
+                        : SettingsStrings.emulatorNotSet,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: connectable ? ui.text : ui.muted),
+                  ),
+                  onChanged: connectable ? onEmulatorChanged : null,
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: UiFocusZoom(
+                          child: Text(SettingsStrings.emulatorNotSet)),
+                    ),
+                    for (final e in emulators)
+                      DropdownMenuItem<String?>(
+                        value: e.id,
+                        child: UiFocusZoom(child: Text(e.name)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Args are desktop-only; Android launches via intent.
+          if (!Platform.isAndroid) ...[
+            const SizedBox(height: 8),
+            _LabelledField(
+              label: SettingsStrings.argumentsRowLabel,
+              child: connection == null || consoleId == null
+                  ? const TextField(
+                      enabled: false,
+                      decoration: InputDecoration(
+                          hintText: SettingsStrings.argumentsHint),
+                    )
+                  : AutoSaveTextField(
+                      key: ValueKey('sysargs-$consoleId'),
+                      value: connection!.args,
+                      label: SettingsStrings.argumentsHint,
+                      onSave: (v) => EmulatorStore.setConnection(
+                        consoleId,
+                        connection!.emulatorId,
+                        v,
+                      ),
+                    ),
+            ),
+          ],
+          // Connections are keyed by console, not by folder, so folders mapped
+          // to the same console cannot differ. Say so rather than letting one
+          // card silently change another.
+          if (consoleId == null)
+            _LabelledField(
+              child: Text(SettingsStrings.pickConsoleFirst, style: note),
+            )
+          else if (shared)
+            _LabelledField(
+              child: Text(SettingsStrings.sharedConsole, style: note),
+            ),
         ],
       ),
     );
   }
 }
 
-/// The console logo on the light backdrop full-colour logos need, in both
-/// themes (same trick [ConsoleCard] uses).
+/// The console logo on the light backdrop full-colour logos need, in every
+/// theme (same trick [ConsoleCard] uses).
 class _LogoTile extends StatelessWidget {
   final int? consoleId;
 
@@ -445,37 +480,68 @@ class _LogoTile extends StatelessWidget {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: ui.cardSurface,
-        borderRadius: ui.roundSm,
-        border: Border.all(color: ui.border, width: ui.borderWidth),
+        borderRadius: ui.roundMd,
+        border: Border.all(color: ui.hairline, width: ui.borderWidth),
       ),
       child: Theme(
-        data: uiTheme(UiTokens.light),
+        data: uiTheme(UiTokens.standard),
         child: ConsoleLogo(consoleId: consoleId),
       ),
     );
   }
 }
 
-/// A small caps label above its control, so the two dropdowns on a card read
-/// as a form rather than two anonymous rows.
+/// A grey label column at the left and its control filling the rest, so the
+/// rows of a card line up as a form. With no [label] the child just sits in
+/// the control column (a note under the controls).
 class _LabelledField extends StatelessWidget {
-  final String label;
+  final String? label;
   final Widget child;
 
-  const _LabelledField({required this.label, required this.child});
+  const _LabelledField({required this.child, this.label});
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: ui.labelCaps.copyWith(fontSize: 10, color: ui.muted),
-        ),
-        child,
-      ],
+    return Padding(
+      padding: EdgeInsets.only(top: label == null ? 8 : 0),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 78,
+            child: label == null
+                ? null
+                : Text(label!,
+                    style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// The 36px control box a bare [DropdownButton] sits in. Dimmed when
+/// [enabled] is false.
+class _Box extends StatelessWidget {
+  final Widget child;
+  final bool enabled;
+
+  const _Box({required this.child, this.enabled = true});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.only(left: 12, right: 6),
+      decoration: BoxDecoration(
+        color: ui.surface,
+        borderRadius: ui.roundMd,
+        border: Border.all(
+            color: enabled ? ui.border : ui.hairline, width: ui.borderWidth),
+      ),
+      child: DropdownButtonHideUnderline(child: child),
     );
   }
 }

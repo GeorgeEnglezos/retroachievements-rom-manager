@@ -12,6 +12,7 @@ import 'package:rarm/main.dart' as app;
 import 'package:rarm/services/pref_keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'demo_paths.dart';
 import 'demo_ra.dart';
 
 /// Screenshot mode: the real app showing your real, already-fetched library
@@ -34,7 +35,7 @@ Future<void> main() async {
     Platform.environment['PUBLIC'] ?? Directory.systemTemp.path,
     'RARM Demo',
   );
-  PathProviderPlatform.instance = _DemoPaths(root);
+  PathProviderPlatform.instance = DemoPaths(root);
 
   final data =
       jsonDecode(
@@ -176,24 +177,4 @@ void _placeholder(String path, int size) {
   final raf = file.openSync(mode: FileMode.append);
   raf.truncateSync(size);
   raf.closeSync();
-}
-
-class _DemoPaths extends PathProviderPlatform {
-  final String root;
-  _DemoPaths(this.root);
-
-  // Created on demand: the app assumes these exist, as the real ones do.
-  Future<String?> _dir(String name) async =>
-      (await Directory(p.join(root, name)).create(recursive: true)).path;
-
-  @override
-  Future<String?> getApplicationSupportPath() => _dir('support');
-  @override
-  Future<String?> getApplicationDocumentsPath() => _dir('documents');
-  @override
-  Future<String?> getApplicationCachePath() => _dir('cache');
-  @override
-  Future<String?> getTemporaryPath() => _dir('temp');
-  @override
-  Future<String?> getDownloadsPath() => _dir('downloads');
 }

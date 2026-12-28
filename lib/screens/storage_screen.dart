@@ -19,6 +19,7 @@ import '../services/storage_scanner.dart';
 import '../services/storage_treemap.dart' show TreemapItem;
 import '../theme/ui_tokens.dart';
 import '../widgets/folder_card.dart' show ConsoleLogoPlate;
+import '../widgets/page_header.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_panel.dart';
@@ -44,14 +45,17 @@ class _Level {
 /// cached [FolderStats]. Tapping a row walks that folder one level down and
 /// pushes a new list level.
 class StorageScreen extends StatefulWidget {
-  const StorageScreen({super.key});
+  // Injected by tests; the app uses the shared instance.
+  final Library? library;
+
+  const StorageScreen({super.key, this.library});
 
   @override
   State<StorageScreen> createState() => _StorageScreenState();
 }
 
 class _StorageScreenState extends State<StorageScreen> {
-  final Library _lib = Library.instance;
+  late final Library _lib = widget.library ?? Library.instance;
   final _playlists = PlaylistStore();
   final List<_Level> _stack = [];
   // Console id per root-level system path → its bundled logo (left gutter).
@@ -189,7 +193,7 @@ class _StorageScreenState extends State<StorageScreen> {
       setState(() {
         _drilling = false;
         final title = _stack.length == 1 ? _systemName(item.path!) : item.label;
-        _stack.add(_Level(title.toUpperCase(), kids));
+        _stack.add(_Level(title, kids));
       });
     } else {
       setState(() => _drilling = false);
@@ -230,37 +234,60 @@ class _StorageScreenState extends State<StorageScreen> {
     _reloadIfFiltersChanged();
   }
 
-  // Tappable breadcrumb path + the current level's total size. Every crumb but
-  // the last jumps back to that level; the size reflects the live item list, so
-  // it drops as rows are deleted.
+  // The row over the list: Back once drilled in, the tappable breadcrumb
+  // path, the root's hint and the current level's total size. Every crumb but
+  // the last jumps back to that level; the size reflects the live item list,
+  // so it drops as rows are deleted.
   Widget _breadcrumb(_Level level) {
-    return Row(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < _stack.length; i++) ...[
-                  if (i > 0) const Text(CommonStrings.pathSep),
-                  _crumb(i),
+    final ui = context.ui;
+    return SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          if (_stack.length > 1) ...[
+            UiButton(
+              label: StorageStrings.back,
+              icon: Icons.arrow_back,
+              variant: UiButtonVariant.secondary,
+              onPressed: _back,
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < _stack.length; i++) ...[
+                    if (i > 0)
+                      Text(CommonStrings.pathSep,
+                          style: ui.body.copyWith(color: ui.muted)),
+                    _crumb(i),
+                  ],
+                  if (_stack.length == 1) ...[
+                    const SizedBox(width: 12),
+                    Text(StorageStrings.largestFirst,
+                        style: ui.body.copyWith(color: ui.muted)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(formatBytes(level.total)),
-      ],
+          const SizedBox(width: 8),
+          Text(formatBytes(level.total),
+              style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+        ],
+      ),
     );
   }
 
   Widget _crumb(int i) {
+    final ui = context.ui;
     final isLast = i == _stack.length - 1;
     final text = Text(
       _stack[i].title,
-      style: TextStyle(
-        fontWeight: isLast ? FontWeight.bold : FontWeight.normal,
+      style: ui.body.copyWith(
+        fontWeight: isLast ? FontWeight.w600 : FontWeight.w400,
         decoration: isLast ? null : TextDecoration.underline,
       ),
     );
@@ -273,156 +300,408 @@ class _StorageScreenState extends State<StorageScreen> {
     );
   }
 
-  // Per system: how many raw disc images, their size, and the rough saving if
-  // converted. Advice only; nothing is converted here.
-  Widget _compressionAdvisor() {
-    final ui = context.ui;
-    final lines = <String>[
-      for (final MapEntry(key: path, value: a) in _discAdvice.entries)
-        if (DiscFormats.compressTargetFor(_consoleIds[path]) case final t?)
-          StorageStrings.compressionRow(
-                _systemName(path),
-                a.games,
-                formatBytes(a.bytes),
-                t == DiscTarget.chd ? StorageStrings.chd : StorageStrings.rvz,
-                formatBytes(t.estimatedSaving(a.bytes)),
-              ) +
-              (_consoleIds[path] == DiscFormats.wiiConsoleId
-                  ? StorageStrings.wiiRvzNote
-                  : ''),
-    ];
-    // Scrolls inside the panel so a long list never squeezes the rows below.
-    return UiPanel(
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(StorageStrings.compressionTitle, style: ui.labelCaps),
-            const SizedBox(height: 6),
-            if (lines.isEmpty) const Text(StorageStrings.noUncompressedDiscs),
-            for (final line in lines) Text(line),
-          ],
-        ),
-      ),
-    );
-  }
-
   // The row's thumbnail: console logo for a root system folder, the matched
   // game's RA icon for a file, and a plain glyph for everything else, so every
   // row keeps the same slot filled and the titles stay on one line.
   Widget _leadingFor(TreemapItem it,
       {required bool isRoot, required bool isFile}) {
     if (isRoot && it.path != null) {
-      return Center(child: ConsoleLogoPlate(consoleId: _consoleIds[it.path]));
+      return ConsoleLogoPlate(
+          consoleId: _consoleIds[it.path], width: 56, height: 32, outlined: true);
     }
     if (isFile) {
       final rom = _fileRoms[it.path];
       if (rom != null &&
           rom.status == RomStatus.supported &&
           rom.imageIcon != null) {
-        return RaImage(
-          url: raImageUrl(rom.imageIcon!),
-          fit: BoxFit.cover,
-          borderRadius: context.ui.roundMd,
+        return Center(
+          child: SizedBox.square(
+            dimension: 32,
+            child: RaImage(
+              url: raImageUrl(rom.imageIcon!),
+              fit: BoxFit.cover,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
         );
       }
-      return _Glyph(Icons.videogame_asset_outlined);
+      return const _Glyph(Icons.videogame_asset_outlined);
     }
-    return _Glyph(Icons.folder_outlined);
+    return const _Glyph(Icons.folder_outlined);
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    if (_loading) return const Center(child: CircularProgressIndicator());
-
-    final level = _stack.last;
-    if (level.items.every((i) => i.bytes == 0)) {
-      return Center(
+    final Widget body;
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_stack.last.items.every((i) => i.bytes == 0)) {
+      body = Center(
         child: Text(StorageStrings.noScannedSizes,
-            style: ui.labelCaps),
+            style: ui.body.copyWith(color: ui.muted)),
       );
+    } else {
+      body = _levelView(_stack.last);
     }
+    if (!context.hasSideMenuLayout) return body;
+    final root = _stack.isEmpty ? null : _stack.first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: ShellStrings.navStorage,
+          subtitle: root == null || root.total == 0
+              ? null
+              : StorageStrings.headerSummary(
+                  formatBytes(root.total), root.items.length),
+        ),
+        Expanded(child: body),
+      ],
+    );
+  }
 
+  Widget _levelView(_Level level) {
+    final ui = context.ui;
     final isRoot = _stack.length == 1;
-    final denom = level.total == 0 ? 1 : level.total;
+    // Bars measure against the biggest row (board Y-11: the first one is
+    // full), not the level total, so the largest systems' bars stay readable.
+    final biggest = level.items.fold(0, (m, it) => it.bytes > m ? it.bytes : m);
+    final denom = biggest == 0 ? 1 : biggest;
     final rows = <RomRow>[];
     final leadings = <Widget>[];
     for (final it in level.items) {
       final isFile = it.isFile;
+      final system = isRoot && it.path != null ? _systemName(it.path!) : null;
+      // A renamed system names its folder beside the display name.
+      final folder = system == null ? null : p.basename(it.path!);
       rows.add(RomRow.fromTreemap(it,
           fraction: it.bytes / denom,
           isFolder: !isFile,
-          title: isRoot && it.path != null ? _systemName(it.path!) : null,
+          title: system,
+          subtitle: folder != null &&
+                  folder.toLowerCase() != system!.toLowerCase()
+              ? folder
+              : null,
           onTap: it.path == null
               ? null
               : (isFile ? () => _openFile(it.path!) : () => _drill(it))));
       leadings.add(_leadingFor(it, isRoot: isRoot, isFile: isFile));
     }
+    final advice = compressionAdvice(_discAdvice, _consoleIds);
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: LayoutBuilder(builder: (context, box) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (_stack.length > 1) ...[
-                UiButton(
-                  label: StorageStrings.back,
-                  icon: Icons.arrow_back,
-                  variant: UiButtonVariant.secondary,
-                  onPressed: _back,
+    return LayoutBuilder(builder: (context, box) {
+      // The advisor stands beside the list when the window has room for both,
+      // above it otherwise (capped so short screens keep room for the list).
+      final aside = isRoot && box.maxWidth >= 900;
+      final wide = context.hasSideMenuLayout;
+      final list = Padding(
+        padding: wide
+            ? const EdgeInsets.fromLTRB(29, 16, 24, 0)
+            : const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
+              child: _breadcrumb(level),
+            ),
+            if (isRoot && !aside) ...[
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: box.maxHeight / 3),
+                child: UiPanel(
+                  child: _CompressionAdvisor(
+                    rows: advice,
+                    nameFor: _systemName,
+                    consoleIds: _consoleIds,
+                  ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: UiPanel(child: _breadcrumb(level)),
               ),
             ],
-          ),
-          if (isRoot) ...[
-            const SizedBox(height: 12),
-            // Capped so short (landscape phone) screens keep room for the list.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: box.maxHeight / 3),
-              child: _compressionAdvisor(),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Stack(
+                children: [
+                  RomListView(
+                    rows: rows,
+                    leadings: leadings,
+                    display: RowDisplay.storage,
+                    store: _playlists,
+                    enableSelection: true,
+                    onDeleteRow: (r) => _lib.deleteRom(r.filePath!),
+                    onRowsRemoved: (removed) => setState(() {
+                      final paths = removed.map((r) => r.filePath).toSet();
+                      level.items.removeWhere((it) => paths.contains(it.path));
+                    }),
+                  ),
+                  if (_drilling)
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: ui.background.withValues(alpha: 0.7),
+                        child:
+                            const Center(child: CircularProgressIndicator()),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
-          const SizedBox(height: 12),
-          Expanded(
-            child: Stack(
-              children: [
-                RomListView(
-                  rows: rows,
-                  leadings: leadings,
-                  display: RowDisplay.storage,
-                  store: _playlists,
-                  enableSelection: true,
-                  onDeleteRow: (r) => _lib.deleteRom(r.filePath!),
-                  onRowsRemoved: (removed) => setState(() {
-                    final paths = removed.map((r) => r.filePath).toSet();
-                    level.items.removeWhere((it) => paths.contains(it.path));
-                  }),
-                ),
-                if (_drilling)
-                  Positioned.fill(
-                    child: ColoredBox(
-                      color: context.ui.background.withValues(alpha: 0.7),
-                      child: const Center(child: CircularProgressIndicator()),
-                    ),
-                  ),
-              ],
+        ),
+      );
+      if (!aside) return list;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: list),
+          Container(
+            width: 400,
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+            decoration: BoxDecoration(
+              color: ui.surface,
+              border: Border(left: BorderSide(color: ui.hairline)),
+            ),
+            child: _CompressionAdvisor(
+              rows: advice,
+              nameFor: _systemName,
+              consoleIds: _consoleIds,
+              fill: true,
             ),
           ),
         ],
-      )),
+      );
+    });
+  }
+}
+
+/// Per system: how many raw disc images, their size, the format to convert
+/// to and the rough saving, under the library-wide total. Advice only;
+/// nothing is converted here. [fill] lays it out for the full-height side
+/// panel, with the estimates note pinned to the bottom.
+class _CompressionAdvisor extends StatelessWidget {
+  final List<CompressionAdvice> rows;
+  final String Function(String path) nameFor;
+  final Map<String, int?> consoleIds;
+  final bool fill;
+
+  const _CompressionAdvisor({
+    required this.rows,
+    required this.nameFor,
+    required this.consoleIds,
+    this.fill = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final saving = rows.fold(0, (s, r) => s + r.saving);
+    final games = rows.fold(0, (s, r) => s + r.games);
+    final widest = rows.fold(0, (m, r) => r.bytes > m ? r.bytes : m);
+    final muted = ui.body.copyWith(color: ui.muted);
+    final note = Container(
+      padding: const EdgeInsets.only(top: 14),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
+      ),
+      child: Text(StorageStrings.estimates,
+          style: ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted)),
+    );
+    final top = <Widget>[
+      Text(StorageStrings.compressionTitle,
+          style: ui.body.copyWith(
+              fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 6),
+      Text(StorageStrings.compressionHint, style: muted),
+      const SizedBox(height: 18),
+      if (rows.isEmpty)
+        Text(StorageStrings.noUncompressedDiscs, style: muted)
+      else ...[
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+                horizontal: BorderSide(color: ui.hairline)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(formatBytes(saving),
+                  style: ui.mono.copyWith(
+                      fontSize: 34,
+                      height: 38 / 34,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.68)),
+              Text(StorageStrings.couldBeFreed(rows.length, games),
+                  style: muted),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 18,
+                runSpacing: 4,
+                children: [
+                  _Legend(color: ui.trough, label: StorageStrings.sizeAfter),
+                  _Legend(color: ui.progress, label: StorageStrings.spaceSaved),
+                ],
+              ),
+            ],
+          ),
+        ),
+        for (var i = 0; i < rows.length; i++)
+          _AdviceRow(
+            row: rows[i],
+            name: nameFor(rows[i].path),
+            consoleId: consoleIds[rows[i].path],
+            widest: widest,
+            last: i == rows.length - 1,
+          ),
+      ],
+    ];
+    if (!fill) {
+      return SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [...top, const SizedBox(height: 14), note],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: top,
+            ),
+          ),
+        ),
+        note,
+      ],
     );
   }
 }
 
-/// Stand-in thumbnail for a row with no picture of its own: a glyph on the
-/// raised surface, so the slot reads as filled rather than missing.
+class _Legend extends StatelessWidget {
+  final Color color;
+  final String label;
+  const _Legend({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(2)),
+        ),
+        const SizedBox(width: 7),
+        Text(label, style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
+      ],
+    );
+  }
+}
+
+/// One system in the advisor: its logo, name and saving, what it holds and
+/// the target format, and a bar of its size (after converting, then saved)
+/// against the biggest system's.
+class _AdviceRow extends StatelessWidget {
+  final CompressionAdvice row;
+  final String name;
+  final int? consoleId;
+  final int widest;
+  final bool last;
+
+  const _AdviceRow({
+    required this.row,
+    required this.name,
+    required this.consoleId,
+    required this.widest,
+    required this.last,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
+    final scale = widest == 0 ? 0.0 : row.bytes / widest;
+    final savedShare = row.bytes == 0 ? 0.0 : row.saving / row.bytes;
+    final detail = StorageStrings.compressionRow(
+          row.games,
+          formatBytes(row.bytes),
+          row.target == DiscTarget.chd ? StorageStrings.chd : StorageStrings.rvz,
+        ) +
+        (consoleId == DiscFormats.wiiConsoleId ? StorageStrings.wiiRvzNote : '');
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        border: last
+            ? null
+            : Border(bottom: BorderSide(color: ui.hairline)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConsoleLogoPlate(
+              consoleId: consoleId, width: 56, height: 32, outlined: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: strong),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(StorageStrings.save(formatBytes(row.saving)),
+                        style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                Text(detail, style: ui.body.copyWith(color: ui.muted)),
+                const SizedBox(height: 8),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: scale.clamp(0.0, 1.0),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: SizedBox(
+                      height: 10,
+                      // Stretch: a childless ColoredBox takes the smallest
+                      // height it is allowed, which is zero in a plain Row.
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            flex: (1000 * (1 - savedShare)).round(),
+                            child: ColoredBox(color: ui.trough),
+                          ),
+                          Expanded(
+                            flex: (1000 * savedShare).round(),
+                            child: ColoredBox(color: ui.progress),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Stand-in thumbnail for a row with no picture of its own: a glyph on a
+/// plate, so the slot reads as filled rather than missing.
 class _Glyph extends StatelessWidget {
   final IconData icon;
   const _Glyph(this.icon);
@@ -432,11 +711,11 @@ class _Glyph extends StatelessWidget {
     final ui = context.ui;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: ui.surfaceAlt,
+        color: ui.surface,
         borderRadius: ui.roundMd,
-        border: Border.all(color: ui.border, width: ui.borderWidth),
+        border: Border.all(color: ui.hairline, width: ui.borderWidth),
       ),
-      child: Icon(icon, size: 26, color: ui.muted),
+      child: Icon(icon, size: 18, color: ui.muted),
     );
   }
 }

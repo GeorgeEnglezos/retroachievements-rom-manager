@@ -9,7 +9,7 @@
 RARM helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against the RetroAchievements database to retrieve all the available metadata for it. In a way it acts like a retroachievements desktop and mobile client that points to your local files. You can see which games have achievements, how popular they are, and what you have already played. RetroAchievements turns out to be the most useful resource for pruning a collection. Built with Flutter, it runs natively on Windows and Android. Linux, macOS and iOS builds exist but are untested. Testers are needed for these platforms. See [Platform Support](#-platform-support).
 
 <p align="center">
-  <img width="70%" alt="Retroachievements Rom Manager in action" src="docs/screenshots/v004/gifs/browse-a-system.gif" />
+  <img width="70%" alt="Retroachievements Rom Manager in action" src="docs/screenshots/v005/gifs/browse-a-system.gif" />
 </p>
 
 ---
@@ -53,7 +53,8 @@ On first launch RARM opens a short setup wizard:
 
 1. **Account**: enter your RetroAchievements **username** and **Web API key**, then hit **Verify** (**Get my API key** opens the right RA page)
 2. **ROM folder**: pick the folder that holds all your roms; fix any console it guessed wrong, and untick any folder you don't want scanned and displayed in the app
-3. **Scan**: start the first scan (or choose **Later** and scan from the home screen). The app hashes each ROM and matches it against RetroAchievements
+3. **Style**: pick a theme, the UI scale, and Cleaning or Kiosk mode
+4. **Scan**: start the first scan (or choose **Later** and scan from the home screen). The app hashes each ROM and matches it against RetroAchievements
 
 Then start cleaning: browse by system with RetroAchievements counts on every game, and open the Cull deck to keep or bin.
 
@@ -66,7 +67,7 @@ That's it. Your collection is mapped to RetroAchievements and ready to prune.
 - **🃏 Cull** - parse through your games, one game at a time, with all the available metadata on every card
 - **🧹 Filters & Cleanup** - filter by system, achievement status, duplicates, region, etc. Flags duplicates and misfiled ROMs
 
-- **💾 Storage View** - treemap of disk usage by folder and system
+- **💾 Storage View** - disk usage by system and game, plus how much converting to CHD or RVZ would save
 - **🔍 Scanning & Hashing** - scans and identifies ROMs, then matches them against RetroAchievements
 - **🏆 Achievement Data** - per-game achievements and your progress (casual/hardcore, points, last-played)
 - **🎮 Extras** - RA-ranked "play next" picks, favorites, custom playlists, and launch ROMs into your emulator
@@ -76,32 +77,37 @@ That's it. Your collection is mapped to RetroAchievements and ready to prune.
 ## 🖼️ Screenshots
 
 <div align="center">
-  <img width="49%" alt="Home - jump back in, closest to mastery, recent unlocks" src="docs/screenshots/v004/01-home.png" />
-  <img width="49%" alt="Library - your systems, favorites, and playlists" src="docs/screenshots/v004/02-library.png" />
+  <img width="49%" alt="Home - jump back in, closest to mastery, recent unlocks" src="docs/screenshots/v005/01-home.png" />
+  <img width="49%" alt="Library - your systems, favorites, and playlists" src="docs/screenshots/v005/02-library.png" />
 </div>
 
 <div align="center">
-  <img width="49%" alt="System view - box art, achievement counts, region tags" src="docs/screenshots/v004/03d-folder-grid.png" />
-  <img width="49%" alt="Game detail - badges, stats, and your progress" src="docs/screenshots/v004/04-game-detail.png" />
+  <img width="49%" alt="System view - box art, achievement counts, region tags" src="docs/screenshots/v005/03d-folder-grid.png" />
+  <img width="49%" alt="Game detail - badges, stats, and your progress" src="docs/screenshots/v005/04-game-detail.png" />
 </div>
 
 <div align="center">
-  <img width="49%" alt="Play Next - ranked from your own progress" src="docs/screenshots/v004/05b-play-next-psx.png" />
-  <img width="49%" alt="Storage - where your disk space went" src="docs/screenshots/v004/07-storage.png" />
+  <img width="49%" alt="Play next - the most played games you own, by system" src="docs/screenshots/v005/05b-play-next-psx.png" />
+  <img width="49%" alt="Storage - where your disk space went" src="docs/screenshots/v005/07-storage.png" />
 </div>
 
 <div align="center">
-  <img width="49%" alt="Search - every system at once" src="docs/screenshots/v004/02i-search.png" />
-  <img width="49%" alt="Settings - account, library, and scan filters" src="docs/screenshots/v004/09-settings-general.png" />
+  <img width="49%" alt="Search - every system at once" src="docs/screenshots/v005/02i-search.png" />
+  <img width="49%" alt="Settings - account, library, and scan filters" src="docs/screenshots/v005/09-settings-general.png" />
+</div>
+
+<div align="center">
+  <img width="49%" alt="Dreamcast theme, the default" src="docs/screenshots/v005/12-theme-dreamcast.png" />
+  <img width="49%" alt="Game Boy theme, one of 11" src="docs/screenshots/v005/12c-theme-gameboy.png" />
 </div>
 
 ### 🎬 In action
 
 <div align="center">
-  <img width="55%" alt="Culling the collection" src="docs/screenshots/v004/gifs/cull-swipe.gif" />
+  <img width="55%" alt="Culling the collection" src="docs/screenshots/v005/gifs/cull-swipe.gif" />
   <br /><sub><b>Cull: keep or bin, one game at a time, with RetroAchievements data on every card</b></sub>
   <br /><br />
-  <img width="55%" alt="First-run setup wizard" src="docs/screenshots/v004/gifs/setup-wizard.gif" />
+  <img width="55%" alt="First-run setup wizard" src="docs/screenshots/v005/gifs/setup-wizard.gif" />
   <br /><sub><b>Guided first-run setup</b></sub>
 </div>
 

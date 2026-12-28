@@ -51,10 +51,9 @@ class _AutoSaveTextFieldState extends State<AutoSaveTextField> {
       child: TextField(
         controller: _ctrl,
         focusNode: _focus,
-        decoration: InputDecoration(
-          labelText: widget.label,
-          isDense: true,
-        ),
+        // The label is the placeholder: these sit in tight rows that name the
+        // field already.
+        decoration: InputDecoration(hintText: widget.label),
         onEditingComplete: () => widget.onSave(_ctrl.text),
       ),
     );

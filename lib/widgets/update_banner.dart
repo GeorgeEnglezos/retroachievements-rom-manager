@@ -8,6 +8,20 @@ import 'ui/ui_button.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
 
+/// Opens the release page of [update] in the browser. Shared by this banner
+/// and the side menu's update notice.
+Future<void> openReleasePage(BuildContext context, ReleaseUpdate update) async {
+  if (await FileActions.openUrl(update.url) || !context.mounted) return;
+  // No browser handler registered on this desktop. Hand over the address
+  // rather than leaving a button that appears to do nothing.
+  await Clipboard.setData(ClipboardData(text: update.url));
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+    content: Text(ShellStrings.browserOpenFailed(update.url)),
+    duration: const Duration(seconds: 8),
+  ));
+}
+
 /// Strip above the app body announcing a newer release. Dismissing it is the
 /// caller's job (see [onDismiss]); this widget only reports the tap.
 class UpdateBanner extends StatelessWidget {
@@ -20,18 +34,6 @@ class UpdateBanner extends StatelessWidget {
   // Below this the wording is dropped: the icon and version badge already say
   // "update", and a phone has no room for all of it.
   static const _compactWidth = 400.0;
-
-  Future<void> _open(BuildContext context) async {
-    if (await FileActions.openUrl(update.url) || !context.mounted) return;
-    // No browser handler registered on this desktop. Hand over the address
-    // rather than leaving a button that appears to do nothing.
-    await Clipboard.setData(ClipboardData(text: update.url));
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ShellStrings.browserOpenFailed(update.url)),
-      duration: const Duration(seconds: 8),
-    ));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +70,7 @@ class UpdateBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              UiButton(label: ShellStrings.getUpdateButton, onPressed: () => _open(context)),
+              UiButton(label: ShellStrings.getUpdateButton, onPressed: () => openReleasePage(context, update)),
               const SizedBox(width: 4),
               UiFocusZoom(
                 child: IconButton(

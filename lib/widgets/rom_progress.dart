@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../strings.dart';
 import '../models/folder_stats.dart' show achievementFraction, kNearMasteryRatio;
 import '../models/rom_result.dart';
+import '../services/play_view.dart';
 import '../services/ra_service.dart' show RaAward;
 import '../theme/ui_tokens.dart';
 import 'ui/ui_progress_bar.dart';
@@ -84,13 +85,12 @@ class RomProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final fraction = achievementFraction(
-        rom.earnedAchievements ?? 0, rom.achievementCount ?? 0);
     final (label, color) = _labelAndColor(rom, ui);
 
     final barColor = colorOverride ?? color;
-    final bar = UiProgressBar(
-      value: fraction,
+    final bar = UiProgressBar.count(
+      earned: rom.earnedAchievements ?? 0,
+      total: rom.achievementCount ?? 0,
       height: barHeight,
       color: barColor,
       // On a favorite fill the palette trough vanishes; a faint wash of the ink
@@ -116,6 +116,66 @@ class RomProgress extends StatelessWidget {
         SizedBox(width: double.infinity, child: bar),
         const SizedBox(height: 3),
         text,
+      ],
+    );
+  }
+}
+
+/// The listing's mini bar: a segmented bar of the set and the `earned/total`
+/// count beside it (grey before the first unlock), as every game tile and row
+/// draws it. Empty when the game has no set or play mode hides the count.
+class RomMiniBar extends StatelessWidget {
+  final RomResult rom;
+
+  /// False keeps just the count (a phone row has no room for the bar).
+  final bool showBar;
+
+  /// Fixed width for the count, right aligned, so the bars of a list line up.
+  final double? countWidth;
+
+  /// Bar and count ink override (a favorite row's favoriteInk).
+  final Color? color;
+
+  const RomMiniBar({
+    super.key,
+    required this.rom,
+    this.showBar = true,
+    this.countWidth,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final total = rom.achievementCount ?? 0;
+    if (total <= 0 || !playView.achievementCount) return const SizedBox.shrink();
+    final earned = rom.earnedAchievements ?? 0;
+    final count = Text(
+      CommonStrings.fraction(earned, total),
+      maxLines: 1,
+      textAlign: TextAlign.right,
+      style: ui.mono.copyWith(
+        fontSize: 12,
+        height: 16 / 12,
+        fontWeight: FontWeight.w700,
+        color: color ?? (earned == 0 ? ui.muted : ui.text),
+      ),
+    );
+    return Row(
+      children: [
+        if (showBar) ...[
+          Expanded(
+            child: UiProgressBar.count(
+              earned: earned,
+              total: total,
+              height: 10,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ] else
+          const Spacer(),
+        countWidth == null ? count : SizedBox(width: countWidth, child: count),
       ],
     );
   }

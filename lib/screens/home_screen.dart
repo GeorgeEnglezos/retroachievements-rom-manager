@@ -40,12 +40,16 @@ import '../services/disc_grouping.dart' show gameCount;
 import '../services/scraper/gamelist_importer.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/folder_freshness.dart';
+import '../services/new_files_notice.dart';
 import '../services/incremental_scan.dart';
 import '../services/rom_file_lister.dart';
 import '../models/user_progress.dart';
 import '../models/game_entry.dart';
 import '../widgets/folder_card.dart';
-import '../widgets/ui/console_card.dart';
+import '../widgets/library_tiles.dart';
+import '../widgets/page_header.dart';
+import '../widgets/ui/ui_button.dart';
+import '../widgets/ui/ui_dropdown.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/require_credentials.dart';
 import 'playlist_view.dart';
@@ -194,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     settingsChanged.addListener(_onSettingsChanged);
+    appModeListenable.addListener(_onModeChanged);
     firstScanRequest.addListener(_consumeFirstScanRequest);
     _lib.addListener(_onLibraryChanged);
     _playlistStore.addListener(_onPlaylistsChanged);
@@ -209,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     settingsChanged.removeListener(_onSettingsChanged);
+    appModeListenable.removeListener(_onModeChanged);
     firstScanRequest.removeListener(_consumeFirstScanRequest);
     _lib.removeListener(_onLibraryChanged);
     _playlistStore.removeListener(_onPlaylistsChanged);
@@ -219,6 +225,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onScrapedChanged() {
+    if (mounted) setState(() {});
+  }
+
+  // Kiosk drops Update library at once; the settings refresh below only
+  // redraws after its rescan of the filters.
+  void _onModeChanged() {
     if (mounted) setState(() {});
   }
 
@@ -342,6 +354,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final diff = await _refreshFiles();
     if (!mounted || diff.newUnmatched == 0) return;
     final n = diff.newUnmatched;
+    // The desktop side menu carries the offer as a notice instead.
+    if (context.hasSideMenuLayout) {
+      newFilesNoticeListenable.value = (count: n, onFetch: _scanAllSystems);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(LibraryStrings.newFilesFound(n)),
@@ -639,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icon(
                   favorite ? Icons.favorite : Icons.favorite_border,
                   size: 18,
-                  color: kFavoriteColor,
+                  color: favorite ? context.ui.favoriteFill : context.ui.text,
                 ),
                 const SizedBox(width: 8),
                 Flexible(
@@ -754,6 +771,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (ScanRun.busy) return;
     plan ??= await showFetchTasksDialog(context, global: true);
     if (plan == null || !mounted) return;
+    newFilesNoticeListenable.value = null; // this run fetches them
 
     // Phase one, local and free: re-walk the disk so folders and files added
     // since the last run are part of this one. Quiet, because the scan that
@@ -1118,9 +1136,14 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final grid = _combineSystems ? _buildCombinedGrid() : _buildSubfolderGrid();
+    // The desktop layout carries the page header (title and totals) and a
+    // toolbar.
+    final desktop = context.hasSideMenuLayout;
     return Scaffold(
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (desktop && _rootPath == null) _pageHeader(null),
           // Picker header shows only until a folder is chosen.
           if (_rootPath == null) _buildHeader(),
           Expanded(
@@ -1129,18 +1152,78 @@ class _HomeScreenState extends State<HomeScreen> {
                 : HomeSearch(
                     store: _playlistStore,
                     onPlaylistChanged: _refreshPlaylists,
-                    idleActions: _idleActions(),
-                    idleTrailing: [_buildSortButton()],
+                    header: desktop ? _pageHeader : null,
+                    idleActions: desktop ? const [] : _idleActions(),
+                    idleTrailing:
+                        desktop ? _desktopTools() : [_buildSortButton()],
                     onOpenFolder: _openSubfolder,
                     child: grid,
                   ),
           ),
         ],
       ),
-      // The scan/sync button is always available on the Library tab, including
-      // before a folder is picked and in Play mode.
-      floatingActionButton: _buildSyncControls(),
+      // The scan/sync button is on the Library tab even before a folder is
+      // picked; Kiosk leaves library upkeep to Cleaning mode.
+      floatingActionButton: gamingMode ? null : _buildSyncControls(),
     );
+  }
+
+  // [searchSummary] replaces the library totals while a search is active.
+  Widget _pageHeader(String? searchSummary) => PageHeader(
+        title: ShellStrings.navLibrary,
+        subtitle: searchSummary ?? _librarySummary(),
+      );
+
+  // "1,307 games in 25 systems, 818 GB", over the systems the grid shows.
+  String? _librarySummary() {
+    final present = _presentSubfolders;
+    var games = 0;
+    var bytes = 0;
+    for (final d in present) {
+      games += _stats[d.path]?.titles ?? 0;
+      bytes += _stats[d.path]?.totalSizeBytes ?? 0;
+    }
+    if (games == 0) return null;
+    final systems =
+        _combineSystems ? _combinedEntries.length : present.length;
+    return LibraryStrings.summary(
+        groupedCount(games), systems, formatBytes(bytes));
+  }
+
+  // The desktop toolbar's right side: folder sort and Scan health.
+  List<Widget> _desktopTools() {
+    final ui = context.ui;
+    return [
+      Text(LibraryStrings.sortFolders,
+          style: ui.body.copyWith(color: ui.muted)),
+      const SizedBox(width: 8),
+      UiDropdown<HomeSort>(
+        value: _homeSort,
+        items: [
+          for (final s in HomeSort.values) (value: s, label: homeSortLabel(s)),
+        ],
+        onChanged: _setHomeSort,
+      ),
+      if (!gamingMode) ...[
+        const SizedBox(width: 16),
+        UiButton(
+          variant: UiButtonVariant.secondary,
+          icon: Icons.verified_user_outlined,
+          label: LibraryStrings.scanHealth,
+          // Deliberately stays enabled during a scan; it's read-only.
+          onPressed: _openScanHealth,
+        ),
+      ],
+    ];
+  }
+
+  void _openScanHealth() => Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => const ScanHealthScreen()));
+
+  Future<void> _setHomeSort(HomeSort v) async {
+    setState(() => _homeSort = v);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(PrefKeys.homeSort, v.name);
   }
 
   // Shown beside the search bar when no query is active.
@@ -1164,9 +1247,7 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.health_and_safety_outlined),
             // Deliberately stays enabled during a scan; it's read-only.
             tooltip: LibraryStrings.scanHealthTooltip,
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const ScanHealthScreen())),
+            onPressed: _openScanHealth,
           ),
         ),
     ];
@@ -1217,11 +1298,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        onSelected: (v) async {
-          setState(() => _homeSort = v);
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(PrefKeys.homeSort, v.name);
-        },
+        onSelected: (v) => _setHomeSort(v),
         itemBuilder: (_) => [
           for (final sort in HomeSort.values)
             PopupMenuItem<HomeSort>(
@@ -1263,9 +1340,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool get _isNarrow => MediaQuery.sizeOf(context).width < kBreakCompact;
 
-  // Shared shell: three headed blocks, in order — the built-in shortcuts (All
-  // games + playlists), the favorited systems, then the rest. Phones get a
-  // one-column list of rows per block, anything wider the flip-card grid.
+  // Shared shell: headed blocks, in order: the built-in shortcuts (All games
+  // and playlists, wide layouts only), the favorited systems, the rest, then
+  // the systems with nothing to earn. Phones get a one-column list of rows per
+  // block and the shortcuts as chips under the search bar; a phone on its
+  // side the flip-card grid; anything wider the cards of board Y-04.
   Widget _tiles({
     required List<Widget> favorites,
     required List<Widget> systems,
@@ -1273,17 +1352,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     final narrow = _isNarrow;
     final landscape = _isLandscapePhone();
-    // Phones (portrait or landscape) show the shortcuts as chips under the
-    // search bar instead of as leading cards.
-    final shortcuts = <Widget>[
-      if (!narrow && !landscape) ...[
-        if (_subfolders.isNotEmpty) _buildAllGamesCard(narrow),
-        for (final pl in _playlists) _buildPlaylistCard(pl, narrow),
-      ],
-    ];
+    if (!narrow && !landscape) {
+      return _cardTiles(
+          favorites: favorites, systems: systems, unsupported: unsupported);
+    }
     final blocks = <({String title, List<Widget> tiles})>[
-      if (shortcuts.isNotEmpty)
-        (title: LibraryStrings.shortcutsSection, tiles: shortcuts),
       if (favorites.isNotEmpty)
         (title: LibraryStrings.favoritesSection, tiles: favorites),
       if (systems.isNotEmpty) (title: LibraryStrings.systems, tiles: systems),
@@ -1298,21 +1371,92 @@ class _HomeScreenState extends State<HomeScreen> {
           _sectionHeader(block.title),
           if (narrow)
             _rowBlock(block.tiles)
-          // The shortcuts aren't systems, so they get short wide tiles rather
-          // than the console cards' picture-sized squares.
-          else if (block.title == LibraryStrings.shortcutsSection)
-            _gridBlock(block.tiles, extent: 200, aspectRatio: 3.2, spacing: 8)
           else
-            _gridBlock(
-              block.tiles,
-              extent: landscape ? 200 : 260,
-              aspectRatio: 1.3,
-            ),
+            _gridBlock(block.tiles, extent: 200, aspectRatio: 1.3),
         ],
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
       ],
     );
   }
+
+  // The wide Library (board Y-04, build A): shortcut tiles, then the system
+  // cards, under plain titles with a grey note. Column counts follow the
+  // width: 7 shortcuts and 4 cards across at 1440.
+  Widget _cardTiles({
+    required List<Widget> favorites,
+    required List<Widget> systems,
+    required List<Widget> unsupported,
+  }) {
+    final shortcuts = <Widget>[
+      if (_subfolders.isNotEmpty)
+        ShortcutTile(
+          icon: Icons.grid_view,
+          label: LibraryStrings.allGames,
+          count: LibraryStrings.gameCount(_totalGames()),
+          onTap: _isRunning ? null : _openAllGames,
+        ),
+      for (final pl in _playlists) _buildPlaylistTile(pl),
+    ];
+    final blocks = <({String title, String note, List<Widget> tiles, double h})>[
+      if (shortcuts.isNotEmpty)
+        (
+          title: LibraryStrings.shortcutsSection,
+          note: LibraryStrings.playlistsNote,
+          tiles: shortcuts,
+          h: 62,
+        ),
+      if (favorites.isNotEmpty)
+        (
+          title: LibraryStrings.favoritesSection,
+          note: LibraryStrings.systemCount(favorites.length),
+          tiles: favorites,
+          h: SystemCard.height,
+        ),
+      if (systems.isNotEmpty)
+        (
+          title: LibraryStrings.systems,
+          note: LibraryStrings.systemsNote(systems.length),
+          tiles: systems,
+          h: SystemCard.height,
+        ),
+      if (unsupported.isNotEmpty)
+        (
+          title: LibraryStrings.noRetroAchievements,
+          note: LibraryStrings.unsupportedNote(unsupported.length),
+          tiles: unsupported,
+          h: SystemCard.height,
+        ),
+    ];
+    const side = EdgeInsets.symmetric(horizontal: 29);
+    return CustomScrollView(
+      slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        for (final b in blocks) ...[
+          SliverPadding(
+            padding: side,
+            sliver: SliverToBoxAdapter(
+                child: LibrarySectionTitle(b.title, note: b.note)),
+          ),
+          SliverPadding(
+            padding: side,
+            sliver: SliverGrid(
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: b.h == 62 ? 170 : SystemCard.maxWidth,
+                mainAxisExtent: b.h,
+                mainAxisSpacing: b.h == 62 ? 12 : 10,
+                crossAxisSpacing: 12,
+              ),
+              delegate: SliverChildListDelegate(b.tiles),
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        ],
+      ],
+    );
+  }
+
+  int _totalGames() => _presentSubfolders.fold(
+      0, (sum, d) => sum + (_stats[d.path]?.titles ?? 0));
 
   Widget _sectionHeader(String title) => SliverToBoxAdapter(
     child: Padding(
@@ -1371,84 +1515,6 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  // One home shortcut (All games, a playlist), in whichever shape the shell is
-  // laying out.
-  Widget _shortcut({
-    required IconData icon,
-    required String label,
-    String? sub,
-    required VoidCallback? onTap,
-    required bool narrow,
-  }) {
-    if (!narrow) {
-      return ConsoleCard(
-        onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        focusScale: uiTilePop,
-        // Built under ConsoleCard's light theme so the labels come out dark.
-        child: Builder(
-          builder: (context) => Row(
-            children: [
-              Icon(icon, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    if (sub != null)
-                      Text(
-                        sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return ConsoleCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(12),
-      // Built under ConsoleCard's light theme so the labels come out dark.
-      child: Builder(
-        builder: (context) => Row(
-          children: [
-            SizedBox(width: 76, child: Icon(icon, size: 30)),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  if (sub != null)
-                    Text(sub, style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // Every game across every system, in the shared folder view: classic
   // filters, no per-system fetch actions (mixed consoles).
   void _openAllGames() => _openFolderView(
@@ -1458,13 +1524,6 @@ class _HomeScreenState extends State<HomeScreen> {
       enabledExtensions: _enabledExtensions,
       showActions: false,
     ),
-  );
-
-  Widget _buildAllGamesCard(bool narrow) => _shortcut(
-    icon: Icons.apps,
-    label: LibraryStrings.allGames,
-    onTap: _isRunning ? null : _openAllGames,
-    narrow: narrow,
   );
 
   Widget _buildSubfolderGrid() {
@@ -1603,39 +1662,53 @@ class _HomeScreenState extends State<HomeScreen> {
               favorite: favorite,
               onTap: onTap,
             )
-          : FolderCard(
-              name: name,
-              displayName: displayName,
-              stats: stats,
-              consoleId: consoleId,
-              subtitle: subtitle,
-              favorite: favorite,
-              onTap: onTap,
-            ),
+          : _isLandscapePhone()
+              ? FolderCard(
+                  name: name,
+                  displayName: displayName,
+                  stats: stats,
+                  consoleId: consoleId,
+                  subtitle: subtitle,
+                  favorite: favorite,
+                  onTap: onTap,
+                )
+              : SystemCard(
+                  name: name,
+                  displayName: displayName,
+                  stats: stats,
+                  consoleId: consoleId,
+                  subtitle: subtitle,
+                  favorite: favorite,
+                  onTap: onTap,
+                  onMenu: _isRunning
+                      ? null
+                      : (at) => _showFolderMenu(at, paths),
+                ),
     );
   }
 
-  Widget _buildPlaylistCard(Playlist pl, bool narrow) {
+  Widget _buildPlaylistTile(Playlist pl) {
+    // Only the user's own playlists can be renamed or deleted.
+    void menu(Offset at) => _showPlaylistMenu(at, pl);
     return GestureDetector(
-      onSecondaryTapDown: pl.builtin
-          ? null
-          : (d) => _showPlaylistMenu(d.globalPosition, pl),
-      child: _shortcut(
-        narrow: narrow,
+      onSecondaryTapDown: pl.builtin ? null : (d) => menu(d.globalPosition),
+      child: ShortcutTile(
         icon: _playlistIcon(pl),
         label: pl.name,
-        sub: LibraryStrings.gameCount(visibleMemberCount(pl, _liveMemberKeys)),
+        count:
+            LibraryStrings.gameCount(visibleMemberCount(pl, _liveMemberKeys)),
         onTap: () => _openPlaylist(pl),
+        onMenu: pl.builtin ? null : menu,
       ),
     );
   }
 
   IconData _playlistIcon(Playlist pl) => switch (pl.id) {
-    playedId => Icons.sports_esports,
-    wantToPlayId => Icons.bookmark_outline,
+    playedId => Icons.check_circle_outline,
+    wantToPlayId => Icons.bookmark_border,
     trashId => Icons.delete_outline,
-    favoritesId => Icons.favorite,
-    _ => Icons.playlist_play,
+    favoritesId => Icons.favorite_border,
+    _ => Icons.playlist_add,
   };
 
   void _openPlaylist(Playlist pl) => Navigator.push(

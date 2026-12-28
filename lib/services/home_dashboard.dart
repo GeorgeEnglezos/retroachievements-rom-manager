@@ -2,6 +2,7 @@ import '../models/folder_stats.dart' show achievementFraction;
 import '../models/home_index.dart';
 import '../models/rom_result.dart';
 import 'credentials.dart';
+import 'display_name.dart';
 import 'game_lookup.dart'
     show applyGameInfo, applyProgress, romFromEntry, saveGameDetail;
 import 'ignored_candidates.dart';
@@ -88,9 +89,10 @@ bool _beaten(RomResult r) {
 
 final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 
-/// The library's matched games (each carrying its system's display name) plus the
-/// system summaries, walked once. Shared by every read-only surface: the home
-/// dashboard screen and all three big-picture content tabs derive from this.
+/// The library's matched games (each carrying its system's display name, per
+/// the "full system names" setting) plus the system summaries, walked once.
+/// Shared by every read-only surface: the home dashboard screen and all three
+/// big-picture content tabs derive from this.
 Future<(List<RomResult>, List<SystemSummary>)> loadMatchedGames(
     {Library? library}) async {
   final lib = library ?? Library.instance;
@@ -98,9 +100,14 @@ Future<(List<RomResult>, List<SystemSummary>)> loadMatchedGames(
   final games = <RomResult>[];
   for (final s in summaries) {
     final data = await lib.load(s.systemPath);
+    final name = displayNameFor(
+      mode: nameModeListenable.value,
+      consoleId: s.consoleId,
+      folderPaths: [s.systemPath],
+    );
     for (final e in data.games) {
       if (e.matched && e.gameInfo != null) {
-        games.add(romFromEntry(e, consoleName: s.name));
+        games.add(romFromEntry(e, consoleName: name));
       }
     }
   }

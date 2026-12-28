@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'ui/ui_focusable.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import '../strings.dart';
 
 // Shown at most once per app session; bulk fetch can hit many GC/Wii discs and
@@ -15,17 +16,15 @@ Future<void> showAndroidDiscHashingUnsupported(BuildContext context) async {
   _shown = true;
   await showDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text(FetchStrings.androidDiscTitle),
-      content: const Text(FetchStrings.androidDiscBody),
+    builder: (ctx) => UiDialog(
+      title: FetchStrings.androidDiscTitle,
       actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(FetchStrings.okButton),
-          ),
+        UiButton(
+          label: FetchStrings.okButton,
+          onPressed: () => Navigator.pop(ctx),
         ),
       ],
+      child: const Text(FetchStrings.androidDiscBody),
     ),
   );
 }

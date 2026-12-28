@@ -1,23 +1,29 @@
 import 'package:flutter/material.dart';
 
 import '../services/scan_progress.dart';
+import '../services/side_menu.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
 
 /// Persistent bottom bar showing the current sweep's progress + a cancel
-/// button. Renders nothing when no scan is running. Mounted once above the
-/// Navigator (see main.dart) so it survives route pushes like FolderView.
+/// button. Renders nothing when no scan is running, or while the desktop side
+/// menu is on screen (its notices carry the progress there). Mounted once
+/// above the Navigator (see main.dart) so it survives route pushes like
+/// FolderView.
 class ScanProgressBar extends StatelessWidget {
   const ScanProgressBar({super.key});
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: ScanProgress.instance,
+      animation:
+          Listenable.merge([ScanProgress.instance, sideMenuHiddenListenable]),
       builder: (context, _) {
         final p = ScanProgress.instance;
-        if (!p.running) return const SizedBox.shrink();
+        final inMenu =
+            context.hasSideMenuLayout && !sideMenuHiddenListenable.value;
+        if (!p.running || inMenu) return const SizedBox.shrink();
         final ui = context.ui;
         return Material(
           color: ui.surface,

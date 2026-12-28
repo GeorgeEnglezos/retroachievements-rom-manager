@@ -9,6 +9,7 @@ SearchIndexEntry _row({
   String systemName = 'SNES',
   String systemPath = 'C:/roms/snes',
   bool matched = true,
+  int? fileSize,
 }) =>
     SearchIndexEntry(
       title: title,
@@ -23,7 +24,7 @@ SearchIndexEntry _row({
       icon: null,
       earnedAchievements: null,
       achievementCount: matched ? 10 : null,
-      fileSize: null,
+      fileSize: fileSize,
     );
 
 void main() {
@@ -66,6 +67,14 @@ void main() {
         buildSearchHits([_row(fileName: 'mystery blahblah.bin', matched: false)],
             'blahblah');
     expect(hits.single.rom.status, RomStatus.notFetched);
+  });
+
+  // The search group headers sum these; a dropped size read as "0 B".
+  test('hits carry the indexed file size', () {
+    final hits = buildSearchHits(
+        [_row(title: 'Blahblah', fileName: 'b.sfc', fileSize: 2048)],
+        'blahblah');
+    expect(hits.single.rom.fileSize, 2048);
   });
 
   SystemSummary sys(String name, {int? consoleId}) => SystemSummary(

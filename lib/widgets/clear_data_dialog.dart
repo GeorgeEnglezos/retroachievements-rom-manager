@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../services/data_wipe.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
-import 'ui/ui_focusable.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_check_row.dart';
+import 'ui/ui_dialog.dart';
 
 /// One tickable line in the dialog: what it deletes and what that costs.
 typedef _Row = ({ClearTarget target, String label, String cost});
@@ -43,8 +45,7 @@ const _rows = <_Row>[
   ),
 ];
 
-/// The width-capped body, so a test can measure what the cap actually does
-/// (the AlertDialog itself lays out larger than the surface it paints).
+/// The width-capped body, so a test can measure what the cap actually does.
 const clearDataContentKey = Key('clear-data-content');
 
 /// Lets the user pick what to delete. Returns the chosen targets, or null if
@@ -89,77 +90,63 @@ class _ClearDataDialogState extends State<_ClearDataDialog> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final all = _chosen.length == ClearTarget.values.length;
-    return AlertDialog(
-      title: const Text(SettingsStrings.clearDataTitle),
-      // Wide enough to read the cost lines without stretching to the window:
-      // maxFinite alone would run a desktop dialog the full screen width, and
-      // a fixed width would overflow a phone. The cap holds the text to a
-      // readable measure and the dialog shrinks below it when there's less
-      // room.
-      content: ConstrainedBox(
-        key: clearDataContentKey,
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SizedBox(
-          width: double.maxFinite,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  SettingsStrings.clearDataHelp,
-                  style: TextStyle(fontSize: 13, height: 1.45, color: ui.muted),
-                ),
-                const SizedBox(height: 8),
-                UiFocusZoom(
-                  child: CheckboxListTile(
-                    value: all,
-                    tristate: true,
-                    onChanged: _toggleAll,
-                    title: const Text(SettingsStrings.clearEverything),
-                    controlAffinity: ListTileControlAffinity.leading,
-                    dense: true,
-                  ),
-                ),
-                Divider(height: 1, thickness: ui.borderWidth, color: ui.border),
-                for (final row in _rows)
-                  UiFocusZoom(
-                    child: CheckboxListTile(
-                      value: _forced(row.target) || _chosen.contains(row.target),
-                      onChanged: _forced(row.target)
-                          ? null
-                          : (v) => _toggle(row.target, v),
-                      title: Text(row.label),
-                      subtitle: Text(row.cost,
-                          style: TextStyle(fontSize: 12, color: ui.muted)),
-                      controlAffinity: ListTileControlAffinity.leading,
-                      isThreeLine: true,
-                      dense: true,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    // Ticked when all are chosen, the dash when some are, empty when none.
+    final bool? all = _chosen.length == ClearTarget.values.length
+        ? true
+        : _chosen.isEmpty
+            ? false
+            : null;
+    return UiDialog(
+      title: SettingsStrings.clearDataTitle,
       actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(SettingsStrings.cancel),
-          ),
+        UiButton(
+          label: SettingsStrings.cancel,
+          variant: UiButtonVariant.secondary,
+          onPressed: () => Navigator.pop(context),
         ),
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: _chosen.isEmpty
-                ? null
-                : () => Navigator.pop(context, expandTargets(_chosen)),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text(SettingsStrings.clearDataConfirm),
-          ),
+        UiButton(
+          label: SettingsStrings.clearDataConfirm,
+          variant: UiButtonVariant.danger,
+          onPressed: _chosen.isEmpty
+              ? null
+              : () => Navigator.pop(context, expandTargets(_chosen)),
         ),
       ],
+      // Capped to a readable measure so the cost lines do not stretch to the
+      // window; on a phone the dialog shrinks below the cap.
+      child: ConstrainedBox(
+        key: clearDataContentKey,
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              SettingsStrings.clearDataHelp,
+              style: TextStyle(color: ui.muted),
+            ),
+            Divider(height: 25, color: ui.hairline),
+            UiCheckRow(
+              value: all,
+              onChanged: _toggleAll,
+              title: SettingsStrings.clearEverything,
+              titleStyle: ui.body.copyWith(fontWeight: FontWeight.w600),
+            ),
+            for (final row in _rows)
+              Padding(
+                padding: const EdgeInsets.only(left: 25),
+                child: UiCheckRow(
+                  value: _forced(row.target) || _chosen.contains(row.target),
+                  onChanged: _forced(row.target)
+                      ? null
+                      : (v) => _toggle(row.target, v),
+                  title: row.label,
+                  subtitle: row.cost,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -19,25 +19,28 @@ RaAward raAwardFromKind(String? kind) => switch (kind) {
   _ => RaAward.none,
 };
 
-/// Resolves a persisted [RaAward] name; unknown/absent -> none. Kept beside the
-/// enum so persistence stays robust to future tiers.
 /// Parses a date out of a raw RA JSON value. RA sends missing dates as null,
 /// an empty string or whitespace depending on the endpoint, so every reader
 /// goes through here rather than spelling the null check its own way.
-DateTime? raDate(Object? raw) =>
-    raw is String && raw.trim().isNotEmpty ? DateTime.tryParse(raw) : null;
+///
+/// RA's times are UTC but mostly carry no zone, which Dart would read as local,
+/// so the value is tried with a `Z` first. One that already has a zone rejects
+/// the extra `Z` and is parsed as it stands.
+DateTime? raDate(Object? raw) => raw is String && raw.trim().isNotEmpty
+    ? DateTime.tryParse('${raw.trim()}Z') ?? DateTime.tryParse(raw)
+    : null;
 
+/// Resolves a persisted [RaAward] name; unknown/absent -> none. Kept beside the
+/// enum so persistence stays robust to future tiers.
 RaAward raAwardByName(String? name) => RaAward.values.firstWhere(
   (a) => a.name == name,
   orElse: () => RaAward.none,
 );
 
 /// Recovers a "beaten" tier from typed achievements when RA's own award field is
-/// empty. RA's per-game endpoint (GetGameInfoAndUserProgress) sometimes omits a
-/// beaten award that the completion endpoint reports, so a truly-beaten game can
-/// otherwise read as unbeaten forever. The beaten rule is well defined: every
-/// progression achievement earned plus at least one win condition; hardcore only
-/// if every one of those was earned in hardcore.
+/// empty, so a truly-beaten game can't read as unbeaten. The beaten rule is well
+/// defined: every progression achievement earned plus at least one win
+/// condition; hardcore only if every one of those was earned in hardcore.
 ///
 /// [fromApi] is returned untouched unless it is [RaAward.none] and the set is
 /// provably beaten, so an explicit RA award (including higher tiers) always wins,
@@ -174,12 +177,8 @@ class GameInfo {
     developer: j['developer'] as String?,
     genre: j['genre'] as String?,
     released: j['released'] as String?,
-    setCreated: j['setCreated'] != null
-        ? DateTime.tryParse(j['setCreated'] as String)
-        : null,
-    setUpdated: j['setUpdated'] != null
-        ? DateTime.tryParse(j['setUpdated'] as String)
-        : null,
+    setCreated: raDate(j['setCreated']),
+    setUpdated: raDate(j['setUpdated']),
     points: (j['points'] as num?)?.toInt(),
     numPlayersCasual: (j['numPlayersCasual'] as num?)?.toInt() ?? 0,
   );
@@ -585,7 +584,8 @@ class RaService {
     final uri = Uri.https(
       'retroachievements.org',
       '/API/API_GetGameInfoAndUserProgress.php',
-      {'z': username, 'y': apiKey, 'u': username, 'g': gameId.toString()},
+      // a=1: without it RA leaves out HighestAwardKind and HighestAwardDate.
+      {'z': username, 'y': apiKey, 'u': username, 'g': '$gameId', 'a': '1'},
     );
     final response = await _get(uri);
     if (response.statusCode != 200) {
@@ -635,26 +635,17 @@ class RaService {
     if (achievements is Map) {
       for (final ach in achievements.values) {
         if (ach is Map) {
-          final dateStr = ach['DateEarned'] as String?;
-          if (dateStr != null && dateStr.isNotEmpty) {
-            final dt = DateTime.tryParse(dateStr);
-            if (dt != null && (lastPlayed == null || dt.isAfter(lastPlayed))) {
-              lastPlayed = dt;
-            }
+          final dt = raDate(ach['DateEarned']);
+          if (dt != null && (lastPlayed == null || dt.isAfter(lastPlayed))) {
+            lastPlayed = dt;
           }
-          final createdStr = ach['DateCreated'] as String?;
-          if (createdStr != null && createdStr.isNotEmpty) {
-            final c = DateTime.tryParse(createdStr);
-            if (c != null && (setCreated == null || c.isBefore(setCreated))) {
-              setCreated = c;
-            }
+          final c = raDate(ach['DateCreated']);
+          if (c != null && (setCreated == null || c.isBefore(setCreated))) {
+            setCreated = c;
           }
-          final modStr = ach['DateModified'] as String?;
-          if (modStr != null && modStr.isNotEmpty) {
-            final m = DateTime.tryParse(modStr);
-            if (m != null && (setUpdated == null || m.isAfter(setUpdated))) {
-              setUpdated = m;
-            }
+          final m = raDate(ach['DateModified']);
+          if (m != null && (setUpdated == null || m.isAfter(setUpdated))) {
+            setUpdated = m;
           }
           try {
             achievementsList.add(
@@ -699,8 +690,7 @@ class RaService {
       earnedAchievements: earnedCasual,
       earnedHardcore: earnedHardcore,
       lastPlayed: lastPlayed,
-      // Fall back to a derived beaten tier when RA's field is empty; this
-      // endpoint under-reports beaten awards the completion sweep records.
+      // Fall back to a derived beaten tier when RA's field is empty.
       highestAward: deriveBeatenAward(
         achievementsList,
         raAwardFromKind(data['HighestAwardKind'] as String?),

@@ -36,10 +36,15 @@ Future<void> saveApiKey(String value) async {
   await SecretStore.write(PrefKeys.raApiKey, value);
 }
 
+/// The saved RA username, or '' when unset.
+Future<String> savedUsername() async {
+  final prefs = await SharedPreferences.getInstance();
+  return prefs.getString(PrefKeys.raUsername) ?? '';
+}
+
 /// Saved RA credentials as (username, apiKey), or null when either is missing.
 Future<(String, String)?> savedCredentials() async {
-  final prefs = await SharedPreferences.getInstance();
-  final username = prefs.getString(PrefKeys.raUsername) ?? '';
+  final username = await savedUsername();
   final apiKey = await readApiKey();
   if (username.isEmpty || apiKey.isEmpty) return null;
   return (username, apiKey);

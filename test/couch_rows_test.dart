@@ -9,14 +9,14 @@ RomResult _g(String path, {String? console, int players = 0}) =>
 
 void main() {
   group('playNextRows', () {
-    test('groups by console, shelves sorted, null under Other', () {
+    test('groups by console, shelves sorted, Other last', () {
       final r = playNextRows([
         _g('a', console: 'SNES'),
         _g('b', console: 'Genesis'),
         _g('c', console: 'SNES'),
         _g('d', console: null),
       ]);
-      expect(r.consoles.map((c) => c.title), ['Genesis', 'Other', 'SNES']);
+      expect(r.consoles.map((c) => c.title), ['Genesis', 'SNES', 'Other']);
       expect(r.consoles.firstWhere((c) => c.title == 'SNES').games.length, 2);
     });
 
@@ -33,7 +33,7 @@ void main() {
         _g('snes', console: 'SNES', players: 100),
         _g('gen', console: 'Genesis', players: 400),
       ]);
-      expect(r.overall.title, 'All Consoles');
+      expect(r.overall.title, 'All consoles');
       expect(r.overall.games.map((g) => g.filePath), ['gen', 'snes']);
     });
   });

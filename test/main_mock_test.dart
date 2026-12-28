@@ -1,13 +1,20 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:rarm/models/system_data.dart';
+import 'package:rarm/services/library.dart';
 
+import '../tool/demo/demo_paths.dart';
 import '../tool/demo/main_mock.dart';
 
-// The screenshot launcher must never put the real name on screen or show
-// another maker's unlocks; these pin that down against a fake RA.
+// The screenshot launcher must never put the real name on screen, show
+// another maker's unlocks or write the real data; these pin that down against a
+// fake RA and a fake app folder.
 void main() {
   late List<Uri> sent;
   late MockClient client;
@@ -43,6 +50,38 @@ void main() {
     'z': fakeName,
     'y': 'key',
     'u': fakeName,
+  });
+
+  test('saves land in a copy, never in the real data', () async {
+    final tmp = await Directory.systemTemp.createTemp('rarm_mock_test');
+    addTearDown(() => tmp.delete(recursive: true));
+    final before = PathProviderPlatform.instance;
+    addTearDown(() => PathProviderPlatform.instance = before);
+    // Stands in for the real app's folder: without the redirect, saves go here.
+    PathProviderPlatform.instance = DemoPaths(p.join(tmp.path, 'real'));
+    final real = Directory(p.join(tmp.path, 'real', 'support'));
+    final realFile = File(p.join(real.path, 'data', 'systems', 'x.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({'systemId': 'x', 'systemPath': 'roms/psx', 'games': []}),
+      );
+    File(p.join(real.path, 'shared_preferences.json')).writeAsStringSync('{}');
+    final original = realFile.readAsStringSync();
+    final scratch = Directory(p.join(tmp.path, 'scratch'));
+
+    useCopyOfAppData(real, scratch);
+    final library = Library();
+    final SystemData data = await library.load('roms/psx');
+    expect(data.systemId, 'x', reason: 'the copy holds the real library');
+    await library.save(data.copyWith(consoleId: 12));
+
+    expect(realFile.readAsStringSync(), original);
+    final copy = p.join(scratch.path, 'support');
+    expect(
+      File(p.join(copy, 'data', 'systems', 'x.json')).readAsStringSync(),
+      contains('"consoleId":12'),
+    );
+    expect(File(p.join(copy, 'shared_preferences.json')).existsSync(), isFalse);
   });
 
   test('asks RA as the real user', () async {

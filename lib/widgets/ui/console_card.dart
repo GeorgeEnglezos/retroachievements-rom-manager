@@ -7,20 +7,26 @@ import 'ui_card.dart';
 // unstyled Text: DefaultTextStyle comes from the nearest ancestor Material,
 // which sits outside these cards. Labels kept the app palette's ink (light
 // grey on the white plate in dark themes) while anything reading Theme.of got
-// light's black. Pair the two so a card's whole subtree is light.
-final ThemeData lightCardTheme = uiTheme(UiTokens.light);
+// the light palette's black. Pair the two so a card's whole subtree is light.
+final ThemeData lightCardTheme = uiTheme(UiTokens.standard);
 
-/// Wraps [child] in the light card palette, ink included.
-Widget lightCardInk({required Widget child}) => Theme(
-  data: lightCardTheme,
-  child: DefaultTextStyle(
-    style: lightCardTheme.textTheme.bodyMedium!,
-    child: child,
-  ),
+/// Wraps [child] in the light card palette, ink included, under a dark
+/// palette. A light palette's own surface already suits the logos, so there
+/// the child keeps the active theme.
+Widget lightCardInk({required Widget child}) => Builder(
+  builder: (context) => context.ui.brightness == Brightness.light
+      ? child
+      : Theme(
+          data: lightCardTheme,
+          child: DefaultTextStyle(
+            style: lightCardTheme.textTheme.bodyMedium!,
+            child: child,
+          ),
+        ),
 );
 
-/// A [UiCard] that always renders on a light backdrop with dark ink, in both
-/// themes; used by the console tiles (full-color logos) and the home shortcut
+/// A [UiCard] that always renders on a light backdrop with dark ink, in every
+/// palette; used by the console tiles (full-color logos) and the home shortcut
 /// cards (All games, playlists) so they read the same everywhere. The surface
 /// color comes from [UiTokens.cardSurface] on the active theme.
 class ConsoleCard extends StatelessWidget {

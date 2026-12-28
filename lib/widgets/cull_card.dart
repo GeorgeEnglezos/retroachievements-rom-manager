@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../models/folder_stats.dart' show achievementFraction, compactCount;
+import '../models/folder_stats.dart' show groupedCount;
 import '../models/rom_result.dart';
 import '../models/scraped_game.dart';
 import '../services/cull_deck_builder.dart';
@@ -16,16 +16,17 @@ import 'image_viewer.dart';
 import 'ra_image.dart';
 import 'rom_badges.dart';
 import 'rom_thumb.dart';
+import 'ui/ui_button.dart';
 import 'ui/ui_card.dart';
 import 'ui/ui_progress_bar.dart';
 import '../strings.dart';
 
 /// One elimination-game card: art, listing thumbnail, title, file name,
 /// achievements and metadata, with the search button supplied by the deck. The
-/// console is not repeated here, the deck's app bar already names it. Tapping any image
-/// enlarges it in place; the detail dialog opens from the info button beside
-/// the search one. Given a wide card (desktop), the cover shares the art area
-/// with every other image the game has and an achievement readout.
+/// console is not repeated here, the deck's header already names it. Tapping
+/// any image enlarges it in place; the detail dialog opens from the button
+/// beside the search one. Given a wide card (desktop), the cover shares the art
+/// area with every other image the game has and an achievement readout.
 ///
 /// Artwork is shown whole (letterboxed on its own panel) rather than cropped to
 /// fill: a keep-or-trash call is made off the picture, so cutting the edges off
@@ -51,6 +52,9 @@ class CullCard extends StatefulWidget {
     this.onDeleted,
     this.fetchDetail,
   });
+
+  /// Below this width the card shows the cover alone over a compact footer.
+  static const wideWidth = 700.0;
 
   @override
   State<CullCard> createState() => _CullCardState();
@@ -103,104 +107,201 @@ class _CullCardView extends StatelessWidget {
     final rom = card.rom;
     // One lookup, shared by the art fallback and the meta line gap-fill below.
     final scraped = ScrapedStore.instance.get(rom.filePath);
-    final metaLine = _metaLine(rom, scraped);
     return UiCard(
       padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) => c.maxWidth >= 700
-                  ? _gallery(ui, rom, scraped)
-                  : _buildArt(ui, rom, scraped),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    RomThumb(rom: rom, size: 56, raArt: rom.imageIcon),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(card.title,
-                              style: ui.display.copyWith(fontSize: 18),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis),
-                          // An unmatched ROM titles itself from its file name,
-                          // so only show the line when it says something new.
-                          if (rom.fileName != card.title)
-                            Text(rom.fileName,
-                                style: ui.body
-                                    .copyWith(fontSize: 11, color: ui.muted),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis),
-                        ],
-                      ),
-                    ),
-                    UiFocusZoom(
-                      child: IconButton(
-                        icon: const Icon(Icons.search),
-                        tooltip: CullStrings.searchGoogle,
-                        onPressed: onSearch,
-                      ),
-                    ),
-                    _detailsButton(context, rom, scraped),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                // Capped to a single scrollable run: an unbounded Wrap can grow
-                // several lines tall with many tag badges and starve the art
-                // above it (or overflow), so this row never grows past one line.
-                SizedBox(
-                  height: 28,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final b in _badges(rom, ui))
-                        Padding(
-                            padding: const EdgeInsets.only(right: 6), child: b),
-                    ],
-                  ),
-                ),
-                if (metaLine.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(metaLine,
-                      style: ui.body.copyWith(fontSize: 11, color: ui.muted),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                ],
-              ],
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= CullCard.wideWidth
+            ? _wide(context, ui, rom, scraped)
+            : _compact(context, ui, rom, scraped),
       ),
     );
   }
 
-  Widget _detailsButton(
-          BuildContext context, RomResult rom, ScrapedGame? scraped) =>
-      UiFocusZoom(
-        child: IconButton(
-          icon: const Icon(Icons.info_outline),
-          tooltip: CullStrings.gameDetails,
-          onPressed: () => showDialog(
-            context: context,
-            builder: (_) => GameDetailDialog(
-              rom: rom,
-              store: PlaylistStore(),
-              discs: card.discs.length > 1 ? card.discs : null,
-              scraped: scraped,
-              onDeleted: onDeleted,
-            ),
+  // Desktop: the art row (cover, other shots, achievement readout) over a
+  // 104px footer with the title, file name, meta line and the two buttons.
+  Widget _wide(
+      BuildContext context, UiTokens ui, RomResult rom, ScrapedGame? scraped) {
+    final metaLine = _metaLine(rom, scraped);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+            child: _gallery(ui, rom, scraped),
           ),
+        ),
+        Container(
+          height: 104,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: ui.hairline)),
+          ),
+          child: Row(
+            children: [
+              RomThumb(rom: rom, size: 56, raArt: rom.imageIcon),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title first, the badges riding after it: a long name takes
+                    // them to a second line instead of cutting them off.
+                    Text.rich(
+                      TextSpan(children: [
+                        // The space and right-side padding keep a wrapped
+                        // row of badges flush with the title.
+                        TextSpan(text: card.title),
+                        const TextSpan(text: ' '),
+                        for (final b in _badges(rom, ui))
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: b),
+                          ),
+                      ]),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body.copyWith(
+                          fontSize: 18,
+                          height: 24 / 18,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    // An unmatched ROM titles itself from its file name, so
+                    // only show the line when it says something new.
+                    if (rom.fileName != card.title) ...[
+                      const SizedBox(height: 2),
+                      Text(rom.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                              fontSize: 13, height: 18 / 13, color: ui.muted)),
+                    ],
+                    if (metaLine.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(metaLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                              fontSize: 13, height: 18 / 13, color: ui.muted)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              UiButton(
+                label: CullStrings.searchGoogle,
+                icon: Icons.search,
+                variant: UiButtonVariant.secondary,
+                onPressed: onSearch,
+              ),
+              const SizedBox(width: 16),
+              UiButton(
+                label: CullStrings.gameDetails,
+                icon: Icons.info_outline,
+                variant: UiButtonVariant.secondary,
+                onPressed: () => _openDetails(context, rom, scraped),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Phones: the cover alone over the title block, with icon buttons.
+  Widget _compact(
+      BuildContext context, UiTokens ui, RomResult rom, ScrapedGame? scraped) {
+    final metaLine = _metaLine(rom, scraped);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: _buildArt(ui, rom, scraped)),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  RomThumb(rom: rom, size: 56, raArt: rom.imageIcon),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(card.title,
+                            style: ui.body.copyWith(
+                                fontSize: 18, fontWeight: FontWeight.w600),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
+                        if (rom.fileName != card.title)
+                          Text(rom.fileName,
+                              style: ui.body
+                                  .copyWith(fontSize: 11, color: ui.muted),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                  UiFocusZoom(
+                    child: IconButton(
+                      icon: const Icon(Icons.search),
+                      tooltip: CullStrings.searchGoogle,
+                      onPressed: onSearch,
+                    ),
+                  ),
+                  UiFocusZoom(
+                    child: IconButton(
+                      icon: const Icon(Icons.info_outline),
+                      tooltip: CullStrings.gameDetails,
+                      onPressed: () => _openDetails(context, rom, scraped),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Capped to a single scrollable run: an unbounded Wrap can grow
+              // several lines tall with many tag badges and starve the art
+              // above it (or overflow), so this row never grows past one line.
+              SizedBox(
+                height: 28,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final b in _badges(rom, ui))
+                      Padding(
+                          padding: const EdgeInsets.only(right: 6), child: b),
+                  ],
+                ),
+              ),
+              if (metaLine.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(metaLine,
+                    style: ui.body.copyWith(fontSize: 11, color: ui.muted),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openDetails(
+          BuildContext context, RomResult rom, ScrapedGame? scraped) =>
+      showDialog(
+        context: context,
+        builder: (_) => GameDetailDialog(
+          rom: rom,
+          store: PlaylistStore(),
+          discs: card.discs.length > 1 ? card.discs : null,
+          scraped: scraped,
+          onDeleted: onDeleted,
         ),
       );
 
@@ -244,8 +345,11 @@ class _CullCardView extends StatelessWidget {
 
   // The ground a whole-image render sits on, so the letterbox bands around a
   // portrait cover read as part of the card instead of a gap.
-  Widget _panel(UiTokens ui, Widget child) => ColoredBox(
-        color: ui.trough,
+  Widget _panel(UiTokens ui, Widget child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: ui.surfaceAlt,
+          borderRadius: BorderRadius.circular(4),
+        ),
         child: Padding(padding: const EdgeInsets.all(6), child: child),
       );
 
@@ -270,80 +374,182 @@ class _CullCardView extends StatelessWidget {
         ),
       );
 
-  Widget _placeholder(UiTokens ui, {double icon = 64}) => Container(
-        color: ui.trough,
+  Widget _placeholder(UiTokens ui, {double icon = 64}) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: ui.surfaceAlt,
+          borderRadius: BorderRadius.circular(4),
+        ),
         child: Center(
           child:
               Icon(Icons.videogame_asset_outlined, size: icon, color: ui.muted),
         ),
       );
 
-  // Wide card (desktop): the cover keeps the hero slot, and the column beside
-  // it carries every other image the game has plus the achievement readout the
-  // keep-or-trash call actually turns on. Falls back to the plain cover when the
-  // game has neither.
+  // The art row: the square cover, a column with every other image the game
+  // has, and the achievement readout the keep-or-trash call turns on. Falls
+  // back to the plain cover when the game has neither.
   Widget _gallery(UiTokens ui, RomResult rom, ScrapedGame? scraped) {
     final extras = _extraImages(rom, scraped);
     final panel = _achievements(ui, rom);
     if (extras.isEmpty && panel == null) return _buildArt(ui, rom, scraped);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(flex: 3, child: _buildArt(ui, rom, scraped)),
-        const SizedBox(width: 6),
-        Expanded(
-          flex: 2,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (extras.isNotEmpty)
-                Expanded(
-                  child: GridView.count(
-                    crossAxisCount: extras.length > 2 ? 2 : 1,
-                    padding: EdgeInsets.zero,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                    childAspectRatio: 4 / 3,
-                    children: [for (final e in extras) _shot(ui, e)],
-                  ),
-                ),
-              if (extras.isNotEmpty && panel != null) const SizedBox(height: 6),
-              ?panel,
-            ],
-          ),
-        ),
-      ],
-    );
+    return LayoutBuilder(builder: (context, c) {
+      // Square cover as tall as the row; the shots column keeps the drawn
+      // 213:400 proportion beside it.
+      final side = c.maxHeight.clamp(0.0, c.maxWidth * 0.45);
+      return Row(
+        // No set to report on: the pictures sit centred instead of leaving
+        // the readout's half of the card empty.
+        mainAxisAlignment: panel == null
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: side, child: _buildArt(ui, rom, scraped)),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(width: 16),
+            SizedBox(
+              width: side * 213 / 400,
+              child: extras.length <= 2
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < extras.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 16),
+                          Expanded(child: _shot(ui, extras[i])),
+                        ],
+                      ],
+                    )
+                  : GridView.count(
+                      crossAxisCount: 2,
+                      padding: EdgeInsets.zero,
+                      mainAxisSpacing: 6,
+                      crossAxisSpacing: 6,
+                      childAspectRatio: 4 / 3,
+                      children: [for (final e in extras) _shot(ui, e)],
+                    ),
+            ),
+          ],
+          if (panel != null) ...[
+            const SizedBox(width: 16),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 8, top: 4),
+                child: panel,
+              ),
+            ),
+          ],
+        ],
+      );
+    });
   }
 
-  // Set size and how far in the user already is, in the same slot every card
-  // puts it. Null when the game has no set to report on.
+  // Set size and how far in the user already is, the award, what is left to
+  // master, then the set's figures at the bottom. Scrolls on a short window
+  // rather than overflowing. Null when the game has no set to report on.
   Widget? _achievements(UiTokens ui, RomResult rom) {
     final total = rom.achievementCount ?? 0;
     if (total == 0) return null;
     final earned = rom.earnedAchievements ?? 0;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: ui.surfaceAlt,
-        borderRadius: ui.roundMd,
-        border: Border.all(color: ui.border, width: ui.borderWidth),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(CullStrings.achievementsLabel,
-              style: ui.labelCaps.copyWith(color: ui.muted, fontSize: 10)),
-          const SizedBox(height: 4),
-          Text(CommonStrings.fraction(earned, total),
-              style: ui.mono.copyWith(fontSize: 22)),
-          const SizedBox(height: 10),
-          UiProgressBar(
-              value: achievementFraction(earned, total),
-              height: 5,
-              color: ui.accentGames),
-        ],
+    final award = raAwardLabel(rom.highestAward);
+    final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
+    final facts = [
+      if ((rom.points ?? 0) > 0)
+        (GameStrings.points, groupedCount(rom.points!)),
+      if ((rom.numPlayersCasual ?? 0) > 0)
+        (GameStrings.players, groupedCount(rom.numPlayersCasual!)),
+      if (rom.lastPlayed != null)
+        (SortStrings.lastPlayed, GameStrings.shortDate(rom.lastPlayed!)),
+      if (rom.setUpdated != null)
+        (GameStrings.setUpdated, GameStrings.shortDate(rom.setUpdated!)),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: c.maxHeight),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(CullStrings.achievementsLabel,
+                    style: ui.body.copyWith(
+                        fontSize: 16,
+                        height: 22 / 16,
+                        fontWeight: FontWeight.w600)),
+                const SizedBox(height: 12),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '$earned'),
+                    TextSpan(
+                      text: '/$total',
+                      style: TextStyle(
+                          color: ui.muted, fontWeight: FontWeight.w500),
+                    ),
+                  ]),
+                  style: ui.mono.copyWith(
+                      fontSize: 34,
+                      height: 38 / 34,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.68),
+                ),
+                const SizedBox(height: 10),
+                UiProgressBar.count(
+                  earned: earned,
+                  total: total,
+                  height: 14,
+                  color: ui.progress,
+                ),
+                if (award != null) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(Icons.emoji_events,
+                          size: 16, color: ui.accent),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(award,
+                            style:
+                                strong.copyWith(color: ui.accent)),
+                      ),
+                    ],
+                  ),
+                ],
+                if (earned < total) ...[
+                  const SizedBox(height: 6),
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                          text: CullStrings.toGo(total - earned),
+                          style: strong.copyWith(color: ui.text)),
+                      const TextSpan(text: GameStrings.forMastery),
+                    ]),
+                    style: ui.body.copyWith(color: ui.muted),
+                  ),
+                ],
+                const Spacer(),
+                if (facts.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Container(height: 1, color: ui.hairline),
+                  const SizedBox(height: 14),
+                  for (final (label, value) in facts)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 105,
+                            child: Text(label,
+                                style: ui.body.copyWith(color: ui.muted)),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(child: Text(value, style: strong)),
+                        ],
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -381,16 +587,16 @@ class _CullCardView extends StatelessWidget {
     return _localImage(ui, path, cacheWidth: 400, errorIcon: 24);
   }
 
-  // "Genre · 1997 · Publisher · 350 pts · 1.2K players · 12.3 MB", filling RA
+  // "Genre, 1997, Publisher, 350 points, 1,200 players, 12.3 MB", filling RA
   // gaps from imported metadata and skipping missing parts.
   String _metaLine(RomResult rom, ScrapedGame? scraped) => [
         raOrScraped(rom.genre, scraped?.genre),
         raOrScraped(rom.released, scraped?.releaseDate),
         raOrScraped(rom.publisher, scraped?.publisher) ??
             raOrScraped(rom.developer, scraped?.developer),
-        if ((rom.points ?? 0) > 0) CullStrings.points(rom.points!),
+        if ((rom.points ?? 0) > 0) GameStrings.pointsLong(rom.points!),
         if ((rom.numPlayersCasual ?? 0) > 0)
-          CullStrings.players(compactCount(rom.numPlayersCasual!)),
+          CullStrings.players(groupedCount(rom.numPlayersCasual!)),
         rom.fileSizeLabel,
-      ].whereType<String>().join(CommonStrings.dotSep);
+      ].whereType<String>().join(CommonStrings.listSep);
 }

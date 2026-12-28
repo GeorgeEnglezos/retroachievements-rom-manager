@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../strings.dart';
-import '../models/folder_stats.dart' show compactCount;
+import '../models/folder_stats.dart' show groupedCount;
 import '../models/rom_result.dart';
 import '../models/scraped_game.dart';
+import '../services/achievement_stats.dart';
 import '../services/credentials.dart';
 import '../services/disc_grouping.dart';
 import '../services/switch_grouping.dart';
@@ -15,31 +18,33 @@ import '../services/console_image.dart';
 import '../services/mastery_effort.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
+import '../services/ra_image_cache.dart';
 import '../services/ra_service.dart';
 import '../services/rom_tap.dart';
 import '../services/scraper/scraped_store.dart';
 import '../theme/ui_tokens.dart';
+import 'achievement_panel.dart';
 import 'confirm_recycle_dialog.dart';
+import 'folder_card.dart' show ConsoleLogoPlate;
 import 'image_viewer.dart';
-import 'ui/ui_badge.dart';
-import 'ui/ui_card.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_focusable.dart';
+import 'ui/ui_progress_bar.dart';
 import 'ui/ui_segmented.dart';
 import 'ra_image.dart';
 import 'rom_actions.dart';
 import 'rom_progress.dart';
 
-/// The label for a marked RetroAchievements type, or null for a standard
-/// achievement. RA marks the achievements that finish a game as `progression`
-/// (steps required) plus a `win_condition` (the finale); earning all of them is
-/// what awards the "beaten" badge. `missable` is one a playthrough can put out
-/// of reach. Pure and top-level so the set of RA type strings that count stays
-/// unit-testable.
-String? achievementTypeLabel(String? type) => switch (type) {
-      'win_condition' => GameStrings.winCondition,
-      'progression' => GameStrings.progression,
-      'missable' => GameStrings.missable,
-      _ => null,
-    };
+export 'achievement_panel.dart' show achievementTypeLabel;
+
+/// The award line for [award] ("Beaten in hardcore"), or null below beaten.
+String? raAwardLabel(RaAward? award) => switch (award) {
+  RaAward.mastered => GameStrings.masteredAward,
+  RaAward.completed => GameStrings.completedAward,
+  RaAward.beatenHardcore => GameStrings.beatenHardcore,
+  RaAward.beatenSoftcore => GameStrings.beatenSoftcore,
+  _ => null,
+};
 
 /// Whether a left click on [rom] has anything to open: an RA match, a local-only
 /// row, or imported (Skraper) extras, which live outside [RomResult.status].
@@ -70,6 +75,26 @@ Future<void> openRomOnTap(
     ).handle(context, 'play');
     return;
   }
+  await openRomDetails(
+    context,
+    rom,
+    store: store,
+    onDeleted: onDeleted,
+    onPlaylistChanged: onPlaylistChanged,
+    onFetch: onFetch,
+  );
+}
+
+/// Opens [rom]'s detail dialog whatever the tap setting says (Home's Details
+/// button). No-op for a ROM with nothing to show.
+Future<void> openRomDetails(
+  BuildContext context,
+  RomResult rom, {
+  required PlaylistStore store,
+  VoidCallback? onDeleted,
+  VoidCallback? onPlaylistChanged,
+  VoidCallback? onFetch,
+}) async {
   if (!canOpenDetail(rom)) return;
   await showDialog<void>(
     context: context,
@@ -84,6 +109,10 @@ Future<void> openRomOnTap(
   );
 }
 
+/// Game details (board Y-03). A matched game on anything wider than a phone
+/// gets two columns: the game on the left (art, title, Play, facts, file and
+/// actions), your progress and the achievements on the right. Phones and
+/// unmatched games keep one column.
 class GameDetailDialog extends StatefulWidget {
   final RomResult rom;
   final PlaylistStore? store;
@@ -118,7 +147,9 @@ class GameDetailDialog extends StatefulWidget {
 
 class _GameDetailDialogState extends State<GameDetailDialog> {
   // Mutable copy so a per-disc delete can drop a disc without closing.
-  late final List<RomResult> _discs = [...(widget.discs ?? [widget.rom])];
+  late final List<RomResult> _discs = [
+    ...(widget.discs ?? [widget.rom]),
+  ];
   // Open on the passed [rom] (the representative disc the tapped row shows) so
   // the dialog matches that row's box art instead of flashing an unmatched disc.
   late int _selected = _discs.indexOf(widget.rom).clamp(0, _discs.length - 1);
@@ -137,10 +168,6 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   List<Achievement>? _achievements;
   bool _achievementsLoading = false;
   String? _achievementsError;
-  // Null until the user picks a view. A grid tile carries its title, points and
-  // type only in a hover tooltip, which a touch screen has no way to show, so
-  // phones start on the list instead.
-  bool? _listView;
   bool _isFavorite = false;
 
   String get _memberKey =>
@@ -244,8 +271,9 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         // Multi-disc aware, so it can't go through RomActions.
         await _confirmDelete(ScaffoldMessenger.of(context));
       default:
-        // Reveal, copy, google, ra and playlist behave exactly as they do on a
-        // tile, down to the snackbar wording, so the tile owns them.
+        // Reveal, copy, google, ra, shortcut and playlist behave exactly as
+        // they do on a tile, down to the snackbar wording, so the tile owns
+        // them.
         await RomActions(
           rom: rom,
           store: widget.store ?? PlaylistStore(),
@@ -256,13 +284,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   Future<void> _confirmDelete(ScaffoldMessengerState messenger) async {
     final ok = await confirmRecycleDialog(
-        context, deleteConfirmMessage(name: rom.fileName));
+      context,
+      deleteConfirmMessage(name: rom.fileName),
+    );
     if (!ok || !mounted) return;
     final deleted = await Library.instance.deleteRom(rom.filePath);
     if (!mounted) return;
     if (!deleted) {
       messenger.showSnackBar(
-          const SnackBar(content: Text(GameActionStrings.deleteFailed)));
+        const SnackBar(content: Text(GameActionStrings.deleteFailed)),
+      );
       return;
     }
     widget.onDeleted?.call();
@@ -281,147 +312,15 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     }
   }
 
-  Widget _actionButton(String choice, IconData icon, String tooltip) {
-    return Tooltip(
-      message: tooltip,
-      child: UiFocusZoom(
-        child: IconButton(
-          icon: Icon(icon, size: 20),
-          onPressed: () => _handle(choice),
-        ),
-      ),
-    );
-  }
+  bool get _showFetch =>
+      !gamingMode &&
+      !rom.isLocalOnly &&
+      rom.status != RomStatus.checking &&
+      (widget.onFetch != null || widget.onFetchDisc != null);
 
-  Widget _buildActions() {
-    final canOpenRa = rom.status == RomStatus.supported && rom.gameId != null;
-    final showFetch = !rom.isLocalOnly &&
-        rom.status != RomStatus.checking &&
-        (widget.onFetch != null || widget.onFetchDisc != null);
-    final showPlaylist = widget.store != null;
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Wrap(
-            children: [
-              if (!gamingMode) ...[
-                _actionButton(
-                    'reveal', Icons.folder_open, GameActionStrings.reveal),
-                _actionButton('copy', Icons.copy, GameActionStrings.copyPath),
-              ],
-              _actionButton(
-                  'google', Icons.search, GameActionStrings.searchGoogle),
-              if (canOpenRa)
-                _actionButton(
-                    'ra', Icons.open_in_new, GameActionStrings.openRaPage),
-              if (showFetch && !gamingMode)
-                _actionButton(
-                  'fetch',
-                  rom.status == RomStatus.supported
-                      ? Icons.sync
-                      : Icons.cloud_download_outlined,
-                  rom.status == RomStatus.supported
-                      ? GameActionStrings.syncProgress
-                      : GameActionStrings.fetch,
-                ),
-              if (showPlaylist)
-                _actionButton('playlist', Icons.playlist_add,
-                    GameActionStrings.addToPlaylist),
-            ],
-          ),
-        ),
-        // Play sits beside Favorite; Delete keeps its own row so three labels
-        // never have to share a narrow (phone) dialog width. Narrower still
-        // (a phone's half-width panel) even two labels stop fitting, so they
-        // stack.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: LayoutBuilder(builder: (context, c) {
-            if (!showPlaylist) return _playButton();
-            if (c.maxWidth < 240) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _playButton(),
-                  const SizedBox(height: 8),
-                  _favoriteButton(),
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: _playButton()),
-                const SizedBox(width: 8),
-                Expanded(child: _favoriteButton()),
-              ],
-            );
-          }),
-        ),
-        if (!gamingMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: Row(children: [Expanded(child: _deleteButton())]),
-          ),
-      ],
-    );
-  }
-
-  // Same launch path as the tile context menu (emulator lookup, set-emulator
-  // prompt, error snack) so both surfaces behave identically.
-  Widget _playButton() {
-    return UiFocusZoom(
-      child: FilledButton.icon(
-        onPressed: () =>
-            RomActions(rom: _playTarget, store: widget.store ?? PlaylistStore())
-                .handle(context, 'play'),
-        icon: const Icon(Icons.play_arrow, size: 18),
-        label: const Text(GameActionStrings.play),
-      ),
-    );
-  }
-
-  Widget _favoriteButton() {
-    if (_isFavorite) {
-      return UiFocusZoom(
-        child: FilledButton.icon(
-          onPressed: _toggleFavorite,
-          icon: const Icon(Icons.favorite, size: 18),
-          label: const Text(GameStrings.favorited),
-          style: FilledButton.styleFrom(
-            backgroundColor: kFavoriteColor,
-            foregroundColor: Colors.white,
-          ),
-        ),
-      );
-    }
-    return UiFocusZoom(
-      child: OutlinedButton.icon(
-        onPressed: _toggleFavorite,
-        icon: const Icon(Icons.favorite_border, size: 18),
-        label: const Text(GameStrings.favorite),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: kFavoriteColor,
-          side: const BorderSide(color: kFavoriteColor),
-        ),
-      ),
-    );
-  }
-
-  Widget _deleteButton() {
-    return UiFocusZoom(
-      child: FilledButton.icon(
-        onPressed: () => _handle('delete'),
-        icon: const Icon(Icons.delete_outline, size: 18),
-        label: const Text(GameActionStrings.delete),
-        style: FilledButton.styleFrom(
-          backgroundColor: kDangerColor,
-          foregroundColor: Colors.white,
-        ),
-      ),
-    );
-  }
+  String get _fetchLabel => rom.status == RomStatus.supported
+      ? GameActionStrings.syncProgress
+      : GameActionStrings.fetch;
 
   // Achievements only exist for hash-matched games; without them a side panel
   // would just be an empty card, so those roms keep the single column.
@@ -432,212 +331,565 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       MediaQuery.sizeOf(context).width < kBreakCompact;
 
   // Below the desktop breakpoint the dialog drops its wide margins and fills
-  // the screen, which is the only way two panels fit on a landscape phone.
+  // the screen, which is the only way two columns fit on a landscape phone.
   static bool _isFullBleed(BuildContext context) =>
       MediaQuery.sizeOf(context).width < kBreakWide;
 
-  // Two panels need a landscape phone's width at least; held upright there is
-  // no room to halve, so the achievements fold back into the one column.
+  // Two columns need a landscape phone's width at least; held upright there is
+  // no room to halve, so everything folds back into the one column.
   @override
   Widget build(BuildContext context) =>
       _hasAchievementPanel && !_isPhone(context)
-          ? _splitLayout(context)
-          : _singleLayout(context);
+      ? _splitLayout(context)
+      : _singleLayout(context);
 
   Widget _singleLayout(BuildContext context) {
     // A phone has no width to spare: Dialog's default 40dp side inset eats a
     // fifth of the screen, leaving the meta rows cramped.
     final phone = _isPhone(context);
+    final ui = context.ui;
     return Dialog(
       insetPadding: EdgeInsets.symmetric(
-          horizontal: phone ? 8 : 40, vertical: phone ? 16 : 24),
-      backgroundColor: context.ui.surface,
+        horizontal: phone ? 8 : 40,
+        vertical: phone ? 16 : 24,
+      ),
+      backgroundColor: ui.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: context.ui.roundLg,
-        side: BorderSide(color: context.ui.border, width: context.ui.borderWidth),
+        borderRadius: ui.roundLg,
+        side: BorderSide(color: ui.border, width: ui.borderWidth),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildBoxArt(),
+                  _buildThumbnails(),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ..._gameColumn(withFetch: true),
+                        if (!gamingMode) _deleteAction(),
+                        if (rom.status == RomStatus.supported) ...[
+                          const SizedBox(height: 16),
+                          ..._progressColumn(sidePanel: false),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Over the art, top right, as on the two column frame.
+            const Positioned(top: 8, right: 8, child: _CloseButton()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Under the board's 900px dialog the art and the gaps tighten, so every
+  // action stays on screen instead of sliding under the pinned delete.
+  bool get _short => MediaQuery.sizeOf(context).height < 948;
+  double _gap(double board) => _short ? board * 0.6 : board;
+
+  // A matched game: the game column at the left, your progress and the
+  // achievements at the right, each scrolling on its own. A desktop window
+  // centres the frame; anything narrower gives it the whole screen.
+  Widget _splitLayout(BuildContext context) {
+    final ui = context.ui;
+    final full = _isFullBleed(context);
+    final pad = full ? 12.0 : 28.0;
+    final left = Container(
+      key: const Key('gameDetailPanel'),
+      decoration: BoxDecoration(
+        color: ui.background,
+        border: Border(right: BorderSide(color: ui.hairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(pad, _gap(pad), pad, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [_artRow(), ..._gameColumn(withFetch: false)],
+              ),
+            ),
+          ),
+          // Pinned under the scrolling column, as on the board.
+          if (!gamingMode)
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 0, pad, full ? 8 : 18),
+              child: _deleteAction(),
+            ),
+        ],
+      ),
+    );
+    final right = Column(
+      key: const Key('gameAchievementsPanel'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            full ? 12 : 32,
+            full ? 12 : 26,
+            full ? 12 : 32,
+            0,
+          ),
+          child: _progressHeader(),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              full ? 12 : 32,
+              18,
+              full ? 12 : 32,
+              full ? 12 : 24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _progressColumn(sidePanel: true),
+            ),
+          ),
+        ),
+      ],
+    );
+    return Dialog(
+      backgroundColor: ui.surface,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: ui.roundLg,
+        side: BorderSide(color: ui.hairline, width: ui.borderWidth),
+      ),
+      insetPadding: EdgeInsets.all(full ? 8 : 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: full ? double.infinity : 1146,
+          maxHeight: full ? double.infinity : 900,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (full)
+              Expanded(child: left)
+            else
+              SizedBox(width: 400, child: left),
+            Expanded(child: right),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String get _title => _switchTitle
+      ? switchTitleName([for (final d in _discs) d.fileName])
+      : gameDisplayName(
+          rom.gameTitle,
+          _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName,
+        );
+
+  // Title, console, disc switcher, Play and Favorite, the facts, the file and
+  // the actions: the left column, or the top of the single one.
+  List<Widget> _gameColumn({required bool withFetch}) {
+    final ui = context.ui;
+    final s = widget.scraped;
+    final year = releaseYear(raOrScraped(rom.released, s?.releaseDate));
+    return [
+      Text(
+        _title,
+        style: ui.body.copyWith(
+          fontSize: 24,
+          height: 30 / 24,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+      ),
+      if (rom.consoleName != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
             children: [
-              ..._artSection(),
-              _buildInfo(context),
-              const Divider(height: 1),
-              _buildActions(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                child: _buildAchievementGrid(context),
+              if (rom.consoleId != null) ...[
+                // On the light plate: a black logo vanishes on a dark theme.
+                ConsoleLogoPlate(
+                  consoleId: rom.consoleId,
+                  width: 68,
+                  height: 28,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                child: Text(
+                  GameStrings.consoleYear(rom.consoleName!, year),
+                  style: ui.body.copyWith(color: ui.muted),
+                ),
               ),
             ],
           ),
         ),
+      if (_multiDisc) _buildDiscSwitcher(context),
+      SizedBox(height: _gap(18)),
+      _playRow(),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          GameStrings.playBeta,
+          style: ui.body.copyWith(fontSize: 12, color: ui.muted),
+        ),
       ),
-    );
+      if (rom.status == RomStatus.supported || s != null) _buildMetaRows(),
+      _fileBlock(),
+      SizedBox(height: _gap(12)),
+      _actionGrid(withFetch: withFetch),
+    ];
   }
 
-  // A matched game always splits into two cards side by side: the game on the
-  // left, your achievements on the right, each scrolling on its own. A desktop
-  // window centres the pair; anything narrower gives them the whole screen,
-  // since two panels in a phone-width dialog have nothing to spare.
-  Widget _splitLayout(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final full = _isFullBleed(context);
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: EdgeInsets.all(full ? 8 : 24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: full ? double.infinity : 940,
-          maxHeight: full ? double.infinity : size.height * 0.85,
-        ),
-        child: Row(
-          // Stretched, the two panels are the same height and fill the screen;
-          // on a desktop they size to their content instead.
-          crossAxisAlignment:
-              full ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+  // Play (primary, beside Favorite). Narrower than two labels need (half a
+  // phone), they stack.
+  Widget _playRow() {
+    final ui = context.ui;
+    final play = UiButton(
+      icon: Icons.play_arrow,
+      label: GameActionStrings.playLabel,
+      // Same launch path as the tile context menu (emulator lookup,
+      // set-emulator prompt, error snack) so both surfaces behave identically.
+      onPressed: () => RomActions(
+        rom: _playTarget,
+        store: widget.store ?? PlaylistStore(),
+      ).handle(context, 'play'),
+    );
+    if (widget.store == null) return play;
+    final favorite = UiButton(
+      variant: UiButtonVariant.secondary,
+      leading: Icon(
+        _isFavorite ? Icons.favorite : Icons.favorite_border,
+        size: 16,
+        color: _isFavorite ? ui.favoriteFill : ui.text,
+      ),
+      label: _isFavorite ? GameStrings.favorited : GameStrings.favorite,
+      onPressed: _toggleFavorite,
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < 240) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [play, const SizedBox(height: 8), favorite],
+          );
+        }
+        return Row(
           children: [
-            Expanded(
-              flex: 5,
-              // Actions pinned under the scrolling details, so Play is never
-              // below the fold.
-              child: UiCard(
-                key: const Key('gameDetailPanel'),
-                padding: EdgeInsets.zero,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ..._artSection(),
-                            _buildInfo(context, withProgress: false),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    const SizedBox(height: 8),
-                    _buildActions(),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(width: full ? 8 : 16),
-            Expanded(
-              flex: 5,
-              child: _panel(
-                key: const Key('gameAchievementsPanel'),
-                child: Padding(
-                  padding: EdgeInsets.all(_panelPad(context)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (rom.earnedAchievements != null) ...[
-                        _buildProgressSection(context),
-                        const SizedBox(height: 16),
-                      ],
-                      _buildAchievementGrid(context, sidePanel: true),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            Expanded(child: play),
+            const SizedBox(width: 8),
+            favorite,
           ],
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMetaRows() {
+    final ui = context.ui;
+    final s = widget.scraped;
+    final released = raOrScraped(rom.released, s?.releaseDate);
+    final rows = <(String, String?)>[
+      (GameStrings.developer, raOrScraped(rom.developer, s?.developer)),
+      (GameStrings.publisher, raOrScraped(rom.publisher, s?.publisher)),
+      (GameStrings.genre, raOrScraped(rom.genre, s?.genre)),
+      (
+        GameStrings.released,
+        switch (parseReleaseDate(released)) {
+          final d? => GameStrings.shortDate(d),
+          null => released,
+        },
+      ),
+      (GameStrings.players, s?.players),
+      (GameStrings.rating, s?.rating),
+      (
+        GameStrings.setCreated,
+        rom.setCreated != null ? GameStrings.shortDate(rom.setCreated!) : null,
+      ),
+      (
+        GameStrings.setUpdated,
+        rom.setUpdated != null ? GameStrings.shortDate(rom.setUpdated!) : null,
+      ),
+    ];
+    final labelStyle = ui.body.copyWith(color: ui.muted);
+    // A 104px label gutter leaves nothing for the value in a column that is
+    // half a phone wide, so below that the label moves above its value.
+    return Container(
+      margin: EdgeInsets.only(top: _gap(20)),
+      padding: EdgeInsets.only(top: _gap(16)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final stacked = c.maxWidth < 240;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (label, value) in rows)
+                if (value != null && value.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3.5),
+                    child: stacked
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label, style: labelStyle),
+                              Text(value, style: ui.body),
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 104,
+                                child: Text(label, style: labelStyle),
+                              ),
+                              Expanded(child: Text(value, style: ui.body)),
+                            ],
+                          ),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  // Inner padding of a panel. Half a phone's width is too little to spend 20 a
-  // side on whitespace.
-  double _panelPad(BuildContext context) => _isFullBleed(context) ? 12 : 20;
-
-  Widget _panel({required Key key, required Widget child}) => UiCard(
-        key: key,
-        padding: EdgeInsets.zero,
-        child: SingleChildScrollView(child: child),
-      );
-
-  List<Widget> _artSection() => [_buildBoxArt(), _buildThumbnails()];
-
-  Widget _buildInfo(BuildContext context, {bool withProgress = true}) {
-    return Padding(
-      padding: EdgeInsets.all(_panelPad(context)),
+  // The file name, then its size and folder.
+  Widget _fileBlock() {
+    final ui = context.ui;
+    final dir = p.dirname(rom.filePath);
+    final size = rom.fileSizeLabel;
+    return Container(
+      margin: EdgeInsets.only(top: _gap(16)),
+      padding: EdgeInsets.only(top: _gap(14)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-              _switchTitle
-                  ? switchTitleName([for (final d in _discs) d.fileName])
-                  : gameDisplayName(rom.gameTitle,
-                      _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName),
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 4),
-          if (rom.consoleName != null)
-            Text(rom.consoleName!,
-                style: Theme.of(context).textTheme.bodySmall),
-          if (_multiDisc) _buildDiscSwitcher(context),
-          // Full RA stats/progress only for hash-matched games; imported
-          // (scraped) data shows the meta rows alone.
-          if (rom.status == RomStatus.supported) ...[
-            const SizedBox(height: 16),
-            _buildStats(context),
-            const Divider(height: 28),
-            _buildMetaRows(context),
-            if (rom.earnedAchievements != null && withProgress) ...[
-              const Divider(height: 28),
-              _buildProgressSection(context),
-            ],
-          ] else if (widget.scraped != null) ...[
-            const SizedBox(height: 16),
-            _buildMetaRows(context),
-          ],
+            rom.fileName,
+            style: ui.body.copyWith(fontSize: 13, height: 18 / 13),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            size == null ? dir : GameStrings.fileLocation(size, dir),
+            style: ui.body.copyWith(
+              fontSize: 13,
+              height: 18 / 13,
+              color: ui.muted,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildBoxArt() {
+  // The actions, two to a row. [withFetch] adds Fetch/Sync, which the two
+  // column layout keeps in the progress header instead.
+  Widget _actionGrid({required bool withFetch}) {
+    final canOpenRa = rom.status == RomStatus.supported && rom.gameId != null;
+    final items = <(String, IconData, String)>[
+      ('google', Icons.search, GameActionStrings.searchGoogle),
+      if (canOpenRa) ('ra', Icons.open_in_new, GameActionStrings.openRaPage),
+      if (!gamingMode) ...[
+        ('reveal', Icons.folder_open_outlined, GameActionStrings.reveal),
+        ('copy', Icons.copy, GameActionStrings.copyPath),
+      ],
+      if (Platform.isWindows)
+        (
+          'shortcut',
+          Icons.desktop_windows_outlined,
+          GameActionStrings.desktopShortcutShort,
+        ),
+      if (Platform.isAndroid)
+        (
+          'shortcut',
+          Icons.add_to_home_screen,
+          GameActionStrings.homeScreenShortcutLabel,
+        ),
+      if (widget.store != null)
+        ('playlist', Icons.playlist_add, GameActionStrings.addToPlaylistShort),
+      if (withFetch && _showFetch)
+        (
+          'fetch',
+          rom.status == RomStatus.supported
+              ? Icons.sync
+              : Icons.cloud_download_outlined,
+          _fetchLabel,
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) {
+        final half = (c.maxWidth - 8) / 2;
+        final width = half < 140 ? c.maxWidth : half;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            for (final (choice, icon, label) in items)
+              SizedBox(
+                width: width,
+                child: _ActionRow(
+                  icon: icon,
+                  label: label,
+                  onTap: () => _handle(choice),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _deleteAction() => _ActionRow(
+    icon: Icons.delete_outline,
+    label: Platform.isAndroid
+        ? GameActionStrings.delete
+        : GameActionStrings.moveToRecycleBin,
+    danger: true,
+    onTap: () => _handle('delete'),
+  );
+
+  // The box art in a 212px square with a zoom button, and the title and
+  // in-game screens and any imported images stacked beside it.
+  Widget _artRow() {
+    final ui = context.ui;
+    final shots = _thumbTiles(width: null, height: null, fit: BoxFit.contain);
+    final zoom = _boxArtProvider();
+    final side = _short ? 160.0 : 212.0;
+    final box = Container(
+      width: side,
+      height: side,
+      decoration: BoxDecoration(color: ui.surfaceAlt, borderRadius: ui.roundSm),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned.fill(child: Center(child: _buildBoxArt(height: side))),
+          if (zoom != null)
+            Positioned(
+              right: 6,
+              bottom: 6,
+              child: Tooltip(
+                message: GameStrings.zoomBoxArt,
+                child: UiFocusZoom(
+                  child: GestureDetector(
+                    onTap: () => showImageViewer(context, zoom),
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: ui.primary,
+                        borderRadius: ui.roundMd,
+                      ),
+                      child: Icon(Icons.zoom_in, size: 16, color: ui.onPrimary),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    // Every image shares the one column beside the box, so the art never
+    // grows past the box and pushes the actions out of the dialog.
+    return Padding(
+      padding: EdgeInsets.only(bottom: _gap(22)),
+      child: SizedBox(
+        height: side,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            box,
+            if (shots.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, shot) in shots.indexed) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: ui.surface,
+                            borderRadius: ui.roundSm,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: shot,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // What the zoom button enlarges: RA box art, else imported box art.
+  ImageProvider? _boxArtProvider() {
+    if (!rom.isLocalOnly && rom.boxArt != null) {
+      return CachedNetworkImageProvider(
+        raImageUrl(rom.boxArt!),
+        cacheManager: raCacheManager,
+      );
+    }
+    final path = widget.scraped?.images['boxart'];
+    return path == null ? null : FileImage(File(path));
+  }
+
+  Widget _buildBoxArt({double height = 160}) {
+    final ui = context.ui;
     if (rom.isLocalOnly) {
-      return _scrapedBoxArt() ??
+      return _scrapedBoxArt(height) ??
           Container(
-            height: 160,
-            color: context.ui.trough,
+            height: height,
+            color: ui.trough,
             padding: const EdgeInsets.all(24),
             child: Image.asset(
               ConsoleImage.assetOrGeneric(rom.consoleId),
               fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => Icon(Icons.videogame_asset,
-                  size: 64, color: context.ui.muted),
+              errorBuilder: (_, _, _) =>
+                  Icon(Icons.videogame_asset, size: 64, color: ui.muted),
             ),
           );
     }
     if (rom.boxArt == null) {
-      return _scrapedBoxArt() ??
+      return _scrapedBoxArt(height) ??
           Container(
-            height: 160,
-            color: context.ui.trough,
-            child:
-                Icon(Icons.videogame_asset, size: 64, color: context.ui.muted),
+            height: height,
+            color: ui.trough,
+            child: Icon(Icons.videogame_asset, size: 64, color: ui.muted),
           );
     }
     return RaImage(
       url: raImageUrl(rom.boxArt!),
-      height: 160,
+      height: height,
       fit: BoxFit.contain,
       zoomable: true,
       error: Container(
-        height: 160,
-        color: context.ui.trough,
-        child: Icon(Icons.broken_image, size: 64, color: context.ui.muted),
+        height: height,
+        color: ui.trough,
+        child: Icon(Icons.broken_image, size: 64, color: ui.muted),
       ),
     );
   }
@@ -645,71 +897,87 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Imported box art from disk, used only when RA supplies none. Returns null
   // when there's no scraped box art so callers fall back to the console asset /
   // placeholder.
-  Widget? _scrapedBoxArt() {
+  Widget? _scrapedBoxArt(double height) {
     final path = widget.scraped?.images['boxart'];
     if (path == null) return null;
-    return _localImage(path, height: 160);
+    return _localImage(path, height: height);
   }
 
   // One imported image from disk, tap-to-zoom like RA art (RaImage handles only
   // URLs, so local files wire the shared viewer themselves).
-  Widget _localImage(String path,
-          {double? width,
-          double? height,
-          BoxFit fit = BoxFit.contain,
-          double errorIconSize = 64}) =>
-      UiFocusZoom(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => showImageViewer(context, FileImage(File(path))),
-          child: Image.file(
-            File(path),
-            width: width,
-            height: height,
-            fit: fit,
-            errorBuilder: (_, _, _) => Container(
-              width: width,
-              height: height,
-              color: context.ui.trough,
-              child: Icon(Icons.broken_image,
-                  size: errorIconSize, color: context.ui.muted),
-            ),
+  Widget _localImage(
+    String path, {
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.contain,
+    double errorIconSize = 64,
+  }) => UiFocusZoom(
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showImageViewer(context, FileImage(File(path))),
+      child: Image.file(
+        File(path),
+        width: width,
+        height: height,
+        fit: fit,
+        errorBuilder: (_, _, _) => Container(
+          width: width,
+          height: height,
+          color: context.ui.trough,
+          child: Icon(
+            Icons.broken_image,
+            size: errorIconSize,
+            color: context.ui.muted,
           ),
         ),
-      );
+      ),
+    ),
+  );
 
-  // RA title/in-game screenshots and imported Skraper images (every imported
-  // type except box art, handled in _buildBoxArt, and video, not rendered) share
-  // one strip of 120x90 thumbnails that wraps to multiple rows when there are
-  // many. Box art stays on its own above.
-  Widget _buildThumbnails() {
+  // RA title/in-game screenshots, then imported Skraper images (every
+  // imported type except box art, shown above, and video, not rendered), each
+  // tap-to-zoom.
+  List<Widget> _thumbTiles({
+    required double? width,
+    required double? height,
+    required BoxFit fit,
+  }) {
+    final ui = context.ui;
     final s = widget.scraped;
     final scrapedKeys = s == null
         ? const <String>[]
         : (s.images.keys.where((k) => k != 'boxart' && k != 'video').toList()
-          ..sort());
-
-    final tiles = <Widget>[
+            ..sort());
+    return [
       for (final shot in [rom.imageTitle, rom.imageIngame].whereType<String>())
         RaImage(
           url: raImageUrl(shot),
-          width: 120,
-          height: 90,
-          fit: BoxFit.cover,
+          width: width,
+          height: height,
+          fit: fit,
           zoomable: true,
           error: Container(
-            width: 120,
-            height: 90,
-            color: context.ui.trough,
-            child: Icon(Icons.broken_image, size: 32, color: context.ui.muted),
+            width: width,
+            height: height,
+            color: ui.trough,
+            child: Icon(Icons.broken_image, size: 32, color: ui.muted),
           ),
         ),
       for (final k in scrapedKeys)
-        _localImage(s!.images[k]!,
-            width: 120, height: 90, fit: BoxFit.cover, errorIconSize: 32),
+        _localImage(
+          s!.images[k]!,
+          width: width,
+          height: height,
+          fit: fit,
+          errorIconSize: 32,
+        ),
     ];
-    if (tiles.isEmpty) return const SizedBox.shrink();
+  }
 
+  // The single column's strip of 120x90 thumbnails, wrapping to more rows.
+  Widget _buildThumbnails() {
+    final tiles = _thumbTiles(width: 120, height: 90, fit: BoxFit.cover);
+    if (tiles.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Wrap(spacing: 8, runSpacing: 8, children: tiles),
@@ -717,6 +985,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   }
 
   Widget _buildDiscSwitcher(BuildContext context) {
+    final ui = context.ui;
     // Discs are numbered; a Switch title's parts are named (Base / Update /
     // DLC), since which one you are looking at is not a number.
     final labels = _switchTitle
@@ -747,392 +1016,359 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           ),
           const SizedBox(height: 4),
           Text(
-              _switchTitle && switchPart(rom.fileName) != SwitchPart.base
-                  ? GameStrings.fileOfInstalled(_selected + 1, _discs.length)
-                  : GameStrings.fileOf(_selected + 1, _discs.length),
-              style: Theme.of(context).textTheme.bodySmall),
+            _switchTitle && switchPart(rom.fileName) != SwitchPart.base
+                ? GameStrings.fileOfInstalled(_selected + 1, _discs.length)
+                : GameStrings.fileOf(_selected + 1, _discs.length),
+            style: ui.body.copyWith(fontSize: 12, color: ui.muted),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStats(BuildContext context) {
-    // Wrap, not Row: three labelled figures do not fit across a panel that is
-    // half a phone wide, and a Row would overflow rather than fold.
+  String? get _awardLabel => raAwardLabel(rom.highestAward);
+
+  // "Your progress", the award, last played, Sync progress and the close
+  // button, over the right column.
+  Widget _progressHeader() {
+    final ui = context.ui;
+    final award = _awardLabel;
+    // Two runs: the title and award at the left, the rest at the right edge;
+    // a narrow column wraps the second under the first.
     return Wrap(
-      alignment: WrapAlignment.spaceAround,
-      spacing: 16,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 14,
       runSpacing: 8,
       children: [
-        _stat(context, (rom.achievementCount ?? 0).toString(),
-            GameStrings.achievements),
-        if ((rom.points ?? 0) > 0)
-          _stat(context, '${rom.points}', GameStrings.points),
-        _stat(context, _fmt(rom.numPlayersCasual), GameStrings.players),
-      ],
-    );
-  }
-
-  Widget _stat(BuildContext context, String value, String label) {
-    return Column(
-      children: [
-        Text(value, style: Theme.of(context).textTheme.titleMedium),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-      ],
-    );
-  }
-
-  Widget _buildMetaRows(BuildContext context) {
-    final s = widget.scraped;
-    final rows = <(String, String?)>[
-      (GameStrings.developer, raOrScraped(rom.developer, s?.developer)),
-      (GameStrings.publisher, raOrScraped(rom.publisher, s?.publisher)),
-      (GameStrings.genre, raOrScraped(rom.genre, s?.genre)),
-      (GameStrings.released, raOrScraped(rom.released, s?.releaseDate)),
-      (GameStrings.players, s?.players),
-      (GameStrings.rating, s?.rating),
-      (
-        GameStrings.setReleased,
-        rom.setCreated != null ? GameStrings.shortDate(rom.setCreated!) : null
-      ),
-      (
-        GameStrings.setUpdated,
-        rom.setUpdated != null ? GameStrings.shortDate(rom.setUpdated!) : null
-      ),
-    ];
-    final labelStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-        );
-    final valueStyle = Theme.of(context).textTheme.bodySmall;
-    // An 88dp label gutter leaves nothing for the value in a panel that is half
-    // a phone wide, so below that the label moves above its value.
-    return LayoutBuilder(builder: (context, c) {
-      final stacked = c.maxWidth < 240;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (label, value) in rows)
-            if (value != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: stacked
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(label, style: labelStyle),
-                          Text(value, style: valueStyle),
-                        ],
-                      )
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                              width: 88, child: Text(label, style: labelStyle)),
-                          Expanded(child: Text(value, style: valueStyle)),
-                        ],
-                      ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              GameStrings.yourProgress,
+              style: ui.body.copyWith(
+                fontSize: 18,
+                height: 24 / 18,
+                fontWeight: FontWeight.w600,
               ),
-        ],
-      );
-    });
-  }
-
-  Widget _buildProgressSection(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          GameStrings.yourProgress,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
+            ),
+            if (award != null) ...[
+              const SizedBox(width: 14),
+              Icon(Icons.emoji_events, size: 16, color: ui.progress),
+              const SizedBox(width: 6),
+              Text(
+                award,
+                style: ui.body.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: ui.navSelectedFg,
+                ),
               ),
+            ],
+          ],
         ),
-        const SizedBox(height: 8),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (rom.lastPlayed != null)
+              Text(
+                GameStrings.lastPlayed(GameStrings.shortDate(rom.lastPlayed!)),
+                style: ui.body.copyWith(color: ui.muted),
+              ),
+            if (_showFetch) ...[
+              const SizedBox(width: 14),
+              UiButton(
+                variant: UiButtonVariant.secondary,
+                icon: Icons.sync,
+                label: _fetchLabel,
+                onPressed: () => _handle('fetch'),
+              ),
+            ],
+            const SizedBox(width: 18),
+            const _CloseButton(),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // The big progress bar and count, what is left to master, the three set
+  // figures and the achievements.
+  List<Widget> _progressColumn({required bool sidePanel}) {
+    final ui = context.ui;
+    final list = _achievements;
+    final effort = list == null ? 0 : masteryEffort(list);
+    final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
+    final soft = ui.body.copyWith(color: ui.muted);
+    return [
+      if (!sidePanel)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(
+            GameStrings.yourProgress,
+            style: ui.body.copyWith(
+              fontSize: 18,
+              height: 24 / 18,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      if (RomProgress.hasProgress(rom)) ...[
         _MasteryPulse(
           // Keyed per disc so switching to a finished one replays it.
           key: ValueKey(rom.filePath),
-          play: RomProgress.hasProgress(rom) &&
-              rom.earnedAchievements! >= rom.achievementCount!,
-          child: RomProgress(
-              rom: rom, barHeight: 8, labelSize: 13, labelWeight: FontWeight.w600),
+          play: rom.earnedAchievements! >= rom.achievementCount!,
+          child: Row(
+            children: [
+              Expanded(
+                child: UiProgressBar.count(
+                  earned: rom.earnedAchievements!,
+                  total: rom.achievementCount!,
+                  height: 22,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: '${rom.earnedAchievements}'),
+                    TextSpan(
+                      text: '/${rom.achievementCount}',
+                      style: TextStyle(
+                        color: ui.muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                style: ui.body.copyWith(
+                  fontSize: 34,
+                  height: 38 / 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.6,
+                ),
+              ),
+            ],
+          ),
         ),
-        if (RomProgress.masteryHint(rom) case final hint?)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              hint,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-          ),
-        if (rom.lastPlayed != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              GameStrings.lastPlayed(GameStrings.shortDate(rom.lastPlayed!)),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 28,
+          runSpacing: 4,
+          children: [
+            if (rom.earnedAchievements! < rom.achievementCount!)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: GameStrings.achievementsToGo(
+                        rom.achievementCount! - rom.earnedAchievements!,
+                      ),
+                      style: strong,
+                    ),
+                    const TextSpan(text: GameStrings.forMastery),
+                  ],
+                ),
+                style: soft,
+              )
+            else if (RomProgress.masteryHint(rom) case final hint?)
+              Text(hint, style: strong),
+            if (effort > 0)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: GameStrings.effortPrefix),
+                    TextSpan(
+                      text: GameStrings.effortPoints(groupedCount(effort)),
+                      style: strong,
+                    ),
+                    const TextSpan(text: GameStrings.effortSuffix),
+                  ],
+                ),
+                style: soft,
+              ),
+          ],
+        ),
+        const SizedBox(height: 22),
       ],
+      _statsStrip(),
+      const SizedBox(height: 22),
+      _achievementsSection(sidePanel: sidePanel),
+    ];
+  }
+
+  // Achievements, points earned and players, between two hairlines.
+  Widget _statsStrip() {
+    final ui = context.ui;
+    final list = _achievements;
+    final points = list == null || list.isEmpty ? null : pointsEarned(list);
+    // Only the figures RA has sent; an unknown one is left out, not shown as 0.
+    final cells = <(InlineSpan, String)>[
+      if (rom.achievementCount case final n?)
+        (TextSpan(text: groupedCount(n)), GameStrings.achievements),
+      if (points != null)
+        (
+          TextSpan(
+            children: [
+              TextSpan(text: groupedCount(points.earned)),
+              TextSpan(
+                text: '/${groupedCount(points.total)}',
+                style: TextStyle(color: ui.muted, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+          GameStrings.pointsEarned,
+        )
+      else if ((rom.points ?? 0) > 0)
+        (TextSpan(text: groupedCount(rom.points!)), GameStrings.points),
+      if (rom.numPlayersCasual case final n?)
+        (TextSpan(text: groupedCount(n)), GameStrings.playersOnRa),
+    ];
+    if (cells.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        border: Border.symmetric(horizontal: BorderSide(color: ui.hairline)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, (value, label)) in cells.indexed)
+            Expanded(
+              child: Container(
+                padding: EdgeInsets.only(left: i == 0 ? 0 : 20),
+                decoration: i == 0
+                    ? null
+                    : BoxDecoration(
+                        border: Border(left: BorderSide(color: ui.hairline)),
+                      ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      value,
+                      style: ui.body.copyWith(
+                        fontSize: 22,
+                        height: 28 / 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _buildAchievementGrid(BuildContext context,
-      {bool sidePanel = false}) {
+  Widget _achievementsSection({required bool sidePanel}) {
+    final ui = context.ui;
     if (_achievementsLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-
-    if (_achievementsError != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          _achievementsError!,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: context.ui.muted),
-        ),
-      );
+    final error = _achievementsError;
+    if (error != null) {
+      return Text(error, style: ui.body.copyWith(color: ui.muted));
     }
-
     final list = _achievements;
     if (list == null || list.isEmpty) {
-      if (!sidePanel) return const SizedBox.shrink();
-      // The side panel is a card of its own, so it needs something to show.
-      return Text(GameStrings.noAchievementsInSet,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: context.ui.muted));
+      // The side column is a panel of its own, so it needs something to show.
+      return sidePanel
+          ? Text(
+              GameStrings.noAchievementsInSet,
+              style: ui.body.copyWith(color: ui.muted),
+            )
+          : const SizedBox.shrink();
     }
-
-    final effort = masteryEffort(list);
-    final listView = _listView ?? _isPhone(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!sidePanel) const Divider(height: 28),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                GameStrings.achievements,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-              ),
-            ),
-            UiSegmented<bool>(
-              value: listView,
-              onChanged: (v) => setState(() => _listView = v),
-              segments: const [
-                (value: false, label: '', icon: Icons.grid_view),
-                (value: true, label: '', icon: Icons.view_list),
-              ],
-            ),
-          ],
-        ),
-        if (effort > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(
-              GameStrings.masteryEffort(effort),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-        const SizedBox(height: 8),
-        if (listView)
-          Column(children: list.map(_buildBadgeRow).toList())
-        else
-          // Grow each tile so a whole number of columns fills the panel width
-          // edge to edge, leaving no ragged gap on the right.
-          LayoutBuilder(builder: (context, c) {
-            const spacing = 6.0;
-            const target = 56.0;
-            final cols =
-                ((c.maxWidth + spacing) / (target + spacing)).floor().clamp(1, 99);
-            final size = (c.maxWidth - spacing * (cols - 1)) / cols;
-            return Wrap(
-              spacing: spacing,
-              runSpacing: spacing,
-              children: list.map((a) => _buildBadgeTile(a, size)).toList(),
-            );
-          }),
-      ],
+    return AchievementPanel(
+      key: ValueKey(rom.filePath),
+      achievements: list,
+      players: rom.numPlayersCasual,
+      startAsList: _isPhone(context),
     );
   }
+}
 
-  /// The marker for a typed achievement: the win condition that finishes the
-  /// game, a progression step on the way there, or a missable one. Null for
-  /// standard achievements. The win condition borrows the same accent as the
-  /// "Beaten" badge shown elsewhere so the two read as one idea.
-  ({String label, String mark, IconData icon, Color color, double ring})?
-      _typeMarker(Achievement a) {
-    final label = achievementTypeLabel(a.type);
-    if (label == null) return null;
+/// One action of the details: a 34px icon and label row, red when it deletes.
+class _ActionRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+
+  const _ActionRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final ui = context.ui;
-    // The win condition finishes the game: gold (the app's mastery/completion
-    // accent), a trophy, and a thicker ring so it clearly outranks the
-    // progression steps, which get a lighter flag. Missable is a caution, not
-    // a rank, so it takes the danger red.
-    return switch (a.type) {
-      'win_condition' => (
-          label: label,
-          mark: GameStrings.markStar,
-          icon: Icons.emoji_events,
-          color: ui.warning,
-          ring: 3,
-        ),
-      'missable' => (
-          label: label,
-          mark: GameStrings.markWarning,
-          icon: Icons.warning_amber_rounded,
-          color: kDangerColor,
-          ring: 2,
-        ),
-      _ => (
-          label: label,
-          mark: GameStrings.markStar,
-          icon: Icons.flag_outlined,
-          color: ui.accent,
-          ring: 2,
-        ),
-    };
-  }
-
-  // media.retroachievements.org badge (locked variant when unearned).
-  String _badgeUrl(Achievement a) =>
-      'https://media.retroachievements.org/Badge/'
-      '${a.badgeName}${a.isEarned ? '' : '_lock'}.png';
-
-  Widget _badgeImage(Achievement a, double size) => RaImage(
-        url: _badgeUrl(a),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        borderRadius: context.ui.roundSm,
-        error: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: context.ui.trough,
-            borderRadius: context.ui.roundSm,
-          ),
-          child: Icon(Icons.emoji_events,
-              size: size / 2, color: context.ui.muted),
-        ),
-      );
-
-  Widget _buildBadgeRow(Achievement achievement) {
-    final image = _badgeImage(achievement, 40);
-    final marker = _typeMarker(achievement);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Opacity(
-        opacity: achievement.isEarned ? 1 : 0.5,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            image,
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 2,
-                    children: [
-                      Text(achievement.title,
-                          style: Theme.of(context).textTheme.bodyMedium),
-                      if (marker != null)
-                        UiBadge(label: marker.label, color: marker.color),
-                    ],
+    final color = danger ? ui.danger : ui.text;
+    return UiFocusZoom(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: ui.roundMd,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: danger ? color : ui.muted),
+              const SizedBox(width: 9),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                    color: color,
+                    fontWeight: danger ? FontWeight.w600 : FontWeight.w400,
                   ),
-                  if (achievement.description.isNotEmpty)
-                    Text(achievement.description,
-                        style: Theme.of(context).textTheme.bodySmall),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(GameStrings.pointsShort(achievement.points),
-                style: Theme.of(context).textTheme.bodySmall),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildBadgeTile(Achievement achievement, double size) {
-    final image = _badgeImage(achievement, size);
-    final marker = _typeMarker(achievement);
-    Widget tile =
-        achievement.isEarned ? image : Opacity(opacity: 0.5, child: image);
+/// The 34px close button of the two column frame.
+class _CloseButton extends StatelessWidget {
+  const _CloseButton();
 
-    if (marker != null) {
-      final ui = context.ui;
-      tile = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // A colour ring frames the beaten-defining badge so it stands out
-          // from the standard achievements around it; the win condition rings
-          // thicker in gold. Painted as foregroundDecoration (over the badge, no
-          // added size) so ringed tiles stay 48px and align with plain ones.
-          Container(
-            foregroundDecoration: BoxDecoration(
-              borderRadius: ui.roundSm,
-              border: Border.all(color: marker.color, width: marker.ring),
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Tooltip(
+      message: MaterialLocalizations.of(context).closeButtonTooltip,
+      child: UiFocusZoom(
+        child: GestureDetector(
+          onTap: () => Navigator.of(context).maybePop(),
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: ui.surfaceAlt,
+              borderRadius: ui.roundMd,
             ),
-            child: tile,
+            child: Icon(Icons.close, size: 16, color: ui.text),
           ),
-          Positioned(
-            right: -4,
-            bottom: -4,
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color: ui.surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: marker.color, width: 1),
-              ),
-              child: Icon(marker.icon, size: 12, color: marker.color),
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Tooltip(message: _tooltipText(achievement), child: tile);
+        ),
+      ),
+    );
   }
-
-  String _tooltipText(Achievement a) {
-    final buf = StringBuffer();
-    buf.writeln(a.title);
-    if (a.description.isNotEmpty) buf.writeln(a.description);
-    if (_typeMarker(a) case final m?) {
-      buf.writeln(GameStrings.typeMarker(m.mark, m.label));
-    }
-    buf.write(GameStrings.pointsShort(a.points));
-    if (a.isEarned) {
-      buf.write(GameStrings.earnedOn(GameStrings.shortDate(a.dateEarned!)));
-    }
-    buf.writeln();
-    buf.write(GameStrings.playersEarned(_fmt(a.numAwarded)));
-    return buf.toString();
-  }
-
-
-  String _fmt(int? n) => n == null ? '0' : compactCount(n);
 }
 
 /// A one-shot scale pulse over a finished set's progress, played once when the
@@ -1150,7 +1386,9 @@ class _MasteryPulse extends StatefulWidget {
 class _MasteryPulseState extends State<_MasteryPulse>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(
-      vsync: this, duration: UiMotion.slow);
+    vsync: this,
+    duration: UiMotion.slow,
+  );
   late final _scale = TweenSequence([
     TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.06), weight: 1),
     TweenSequenceItem(tween: Tween(begin: 1.06, end: 1.0), weight: 2),
@@ -1183,6 +1421,9 @@ class _MasteryPulseState extends State<_MasteryPulse>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      ScaleTransition(scale: _scale, alignment: Alignment.centerLeft, child: widget.child);
+  Widget build(BuildContext context) => ScaleTransition(
+    scale: _scale,
+    alignment: Alignment.centerLeft,
+    child: widget.child,
+  );
 }

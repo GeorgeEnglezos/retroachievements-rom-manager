@@ -22,6 +22,21 @@ class UserProgress {
     this.achievements = const [],
   });
 
+  /// This progress, keeping the [known] award date when the award is still
+  /// there but this answer carries no date for it. A refresh must not blank it.
+  UserProgress keepingAwardDate(DateTime? known) =>
+      highestAwardDate != null || highestAward == RaAward.none || known == null
+          ? this
+          : UserProgress(
+              gameId: gameId,
+              earnedAchievements: earnedAchievements,
+              earnedHardcore: earnedHardcore,
+              lastPlayed: lastPlayed,
+              highestAward: highestAward,
+              highestAwardDate: known,
+              achievements: achievements,
+            );
+
   factory UserProgress.fromJson(Map<String, dynamic> j) => UserProgress(
         gameId: (j['gameId'] as num?)?.toInt() ?? 0,
         earnedAchievements: (j['earnedAchievements'] as num?)?.toInt() ?? 0,

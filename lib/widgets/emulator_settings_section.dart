@@ -8,6 +8,8 @@ import '../services/emulator_store.dart';
 import '../strings.dart';
 import 'pick_emulator.dart';
 import 'ui/auto_save_field.dart';
+import '../theme/ui_tokens.dart';
+import 'ui/ui_check_row.dart';
 import 'ui/ui_collapsible_card.dart';
 import 'ui/ui_focusable.dart';
 
@@ -135,40 +137,43 @@ class _EmulatorSettingsSectionState extends State<EmulatorSettingsSection> {
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     final data = _data;
     return UiCollapsibleCard(
       title: SettingsStrings.emulatorsTitle,
+      note: data == null
+          ? null
+          : SettingsStrings.emulatorsNote(data.emulators.length),
       description: Platform.isAndroid
           ? SettingsStrings.emulatorsHelpAndroid
           : SettingsStrings.emulatorsHelpDesktop,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (data == null)
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: SizedBox(
-                height: 16,
-                width: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                  height: 16,
+                  width: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               ),
             )
           else ...[
             // Fullscreen is a desktop CLI flag; hidden on Android.
             if (!Platform.isAndroid)
-              UiFocusZoom(
-                child: CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text(SettingsStrings.launchFullscreen),
-                  value: data.launchFullscreen,
-                  onChanged: (v) async {
-                    await EmulatorStore.setLaunchFullscreen(v ?? false);
-                    await _refresh();
-                  },
-                ),
+              UiCheckRow(
+                value: data.launchFullscreen,
+                title: SettingsStrings.launchFullscreen,
+                onChanged: (v) async {
+                  await EmulatorStore.setLaunchFullscreen(v);
+                  await _refresh();
+                },
               ),
+            const SizedBox(height: 8),
             if (data.emulators.isEmpty)
               const Text(
                 SettingsStrings.noEmulators,
@@ -176,97 +181,110 @@ class _EmulatorSettingsSectionState extends State<EmulatorSettingsSection> {
               )
             else
               for (final emu in data.emulators)
-                Column(
+                Container(
                   key: ValueKey(emu.id),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    UiFocusZoom(
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(emu.name),
-                        subtitle: Text(
-                          emu.exePath,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: ui.hairline)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(emu.name,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600)),
+                                Text(
+                                  emu.exePath,
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      height: 18 / 13,
+                                      color: ui.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          UiFocusZoom(
+                            child: IconButton(
                               tooltip: Platform.isAndroid
                                   ? SettingsStrings.changeAppTooltip
                                   : SettingsStrings.changeExeTooltip,
-                              icon: const Icon(Icons.edit_outlined),
+                              icon: Icon(Icons.edit_outlined,
+                                  size: 18, color: ui.text),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () => _editEmulatorExe(emu),
                             ),
-                            IconButton(
+                          ),
+                          UiFocusZoom(
+                            child: IconButton(
                               tooltip: SettingsStrings.removeTooltip,
-                              icon: const Icon(Icons.delete_outline),
+                              icon: Icon(Icons.delete_outline,
+                                  size: 18, color: ui.danger),
+                              visualDensity: VisualDensity.compact,
                               onPressed: () async {
                                 await EmulatorStore.removeEmulator(emu.id);
                                 await _refresh();
                               },
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ),
-                    // Args are desktop-only; Android launches via intent.
-                    if (!Platform.isAndroid)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: AutoSaveTextField(
+                      // Args are desktop-only; Android launches via intent.
+                      if (!Platform.isAndroid) ...[
+                        const SizedBox(height: 8),
+                        AutoSaveTextField(
                           key: ValueKey('args-${emu.id}'),
                           value: emu.extraArgs,
                           label: SettingsStrings.extraArgsLabel,
                           onSave: (v) => EmulatorStore.setExtraArgs(emu.id, v),
                         ),
-                      ),
-                  ],
-                ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                UiFocusZoom(
-                  child: OutlinedButton.icon(
-                    onPressed: _scanning ? null : _addEmulator,
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      Platform.isAndroid
-                          ? SettingsStrings.addEmulatorApp
-                          : SettingsStrings.addEmulatorExe,
-                    ),
+                      ],
+                    ],
                   ),
                 ),
-                // Desktop searches a folder of exes; Android sweeps the
-                // installed apps, so there's nothing to browse for.
-                UiFocusZoom(
-                  child: OutlinedButton.icon(
-                    onPressed: _scanning
-                        ? null
-                        : Platform.isAndroid
+            const SizedBox(height: 10),
+            UiFocusZoom(
+              child: FilledButton.icon(
+                onPressed: _scanning ? null : _addEmulator,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(
+                  Platform.isAndroid
+                      ? SettingsStrings.addEmulatorApp
+                      : SettingsStrings.addEmulatorExe,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Desktop searches a folder of exes; Android sweeps the installed
+            // apps, so there's nothing to browse for.
+            UiFocusZoom(
+              child: OutlinedButton.icon(
+                onPressed: _scanning
+                    ? null
+                    : Platform.isAndroid
                         ? _detectEmulatorApps
                         : _scanForEmulators,
-                    icon: _scanning
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.travel_explore),
-                    label: Text(
-                      _scanning
-                          ? SettingsStrings.scanning
-                          : Platform.isAndroid
+                icon: _scanning
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.folder_outlined, size: 18),
+                label: Text(
+                  _scanning
+                      ? SettingsStrings.scanning
+                      : Platform.isAndroid
                           ? SettingsStrings.detectEmulatorApps
                           : SettingsStrings.scanEmulatorFolder,
-                    ),
-                  ),
                 ),
-              ],
+              ),
             ),
           ],
         ],

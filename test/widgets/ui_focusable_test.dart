@@ -6,7 +6,7 @@ import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/ui/ui_focusable.dart';
 
 Widget _host(Widget child) => MaterialApp(
-  theme: uiTheme(UiTokens.light),
+  theme: uiTheme(UiTokens.standard),
   home: Scaffold(body: child),
 );
 
@@ -61,9 +61,7 @@ void main() {
     expect(shadowBoxes(), findsOneWidget);
   });
 
-  testWidgets('showShadow:false drops the shadow even when lifted', (
-    t,
-  ) async {
+  testWidgets('showShadow:false drops the shadow even when lifted', (t) async {
     await t.pumpWidget(
       _host(
         UiFocusable(
@@ -104,9 +102,7 @@ void main() {
             onPressed: () {},
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
-              children: const [
-                SizedBox(width: 30, height: 30),
-              ],
+              children: const [SizedBox(width: 30, height: 30)],
             ),
           ),
         ),
@@ -121,6 +117,8 @@ void main() {
 FocusableActionDetector findDetector(WidgetTester t) =>
     t.widget<FocusableActionDetector>(find.byType(FocusableActionDetector));
 
-Finder shadowBoxes() => find.byWidgetPredicate((w) =>
-    w is DecoratedBox &&
-    (w.decoration as BoxDecoration).boxShadow?.isNotEmpty == true);
+Finder shadowBoxes() => find.byWidgetPredicate(
+  (w) =>
+      w is DecoratedBox &&
+      (w.decoration as BoxDecoration).boxShadow?.isNotEmpty == true,
+);

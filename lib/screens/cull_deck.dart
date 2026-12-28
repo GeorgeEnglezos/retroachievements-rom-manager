@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +9,13 @@ import '../services/file_actions.dart';
 import '../services/playlist_store.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/cull_card.dart';
+import '../widgets/page_back_crumb.dart';
+import '../widgets/page_header.dart';
+import '../widgets/side_menu_frame.dart';
+import '../widgets/ui/ui_button.dart';
+import '../widgets/ui/ui_dialog.dart';
 import '../widgets/ui/ui_focusable.dart';
+import '../widgets/ui/ui_progress_bar.dart';
 import '../strings.dart';
 
 /// The swiping view for one console: one card at a time, the next peeking
@@ -59,11 +67,20 @@ class _CullDeckState extends State<CullDeck> {
   // Trash/Favorites membership that predates the swipe.
   final List<(CullCardData, CullVerdict, Future<Set<String>>)> _history = [];
 
-  final _buttonsKey = GlobalKey();
+  // The first trash explains the Trash playlist in a banner over the deck for
+  // a few seconds.
+  bool _showTrashHint = false;
+  Timer? _hintTimer;
 
   bool get _canUndo => _history.isNotEmpty;
   int get _total => _cards.length;
   int get _done => _total - _pending.length;
+
+  @override
+  void dispose() {
+    _hintTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _decide(CullVerdict verdict) async {
     if (_pending.isEmpty) return;
@@ -75,17 +92,15 @@ class _CullDeckState extends State<CullDeck> {
     final decided =
         _store.decide(card.memberKey, verdict, trashKeys: card.memberKeys);
     setState(() => _history.add((card, verdict, decided)));
-    final messenger = ScaffoldMessenger.of(context);
     await decided;
-    if (verdict == CullVerdict.trash && await _store.takeTrashHint()) {
-      // Floats above the verdict buttons, which sit in the body where a
-      // plain snackbar would cover them and swallow the next tap.
-      final bar = _buttonsKey.currentContext?.size?.height ?? 0;
-      messenger.showSnackBar(SnackBar(
-        content: const Text(CullStrings.trashHint),
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(16, 0, 16, bar + 8),
-      ));
+    if (verdict == CullVerdict.trash &&
+        await _store.takeTrashHint() &&
+        mounted) {
+      setState(() => _showTrashHint = true);
+      _hintTimer?.cancel();
+      _hintTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted) setState(() => _showTrashHint = false);
+      });
     }
   }
 
@@ -112,21 +127,20 @@ class _CullDeckState extends State<CullDeck> {
   Future<void> _startOver() async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(CullStrings.startOverTitle),
-        content: Text(CullStrings.startOverConfirm(widget.consoleName)),
+      builder: (context) => UiDialog(
+        title: CullStrings.startOverTitle,
         actions: [
-          UiFocusZoom(
-            child: TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(PlaylistStrings.cancel)),
+          UiButton(
+            label: PlaylistStrings.cancel,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(context, false),
           ),
-          UiFocusZoom(
-            child: TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(CullStrings.startOver)),
+          UiButton(
+            label: CullStrings.startOver,
+            onPressed: () => Navigator.pop(context, true),
           ),
         ],
+        child: Text(CullStrings.startOverConfirm(widget.consoleName)),
       ),
     );
     if (ok != true) return;
@@ -143,33 +157,79 @@ class _CullDeckState extends State<CullDeck> {
   Future<void> _openUrl(String url) async {
     final messenger = ScaffoldMessenger.of(context);
     if (!await FileActions.openUrl(url)) {
-      messenger.showSnackBar(const SnackBar(content: Text(CullStrings.browserOpenFailed)));
+      messenger.showSnackBar(
+          const SnackBar(content: Text(CullStrings.browserOpenFailed)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final wide = context.hasSideMenuLayout;
+    final body = Stack(
+      children: [
+        Positioned.fill(
+          child: _pending.isEmpty ? _empty(ui) : _deck(ui, wide: wide),
+        ),
+        if (_showTrashHint)
+          const Positioned(
+            top: 16,
+            left: 0,
+            right: 0,
+            child: Center(child: _TrashHint()),
+          ),
+      ],
+    );
+    if (!wide) {
+      return Scaffold(
+        backgroundColor: ui.background,
+        appBar: AppBar(
+          title: Text('${widget.consoleName} · $_done / $_total'),
+          actions: [
+            UiFocusZoom(
+              child: IconButton(
+                icon: const Icon(Icons.replay),
+                tooltip: CullStrings.startOverTooltip,
+                onPressed: _startOver,
+              ),
+            ),
+          ],
+        ),
+        body: body,
+      );
+    }
     return Scaffold(
       backgroundColor: ui.background,
-      appBar: AppBar(
-        title: Text('${widget.consoleName} · $_done / $_total'),
-        actions: [
-          UiFocusZoom(
-            child: IconButton(
-              icon: const Icon(Icons.replay),
-              tooltip: CullStrings.startOverTooltip,
-              onPressed: _startOver,
+      body: SideMenuFrame(
+        active: 3,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              title: widget.consoleName,
+              leading: const PageBackCrumb(crumb: CullStrings.crumbCull),
+              titleTrailing: _DeckProgress(done: _done, total: _total),
+              actions: [
+                Tooltip(
+                  message: CullStrings.startOverTooltip,
+                  child: UiButton(
+                    label: CullStrings.startOver,
+                    icon: Icons.refresh,
+                    variant: UiButtonVariant.secondary,
+                    onPressed: _startOver,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+            Expanded(child: body),
+          ],
+        ),
       ),
-      body: _pending.isEmpty ? _empty(ui) : _deck(ui),
     );
   }
 
   // Finishing a console offers the next one as the main action; starting this
-  // one over stays available underneath (and in the app bar).
+  // one over stays available underneath (and in the header).
   Widget _empty(UiTokens ui) {
     final next = widget.nextConsoleName;
     return Center(
@@ -177,42 +237,159 @@ class _CullDeckState extends State<CullDeck> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(CullStrings.allGamesDecided(widget.consoleName),
-              style: ui.display.copyWith(fontSize: 16)),
+              style: ui.body.copyWith(fontSize: 18, fontWeight: FontWeight.w600)),
           if (next == null) ...[
             const SizedBox(height: 4),
             Text(CullStrings.everyConsoleDone,
                 style: ui.body.copyWith(color: ui.muted)),
           ],
-          const SizedBox(height: 12),
-          if (next != null)
-            UiFocusZoom(
-              child: FilledButton.icon(
-                icon: const Icon(Icons.skip_next),
-                label: Text(CullStrings.nextConsole(next)),
-                onPressed: widget.onNextConsole,
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (next != null)
+                UiButton(
+                  icon: Icons.skip_next,
+                  label: CullStrings.nextConsole(next),
+                  onPressed: widget.onNextConsole,
+                ),
+              // Undo lives with the verdict buttons, which are gone once the
+              // deck empties, so the finished screen keeps its own way back to
+              // the last card.
+              UiButton(
+                icon: Icons.undo,
+                label: CullStrings.undoLastCard,
+                variant: UiButtonVariant.secondary,
+                onPressed: _canUndo ? _undo : null,
               ),
-            ),
-          // Undo lives with the verdict buttons, which are gone once the deck
-          // empties, so the finished screen keeps its own way back to the last
-          // card.
-          UiFocusZoom(
-            child: TextButton.icon(
-              icon: const Icon(Icons.undo),
-              label: const Text(CullStrings.undoLastCard),
-              onPressed: _canUndo ? _undo : null,
-            ),
-          ),
-          UiFocusZoom(
-            child: TextButton(onPressed: _startOver, child: const Text(CullStrings.startOver)),
+              UiButton(
+                icon: Icons.refresh,
+                label: CullStrings.startOver,
+                variant: UiButtonVariant.secondary,
+                onPressed: _startOver,
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _deck(UiTokens ui) {
+  Widget _deck(UiTokens ui, {required bool wide}) {
     final top = _pending.first;
     final next = _pending.length > 1 ? _pending[1] : null;
+    final stack = Stack(
+      fit: StackFit.expand,
+      children: [
+        // The next card peeks out under this one.
+        if (next != null)
+          Transform.translate(
+            offset: const Offset(0, 16),
+            child: Transform.scale(
+              scale: 0.95,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.5,
+                  child: CullCard(card: next, onSearch: () {}),
+                ),
+              ),
+            ),
+          ),
+        Dismissible(
+          key: ValueKey(top.memberKey),
+          // Left-to-right reveal: keep (green).
+          background:
+              _reveal(ui, Icons.check, ui.supported, Alignment.centerLeft),
+          // Right-to-left reveal: trash (red).
+          secondaryBackground:
+              _reveal(ui, Icons.delete, ui.danger, Alignment.centerRight),
+          onDismissed: (dir) => _decide(dir == DismissDirection.startToEnd
+              ? CullVerdict.keep
+              : CullVerdict.trash),
+          child: CullCard(
+            card: top,
+            onSearch: () =>
+                _openUrl(FileActions.googleSearchUrl(top.rom.filePath)),
+            onDeleted: () => _drop(top.memberKey),
+          ),
+        ),
+      ],
+    );
+    final Widget main;
+    if (wide) {
+      // The card as drawn (board Y-10): up to 960 wide and at most 560 tall,
+      // the verdict row 48 under it, the pair centred in the window. The
+      // swipe hints sit in 125px columns hugging the card's sides.
+      main = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: 125,
+                child: _SwipeHint(
+                  icon: Icons.chevron_left,
+                  label: CullStrings.swipeLeftToTrash,
+                  danger: true,
+                ),
+              ),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Takes what the buttons leave, up to 560.
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 560),
+                          child: stack,
+                        ),
+                      ),
+                      const SizedBox(height: 48),
+                      _buttons(ui, top, wide: true),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(
+                width: 125,
+                child: _SwipeHint(
+                  icon: Icons.chevron_right,
+                  label: CullStrings.swipeRightToKeep,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      main = Column(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: stack,
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: _buttons(ui, top, wide: false),
+            ),
+          ),
+        ],
+      );
+    }
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -220,73 +397,11 @@ class _CullDeckState extends State<CullDeck> {
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             _decide(CullVerdict.keep),
       },
-      child: Focus(
-        autofocus: true,
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                child: Center(
-                  child: ConstrainedBox(
-                    // Desktop widths give the card most of the window so the
-                    // cover, the rest of the image set and the achievement
-                    // readout all get room; phones keep the single-cover card,
-                    // where the cap is wider than the screen anyway.
-                    constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width >= kBreakWide
-                            ? 1320
-                            : 520),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (next != null)
-                          Transform.scale(
-                            scale: 0.95,
-                            child: IgnorePointer(
-                              child: Opacity(
-                                opacity: 0.5,
-                                child: CullCard(
-                                  card: next,
-                                  onSearch: () {},
-                                ),
-                              ),
-                            ),
-                          ),
-                        Dismissible(
-                          key: ValueKey(top.memberKey),
-                          // Left-to-right reveal: keep (green).
-                          background: _reveal(ui, Icons.check, ui.supported,
-                              Alignment.centerLeft),
-                          // Right-to-left reveal: trash (red).
-                          secondaryBackground: _reveal(ui, Icons.delete,
-                              kDangerColor, Alignment.centerRight),
-                          onDismissed: (dir) => _decide(
-                              dir == DismissDirection.startToEnd
-                                  ? CullVerdict.keep
-                                  : CullVerdict.trash),
-                          child: CullCard(
-                            card: top,
-                            onSearch: () => _openUrl(
-                                FileActions.googleSearchUrl(top.rom.filePath)),
-                            onDeleted: () => _drop(top.memberKey),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            _buttons(ui, top),
-          ],
-        ),
-      ),
+      child: Focus(autofocus: true, child: main),
     );
   }
 
-  Widget _reveal(
-          UiTokens ui, IconData icon, Color color, Alignment align) =>
+  Widget _reveal(UiTokens ui, IconData icon, Color color, Alignment align) =>
       Container(
         decoration: BoxDecoration(color: color, borderRadius: ui.roundLg),
         alignment: align,
@@ -294,58 +409,235 @@ class _CullDeckState extends State<CullDeck> {
         child: Icon(icon, color: kOnScrim, size: 36),
       );
 
-  // Desktop/mouse path for the two swipe verdicts, with favorite (which also
-  // counts as a keep) sitting between them and undo on the far left. Wrapped
-  // rather than a Row so the four buttons fold to a second line on a phone
-  // instead of overflowing.
-  Widget _buttons(UiTokens ui, CullCardData top) => SafeArea(
-        key: _buttonsKey,
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 16, left: 16, right: 16),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 16,
-            runSpacing: 8,
+  // Mouse path for the two swipe verdicts, with favorite (which also counts as
+  // a keep) between them and undo at the left, each with its key named. A Wrap
+  // so a phone folds them onto a second line instead of overflowing.
+  Widget _buttons(UiTokens ui, CullCardData top, {required bool wide}) => Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 12,
+        runSpacing: 8,
+        children: [
+          CullVerdictButton(
+            label: CullStrings.undoAction,
+            icon: Icons.undo,
+            width: wide ? 150 : null,
+            onPressed: _canUndo ? _undo : null,
+          ),
+          CullVerdictButton(
+            label: CullStrings.trashAction,
+            icon: Icons.delete_outline,
+            keyHint: CullStrings.keyLeft,
+            kind: CullVerdictKind.danger,
+            width: wide ? 200 : null,
+            onPressed: () => _decide(CullVerdict.trash),
+          ),
+          CullVerdictButton(
+            label: CullStrings.favoriteAction,
+            icon: PlaylistStore().isFavorite(top.memberKey)
+                ? Icons.favorite
+                : Icons.favorite_border,
+            iconColor:
+                PlaylistStore().isFavorite(top.memberKey) ? ui.favoriteFill : null,
+            width: wide ? 150 : null,
+            onPressed: () => _decide(CullVerdict.favorite),
+          ),
+          CullVerdictButton(
+            label: CullStrings.keepAction,
+            icon: Icons.check,
+            keyHint: CullStrings.keyRight,
+            kind: CullVerdictKind.primary,
+            width: wide ? 200 : null,
+            onPressed: () => _decide(CullVerdict.keep),
+          ),
+        ],
+      );
+}
+
+/// "35/48 decided" behind its bar, beside the console name in the header.
+class _DeckProgress extends StatelessWidget {
+  final int done;
+  final int total;
+  const _DeckProgress({required this.done, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    // The header gives this its natural width, so a narrow window drops the
+    // bar and keeps the count rather than overflowing.
+    final roomy = MediaQuery.sizeOf(context).width >= 1200;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (roomy) ...[
+          SizedBox(
+            width: 180,
+            child: UiProgressBar.count(
+              earned: done,
+              total: total,
+              color: ui.primary,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Text(CommonStrings.fraction(done, total),
+            style: ui.mono.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+        const SizedBox(width: 8),
+        Text(CullStrings.decided, style: ui.body.copyWith(color: ui.muted)),
+      ],
+    );
+  }
+}
+
+/// The first-trash note, floating over the top of the deck.
+class _TrashHint extends StatelessWidget {
+  const _TrashHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.fromLTRB(14, 0, 18, 0),
+      decoration: BoxDecoration(
+        color: ui.primary,
+        borderRadius: ui.roundLg,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.info_outline, size: 16, color: ui.onPrimary),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(CullStrings.trashHint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.body.copyWith(color: ui.onPrimary)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chevron over "Swipe left to trash" in a margin beside the card.
+class _SwipeHint extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool danger;
+  const _SwipeHint(
+      {required this.icon, required this.label, this.danger = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final color = danger ? ui.danger : ui.text;
+    return ExcludeSemantics(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 24, color: color),
+          const SizedBox(height: 8),
+          Text(label,
+              textAlign: TextAlign.center,
+              style: ui.body
+                  .copyWith(color: color, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+enum CullVerdictKind { outline, danger, primary }
+
+/// One of the deck's 48px verdict buttons: an icon and label, and for the two
+/// swipe verdicts the arrow key that does the same thing.
+class CullVerdictButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color? iconColor;
+  final String? keyHint;
+  final CullVerdictKind kind;
+  final double? width;
+  final VoidCallback? onPressed;
+
+  const CullVerdictButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    this.iconColor,
+    this.keyHint,
+    this.kind = CullVerdictKind.outline,
+    this.width,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final enabled = onPressed != null;
+    final (Color bg, Color fg, Color? edge) = !enabled
+        ? (ui.trough, ui.muted, null)
+        : switch (kind) {
+            CullVerdictKind.outline => (ui.surface, ui.text, ui.border),
+            CullVerdictKind.danger => (ui.surface, ui.danger, ui.danger),
+            CullVerdictKind.primary => (ui.primary, ui.onPrimary, null),
+          };
+    return UiFocusable(
+      onPressed: onPressed,
+      borderRadius: ui.roundMd,
+      flourish: FocusFlourish.none,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          width: width,
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: ui.roundMd,
+            border: edge == null
+                ? null
+                : Border.all(color: edge, width: ui.borderWidth),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              UiFocusZoom(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.undo),
-                  label: const Text(CullStrings.undoAction),
-                  onPressed: _canUndo ? _undo : null,
-                ),
+              Icon(icon, size: 16, color: enabled ? iconColor ?? fg : fg),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.body
+                        .copyWith(color: fg, fontWeight: FontWeight.w600)),
               ),
-              UiFocusZoom(
-                child: OutlinedButton.icon(
-                  icon: Icon(Icons.delete, color: kDangerColor),
-                  label: const Text(CullStrings.trashAction),
-                  style: OutlinedButton.styleFrom(foregroundColor: kDangerColor),
-                  onPressed: () => _decide(CullVerdict.trash),
-                ),
-              ),
-              UiFocusZoom(
-                child: OutlinedButton.icon(
-                  icon: Icon(
-                    PlaylistStore().isFavorite(top.memberKey)
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: kFavoriteColor,
+              if (keyHint != null) ...[
+                const SizedBox(width: 9),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: BoxDecoration(
+                    color: ui.surface,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: ui.border),
+                    // The key cap's thicker bottom edge.
+                    boxShadow: [
+                      BoxShadow(color: ui.border, offset: const Offset(0, 1)),
+                    ],
                   ),
-                  label: const Text(CullStrings.favoriteAction),
-                  style: OutlinedButton.styleFrom(foregroundColor: kFavoriteColor),
-                  onPressed: () => _decide(CullVerdict.favorite),
+                  child: Text(keyHint!,
+                      style: ui.body.copyWith(
+                          fontSize: 12,
+                          height: 18 / 12,
+                          fontWeight: FontWeight.w600,
+                          color: ui.muted)),
                 ),
-              ),
-              UiFocusZoom(
-                child: OutlinedButton.icon(
-                  icon: Icon(Icons.check, color: ui.supported),
-                  label: const Text(CullStrings.keepAction),
-                  style: OutlinedButton.styleFrom(foregroundColor: ui.supported),
-                  onPressed: () => _decide(CullVerdict.keep),
-                ),
-              ),
+              ],
             ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }

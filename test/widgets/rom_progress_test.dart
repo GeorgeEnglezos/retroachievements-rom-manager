@@ -14,11 +14,17 @@ RomResult _rom({int? earned, int? total, RaAward? award}) {
   return r;
 }
 
-Future<Color?> _labelColor(WidgetTester tester, RomResult rom, String label) async {
-  await tester.pumpWidget(MaterialApp(
-    theme: uiTheme(UiTokens.light),
-    home: Scaffold(body: RomProgress(rom: rom)),
-  ));
+Future<Color?> _labelColor(
+  WidgetTester tester,
+  RomResult rom,
+  String label,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: uiTheme(UiTokens.standard),
+      home: Scaffold(body: RomProgress(rom: rom)),
+    ),
+  );
   return tester.widget<Text>(find.text(label)).style?.color;
 }
 
@@ -34,13 +40,16 @@ void main() {
     });
 
     test('mastered message at 100%', () {
-      expect(RomProgress.masteryHint(_rom(earned: 10, total: 10)),
-          contains('mastered'));
+      expect(
+        RomProgress.masteryHint(_rom(earned: 10, total: 10)),
+        contains('mastered'),
+      );
     });
 
     test('completed award at 100% says completed, not mastered', () {
       final hint = RomProgress.masteryHint(
-          _rom(earned: 10, total: 10, award: RaAward.completed));
+        _rom(earned: 10, total: 10, award: RaAward.completed),
+      );
       expect(hint, contains('completed'));
       expect(hint, isNot(contains('mastered')));
     });
@@ -59,37 +68,48 @@ void main() {
 
   group('RomProgress label', () {
     testWidgets('shows the count when no award', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        theme: uiTheme(UiTokens.light),
-        home: Scaffold(body: RomProgress(rom: _rom(earned: 12, total: 40))),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: uiTheme(UiTokens.standard),
+          home: Scaffold(body: RomProgress(rom: _rom(earned: 12, total: 40))),
+        ),
+      );
       expect(find.text('12 / 40'), findsOneWidget);
     });
 
-    testWidgets('award overrides the count: partial progress still reads Beaten',
-        (tester) async {
-      final rom = _rom(earned: 12, total: 40, award: RaAward.beatenHardcore);
-      await tester.pumpWidget(MaterialApp(
-        theme: uiTheme(UiTokens.light),
-        home: Scaffold(body: RomProgress(rom: rom)),
-      ));
-      expect(find.text('Beaten'), findsOneWidget);
-      expect(find.text('12 / 40'), findsNothing);
-    });
+    testWidgets(
+      'award overrides the count: partial progress still reads Beaten',
+      (tester) async {
+        final rom = _rom(earned: 12, total: 40, award: RaAward.beatenHardcore);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: uiTheme(UiTokens.standard),
+            home: Scaffold(body: RomProgress(rom: rom)),
+          ),
+        );
+        expect(find.text('Beaten'), findsOneWidget);
+        expect(find.text('12 / 40'), findsNothing);
+      },
+    );
 
-    testWidgets('completed and mastered are distinct labels at 100%',
-        (tester) async {
+    testWidgets('completed and mastered are distinct labels at 100%', (
+      tester,
+    ) async {
       expect(
         await _labelColor(
-            tester, _rom(earned: 40, total: 40, award: RaAward.completed),
-            'Completed'),
-        UiTokens.light.warning,
+          tester,
+          _rom(earned: 40, total: 40, award: RaAward.completed),
+          'Completed',
+        ),
+        UiTokens.standard.warning,
       );
       expect(find.text('Mastered'), findsNothing);
 
       await _labelColor(
-          tester, _rom(earned: 40, total: 40, award: RaAward.mastered),
-          'Mastered');
+        tester,
+        _rom(earned: 40, total: 40, award: RaAward.mastered),
+        'Mastered',
+      );
       expect(find.text('Completed'), findsNothing);
     });
 
@@ -99,7 +119,7 @@ void main() {
         _rom(earned: 5, total: 20, award: RaAward.beatenSoftcore),
         'Beaten',
       );
-      expect(color, UiTokens.light.accentGames);
+      expect(color, UiTokens.standard.accentGames);
     });
   });
 }

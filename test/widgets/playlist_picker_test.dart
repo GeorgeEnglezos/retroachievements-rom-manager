@@ -16,22 +16,22 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      host(PlaylistPicker(store: PlaylistStore(), memberKey: 'ra:1')),
+      host(PlaylistPicker(store: PlaylistStore(), memberKeys: const ['ra:1'])),
     );
     await tester.pumpAndSettle();
 
-    final played = tester.widget<CheckboxListTile>(
+    final played = tester.widget<PlaylistCheckRow>(
       find.ancestor(
         of: find.text('Played'),
-        matching: find.byType(CheckboxListTile),
+        matching: find.byType(PlaylistCheckRow),
       ),
     );
     expect(played.onChanged, isNull);
 
-    final wantToPlay = tester.widget<CheckboxListTile>(
+    final wantToPlay = tester.widget<PlaylistCheckRow>(
       find.ancestor(
         of: find.text('Want to Play'),
-        matching: find.byType(CheckboxListTile),
+        matching: find.byType(PlaylistCheckRow),
       ),
     );
     expect(wantToPlay.onChanged, isNull);
@@ -39,14 +39,14 @@ void main() {
 
   testWidgets('Favorites checkbox stays enabled', (tester) async {
     await tester.pumpWidget(
-      host(PlaylistPicker(store: PlaylistStore(), memberKey: 'ra:1')),
+      host(PlaylistPicker(store: PlaylistStore(), memberKeys: const ['ra:1'])),
     );
     await tester.pumpAndSettle();
 
-    final favorites = tester.widget<CheckboxListTile>(
+    final favorites = tester.widget<PlaylistCheckRow>(
       find.ancestor(
         of: find.text('Favorites'),
-        matching: find.byType(CheckboxListTile),
+        matching: find.byType(PlaylistCheckRow),
       ),
     );
     expect(favorites.onChanged, isNotNull);
@@ -71,25 +71,40 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    final played = tester.widget<ListTile>(
-      find.ancestor(of: find.text('Played'), matching: find.byType(ListTile)),
-    );
-    expect(played.enabled, isFalse);
-
-    final wantToPlay = tester.widget<ListTile>(
+    PlaylistCheckRow row(String label) => tester.widget<PlaylistCheckRow>(
       find.ancestor(
-        of: find.text('Want to Play'),
-        matching: find.byType(ListTile),
+        of: find.text(label),
+        matching: find.byType(PlaylistCheckRow),
       ),
     );
-    expect(wantToPlay.enabled, isFalse);
-
-    final favorites = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('Favorites'),
-        matching: find.byType(ListTile),
-      ),
-    );
-    expect(favorites.enabled, isTrue);
+    expect(row('Played').onChanged, isNull);
+    expect(row('Want to Play').onChanged, isNull);
+    expect(row('Favorites').onChanged, isNotNull);
   });
+
+  testWidgets(
+    'a selection ticks a playlist only when all are in, and adds all',
+    (tester) async {
+      final store = PlaylistStore();
+      await store.addMember(favoritesId, 'ra:1'); // one of the two already in
+      await tester.pumpWidget(
+        host(PlaylistPicker(store: store, memberKeys: const ['ra:1', 'ra:2'])),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add 2 ROMs to playlist'), findsOneWidget);
+      PlaylistCheckRow fav() => tester.widget<PlaylistCheckRow>(
+        find.ancestor(
+          of: find.text('Favorites'),
+          matching: find.byType(PlaylistCheckRow),
+        ),
+      );
+      expect(fav().checked, isFalse);
+
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+      expect(store.isFavorite('ra:1') && store.isFavorite('ra:2'), isTrue);
+      expect(fav().checked, isTrue);
+    },
+  );
 }

@@ -23,6 +23,7 @@ import '../widgets/theme_picker.dart';
 import '../widgets/ui_scale_control.dart';
 import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_dropdown.dart';
+import '../widgets/ui/ui_progress_bar.dart';
 import 'home_screen.dart';
 import '../widgets/ui/ui_focusable.dart';
 
@@ -87,7 +88,6 @@ class SetupWizard extends StatefulWidget {
 }
 
 class _SetupWizardState extends State<SetupWizard> {
-  late final _pageCtrl = PageController(initialPage: widget.initialStep);
   late int _step = widget.initialStep;
   VerifiedCredentials? _verifiedCredentials;
   String? _folder;
@@ -111,26 +111,12 @@ class _SetupWizardState extends State<SetupWizard> {
     _ => _step < _lastStep,
   };
 
-  @override
-  void dispose() {
-    _pageCtrl.dispose();
-    super.dispose();
-  }
-
   void _next() {
-    if (_step >= _lastStep) return;
-    _pageCtrl.nextPage(
-      duration: UiMotion.medium,
-      curve: UiMotion.curve,
-    );
+    if (_step < _lastStep) setState(() => _step++);
   }
 
   void _back() {
-    if (_step == 0) return;
-    _pageCtrl.previousPage(
-      duration: UiMotion.medium,
-      curve: UiMotion.curve,
-    );
+    if (_step > 0) setState(() => _step--);
   }
 
   // Marks setup handled and closes the modal onto the shell underneath.
@@ -153,93 +139,131 @@ class _SetupWizardState extends State<SetupWizard> {
     // Phones get the whole screen, like the detail modal; the folder list
     // needs the room.
     final full = size.width < kBreakWide;
+    final pad = full ? 20.0 : 28.0;
     return Dialog(
-      backgroundColor: ui.background,
+      backgroundColor: ui.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: ui.roundLg,
+        side: BorderSide(color: ui.hairline, width: ui.borderWidth),
+      ),
       insetPadding: EdgeInsets.all(full ? 8 : 24),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 720,
           maxHeight: full ? double.infinity : size.height * 0.85,
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: UiFocusZoom(
-                  child: TextButton(
-                    onPressed: _finish,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 22, pad, 0),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Text(
-                      WizardStrings.skipSetup,
-                      style: ui.labelCaps.copyWith(color: ui.muted),
+                      WizardStrings.setupTitle,
+                      style: ui.body.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
+                  UiFocusZoom(
+                    child: InkWell(
+                      onTap: _finish,
+                      borderRadius: ui.roundSm,
+                      child: Text(
+                        WizardStrings.skipSetup,
+                        style: ui.body.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              _StepBar(current: _step),
-              const SizedBox(height: 12),
-              Expanded(
-                child: PageView(
-                  controller: _pageCtrl,
-                  // Steps gate each other (credentials must verify), so
-                  // swiping past them is not allowed.
-                  physics: const NeverScrollableScrollPhysics(),
-                  onPageChanged: (i) => setState(() => _step = i),
-                  children: [
-                    const _WelcomeStep(),
-                    _CredentialsStep(
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 18, pad, 0),
+              child: WizardStepBar(current: _step),
+            ),
+            const SizedBox(height: 22),
+            // Only the current step, in a Flexible: the dialog hugs a short
+            // step, and a tall one (the folder list) gets the rest and
+            // scrolls. A PageView needs a fixed height, which stretched every
+            // step to the dialog's maximum.
+            Flexible(
+              child: AnimatedSwitcher(
+                duration: UiMotion.medium,
+                // Passthrough keeps each step at the dialog's full width.
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.passthrough,
+                  alignment: Alignment.topCenter,
+                  children: [...previous, ?current],
+                ),
+                child: Padding(
+                  key: ValueKey(_step),
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  child: switch (_step) {
+                    0 => const _WelcomeStep(),
+                    1 => _CredentialsStep(
                       verify: _verify,
                       verified: _verifiedCredentials,
                       onVerifiedChanged: (v) =>
                           setState(() => _verifiedCredentials = v),
                     ),
-                    _FolderStep(
+                    2 => _FolderStep(
                       initialFolder: widget.initialFolder,
                       importScrapedData:
                           widget.importScrapedData ?? _importAndStore,
                       onFolderChanged: (f) => setState(() => _folder = f),
                     ),
-                    const _StyleStep(),
-                    const _FirstScanStep(),
-                  ],
+                    3 => const _StyleStep(),
+                    _ => _FirstScanStep(folder: _folder),
+                  },
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ),
+            const SizedBox(height: 16),
+            Divider(height: 1, color: ui.hairline),
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 16, pad, 16),
+              child: Row(
                 children: [
-                  UiButton(
-                    label: WizardStrings.backButton,
-                    variant: UiButtonVariant.secondary,
-                    onPressed: _step == 0 ? null : _back,
-                  ),
+                  // Nothing to go back to on the first step.
+                  if (_step > 0)
+                    UiButton(
+                      label: WizardStrings.backButton,
+                      variant: UiButtonVariant.secondary,
+                      onPressed: _back,
+                    ),
+                  const Spacer(),
                   if (_step < _lastStep)
                     UiButton(
                       label: WizardStrings.continueButton,
                       onPressed: _canContinue ? _next : null,
                     )
-                  else
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: [
-                        UiButton(
-                          label: WizardStrings.laterButton,
-                          variant: UiButtonVariant.secondary,
-                          onPressed: _finish,
-                        ),
-                        UiButton(
-                          label: WizardStrings.startScanButton,
-                          onPressed: () => _finish(startScan: true),
-                        ),
-                      ],
+                  else ...[
+                    UiButton(
+                      label: WizardStrings.laterButton,
+                      variant: UiButtonVariant.secondary,
+                      onPressed: _finish,
                     ),
+                    const SizedBox(width: 8),
+                    UiButton(
+                      label: WizardStrings.startScanButton,
+                      onPressed: () => _finish(startScan: true),
+                    ),
+                  ],
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -250,91 +274,152 @@ class _SetupWizardState extends State<SetupWizard> {
 const _stepNames = [
   WizardStrings.stepWelcome,
   WizardStrings.stepAccount,
-  ShellStrings.navLibrary,
+  WizardStrings.stepLibrary,
   WizardStrings.stepStyle,
   WizardStrings.scan,
 ];
 
-/// Named progress row: done steps filled, the current one ringed, the rest
-/// hollow, joined by a line that fills as the user moves through.
-class _StepBar extends StatelessWidget {
+/// The segmented step bar: one block per step, done and current ones filled,
+/// "Step N of 5" at the right, and the step names under the blocks, done ones
+/// with a check and the current one bold.
+class WizardStepBar extends StatelessWidget {
   final int current;
 
-  const _StepBar({required this.current});
+  const WizardStepBar({super.key, required this.current});
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final last = _stepNames.length - 1;
-    Widget line(bool visible, bool reached) => Expanded(
-      child: Container(
-        height: 2,
-        color: !visible
-            ? Colors.transparent
-            : reached
-            ? ui.accent
-            : ui.border,
-      ),
-    );
+    final total = _stepNames.length;
     return Semantics(
       label: WizardStrings.stepSemantics(
         current + 1,
-        last + 1,
+        total,
         _stepNames[current],
       ),
       excludeSemantics: true,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i <= last; i++)
-            Expanded(
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      line(i > 0, i <= current),
-                      Container(
-                        width: 14,
-                        height: 14,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: i < current ? ui.accent : ui.background,
-                          border: Border.all(
-                            color: i <= current ? ui.accent : ui.border,
-                            width: 2,
-                          ),
-                        ),
-                        child: i == current
-                            ? Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: ui.accent,
+          Expanded(
+            child: Column(
+              children: [
+                UiProgressBar(value: (current + 1) / total, segments: total),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (var i = 0; i < total; i++)
+                      Expanded(
+                        child: Row(
+                          children: [
+                            if (i < current) ...[
+                              Icon(Icons.check, size: 13, color: ui.text),
+                              const SizedBox(width: 5),
+                            ],
+                            Flexible(
+                              child: Text(
+                                _stepNames[i],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ui.body.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: i == current
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  color: i > current ? ui.muted : ui.text,
                                 ),
-                              )
-                            : null,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      line(i < last, i < current),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _stepNames[i],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: ui.labelCaps.copyWith(
-                      color: i == current ? ui.text : ui.muted,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Transform.translate(
+            offset: const Offset(0, -4),
+            child: Text(
+              WizardStrings.stepOf(current + 1, total),
+              style: ui.body.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
             ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// A step's 22px title.
+class _StepTitle extends StatelessWidget {
+  final String text;
+  const _StepTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Text(text, style: context.ui.display),
+  );
+}
+
+/// A step's body paragraph.
+class _Para extends StatelessWidget {
+  final String text;
+  const _Para(this.text);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      text,
+      style: context.ui.body.copyWith(fontSize: 15, height: 23 / 15),
+    ),
+  );
+}
+
+/// Grey 13px note beside or under a control.
+class _Note extends StatelessWidget {
+  final String text;
+  const _Note(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Text(
+      text,
+      style: ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted),
+    );
+  }
+}
+
+/// The bold 13px label over a field.
+class _FieldLabel extends StatelessWidget {
+  final String text;
+  final Widget child;
+  const _FieldLabel(this.text, {required this.child});
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          text,
+          style: context.ui.body.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        child,
+      ],
+    ),
+  );
 }
 
 class _WelcomeStep extends StatelessWidget {
@@ -345,24 +430,33 @@ class _WelcomeStep extends StatelessWidget {
     final ui = context.ui;
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(WizardStrings.welcomeTitle, style: ui.display),
-          const SizedBox(height: 16),
-          Text(WizardStrings.welcomeBody, style: ui.body),
-          const SizedBox(height: 12),
-          Text(WizardStrings.welcomeSetupCovers, style: ui.body),
-          const SizedBox(height: 24),
-          Text(
-            WizardStrings.welcomeRestoreHint,
-            style: ui.body.copyWith(color: ui.muted),
-          ),
-          const SizedBox(height: 8),
-          UiButton(
-            label: WizardStrings.restoreFromBackupButton,
-            icon: Icons.restore,
-            variant: UiButtonVariant.secondary,
-            onPressed: () => restoreBackup(context),
+          const _StepTitle(WizardStrings.welcomeTitle),
+          const _Para(WizardStrings.welcomeBody),
+          const _Para(WizardStrings.welcomeSetupCovers),
+          const SizedBox(height: 40),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              color: ui.background,
+              borderRadius: ui.roundLg,
+              border: Border.all(color: ui.hairline),
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                Text(WizardStrings.welcomeRestoreHint, style: ui.body),
+                UiButton(
+                  label: WizardStrings.restoreFromBackupButton,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: () => restoreBackup(context),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -378,28 +472,36 @@ class _StyleStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final label = ui.labelCaps.copyWith(color: ui.muted);
+    final label = ui.body.copyWith(fontWeight: FontWeight.w600);
+    Widget row(String name, Widget control, String note) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          SizedBox(width: 86, child: Text(name, style: label)),
+          control,
+          const SizedBox(width: 16),
+          Expanded(child: _Note(note)),
+        ],
+      ),
+    );
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(WizardStrings.styleTitle, style: ui.display),
-          const SizedBox(height: 12),
-          Text(WizardStrings.styleBody, style: ui.body),
-          const SizedBox(height: 24),
-          Text(WizardStrings.modeLabel, style: label),
-          const SizedBox(height: 4),
-          Text(AppearanceStrings.modeHelp, style: ui.body),
-          const SizedBox(height: 8),
-          const AppModeToggle(),
-          const SizedBox(height: 24),
+          const _StepTitle(WizardStrings.styleTitle),
+          row(
+            WizardStrings.modeLabel,
+            const AppModeToggle(),
+            WizardStrings.modeNote,
+          ),
+          row(
+            WizardStrings.uiScaleLabel,
+            const UiScaleControl(),
+            WizardStrings.uiScaleNote,
+          ),
           Text(WizardStrings.themeLabel, style: label),
           const SizedBox(height: 8),
           const ThemePicker(),
-          const SizedBox(height: 24),
-          Text(WizardStrings.uiScaleLabel, style: label),
-          const SizedBox(height: 8),
-          const UiScaleControl(),
         ],
       ),
     );
@@ -416,7 +518,7 @@ typedef VerifiedCredentials = ({
 
 class _CredentialsStep extends StatefulWidget {
   /// The pair that last passed. Owned by the wizard, not this step: the
-  /// PageView discards this step's state once its fields lose focus, so
+  /// wizard discards this step's state when another step shows, so
   /// step-local verification would silently come back as "still verified".
   final VerifiedCredentials? verified;
 
@@ -560,65 +662,85 @@ class _CredentialsStepState extends State<_CredentialsStep> {
     final ui = context.ui;
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(WizardStrings.accountTitle, style: ui.display),
-          const SizedBox(height: 12),
-          Text(WizardStrings.accountBody, style: ui.body),
-          const SizedBox(height: 12),
-          UiButton(
-            icon: Icons.open_in_new,
-            label: WizardStrings.getApiKeyButton,
-            variant: UiButtonVariant.secondary,
-            onPressed: _openKeyPage,
-          ),
-          const SizedBox(height: 16),
-          UiFocusZoom(
-            child: TextField(
-              key: const Key('setup-username'),
-              controller: _usernameCtrl,
-              decoration: const InputDecoration(
-                labelText: WizardStrings.usernameLabel,
-                isDense: true,
+          const _StepTitle(WizardStrings.accountTitle),
+          const _Para(WizardStrings.accountBody),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              UiButton(
+                icon: Icons.open_in_new,
+                label: WizardStrings.getApiKeyButton,
+                variant: UiButtonVariant.secondary,
+                onPressed: _openKeyPage,
               ),
-            ),
+              const SizedBox(width: 14),
+              const Expanded(child: _Note(WizardStrings.getApiKeyNote)),
+            ],
           ),
-          const SizedBox(height: 12),
-          UiFocusZoom(
-            child: TextField(
-              key: const Key('setup-apikey'),
-              controller: _apiKeyCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: WizardStrings.apiKeyLabel,
-                isDense: true,
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: _FieldLabel(
+                  WizardStrings.usernameLabel,
+                  child: UiFocusZoom(
+                    child: TextField(
+                      key: const Key('setup-username'),
+                      controller: _usernameCtrl,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _FieldLabel(
+                  WizardStrings.apiKeyLabel,
+                  child: UiFocusZoom(
+                    child: TextField(
+                      key: const Key('setup-apikey'),
+                      controller: _apiKeyCtrl,
+                      obscureText: true,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          UiButton(
-            label: _busy ? WizardStrings.checkingButton : WizardStrings.verifyButton,
-            onPressed: _busy ? null : _verify,
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: ui.body.copyWith(color: ui.warning)),
-          ],
-          if (_matchesVerified) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(Icons.check_circle, size: 18, color: ui.supported),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              UiButton(
+                label: _busy
+                    ? WizardStrings.checkingButton
+                    : WizardStrings.verifyButton,
+                variant: UiButtonVariant.secondary,
+                onPressed: _busy ? null : _verify,
+              ),
+              const SizedBox(width: 16),
+              if (_error != null)
+                Expanded(
+                  child: Text(
+                    _error!,
+                    style: ui.body.copyWith(
+                      color: ui.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else if (_matchesVerified) ...[
+                Icon(Icons.check, size: 16, color: ui.text),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     WizardStrings.signedInAs(widget.verified!.username),
-                    style: ui.body.copyWith(color: ui.supported),
+                    style: ui.body.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
-            ),
-          ],
+            ],
+          ),
         ],
       ),
     );
@@ -646,28 +768,36 @@ class _ScrapedSummary extends StatelessWidget {
     if (r == null || r.matched.isEmpty) return const SizedBox.shrink();
     final games = r.matched.length;
     final systems = r.systemCount;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.image_search, size: 18, color: ui.supported),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                WizardStrings.scrapedFound(games, systems),
-                style: ui.body.copyWith(color: ui.supported),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                WizardStrings.scrapedExplainer,
-                style: ui.body.copyWith(color: ui.muted),
-              ),
-            ],
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: ui.surfaceAlt,
+        borderRadius: ui.roundMd,
+        border: Border.all(color: ui.hairline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(Icons.check, size: 16, color: ui.accent),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  WizardStrings.scrapedFound(games, systems),
+                  style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                const _Note(WizardStrings.scrapedExplainer),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -893,39 +1023,75 @@ class _FolderStepState extends State<_FolderStep> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final scanned = _rows.where((r) => !r.excluded).length;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(WizardStrings.folderTitle, style: ui.display),
-        const SizedBox(height: 12),
-        Text(WizardStrings.folderBody, style: ui.body),
-        const SizedBox(height: 16),
+        const _StepTitle(WizardStrings.folderTitle),
+        const _Para(WizardStrings.folderBody),
+        const SizedBox(height: 4),
         Row(
           children: [
+            Expanded(
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: ui.surfaceAlt,
+                  borderRadius: ui.roundMd,
+                  border: Border.all(color: ui.hairline),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.folder_outlined, size: 16, color: ui.muted),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        _root ?? WizardStrings.noFolderPicked,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(
+                          color: _root == null ? ui.muted : ui.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
             UiButton(
-              icon: Icons.folder_open,
               label: _root == null
                   ? WizardStrings.pickFolderButton
                   : WizardStrings.changeFolderButton,
+              variant: UiButtonVariant.secondary,
               onPressed: _pick,
             ),
-            if (_root != null) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _root!,
-                  style: ui.body.copyWith(color: ui.muted),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
           ],
         ),
         if (_importing || _imported != null) ...[
           const SizedBox(height: 12),
           _ScrapedSummary(importing: _importing, result: _imported),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
+        if (_rows.isNotEmpty) ...[
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: WizardStrings.foldersHeading,
+                  style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const TextSpan(text: '   '),
+                TextSpan(
+                  text: WizardStrings.foldersSummary(_rows.length, scanned),
+                  style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         Expanded(
           child: _rows.isEmpty
               ? Text(
@@ -934,114 +1100,142 @@ class _FolderStepState extends State<_FolderStep> {
                       : WizardStrings.noSubfolders,
                   style: ui.body.copyWith(color: ui.muted),
                 )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Stated once, so the checkbox column does not have to be
-                    // guessed at from the control alone.
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: _scanColumnWidth,
-                            child: Text(
-                              WizardStrings.scan,
-                              textAlign: TextAlign.center,
-                              style: ui.labelCaps.copyWith(color: ui.muted),
-                            ),
-                          ),
-                          Text(
-                            WizardStrings.folderColumn,
-                            style: ui.labelCaps.copyWith(color: ui.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(child: _folderList(ui)),
-                  ],
-                ),
+              : _folderList(ui),
         ),
       ],
     );
   }
 
-  Widget _folderList(UiTokens ui) => ListView.builder(
-    itemCount: _rows.length,
-    itemBuilder: (_, i) {
-      final row = _rows[i];
-      final count = row.romCount;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            SizedBox(
-              width: _scanColumnWidth,
-              child: UiFocusZoom(
-                child: Checkbox(
-                  key: Key('exclude-${row.name}'),
-                  value: !row.excluded,
-                  activeColor: ui.accent,
-                  visualDensity: VisualDensity.compact,
-                  onChanged: (v) => _setExcluded(i, v != true),
+  // The column header scrolls with the rows, so a short window shrinks the
+  // list instead of overflowing it.
+  Widget _folderList(UiTokens ui) => LayoutBuilder(
+    // A fixed console column when there is room; on a phone the dropdown
+    // keeps its own width.
+    builder: (context, c) => _folderTable(ui, c.maxWidth >= 560 ? 270 : null),
+  );
+
+  Widget _folderTable(UiTokens ui, double? consoleWidth) {
+    final head = ui.body.copyWith(fontSize: 13, fontWeight: FontWeight.w600);
+    final rule = BoxDecoration(
+      border: Border(top: BorderSide(color: ui.hairline)),
+    );
+    return ListView.builder(
+      itemCount: _rows.length + 1,
+      itemBuilder: (_, item) {
+        // Stated once, so the checkbox column does not have to be guessed at
+        // from the control alone.
+        if (item == 0) {
+          return Container(
+            height: 32,
+            decoration: rule,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: _scanColumnWidth,
+                  child: Text(
+                    WizardStrings.scan,
+                    textAlign: TextAlign.center,
+                    style: head,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(child: Text(WizardStrings.folderColumn, style: head)),
+                SizedBox(
+                  width: consoleWidth,
+                  child: Text(WizardStrings.consoleColumn, style: head),
+                ),
+              ],
+            ),
+          );
+        }
+        final i = item - 1;
+        final row = _rows[i];
+        final count = row.romCount;
+        final name = Text(
+          row.name,
+          style: ui.body.copyWith(
+            fontWeight: FontWeight.w600,
+            color: row.excluded ? ui.muted : ui.text,
+            decoration: row.excluded ? TextDecoration.lineThrough : null,
+          ),
+          overflow: TextOverflow.ellipsis,
+        );
+        final status = Text(
+          row.excluded
+              ? WizardStrings.excludedFolder
+              : count == null
+              ? WizardStrings.counting
+              : WizardStrings.romCount(count),
+          style: ui.body.copyWith(color: ui.muted),
+        );
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 3.5),
+          decoration: rule,
+          child: Row(
+            children: [
+              SizedBox(
+                width: _scanColumnWidth,
+                child: UiFocusZoom(
+                  child: Checkbox(
+                    key: Key('exclude-${row.name}'),
+                    value: !row.excluded,
+                    visualDensity: VisualDensity.compact,
+                    side: BorderSide(color: ui.border, width: 1.5),
+                    onChanged: (v) => _setExcluded(i, v != true),
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    row.name,
-                    style: row.excluded
-                        ? ui.body.copyWith(
-                            color: ui.muted,
-                            decoration: TextDecoration.lineThrough,
-                          )
-                        : ui.body,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    row.excluded
-                        ? WizardStrings.excludedFolder
-                        : count == null
-                        ? WizardStrings.counting
-                        : WizardStrings.romCount(count),
-                    style: ui.body.copyWith(color: ui.muted),
-                  ),
-                ],
+              const SizedBox(width: 16),
+              Expanded(
+                // Name and count side by side; stacked on a phone, where the
+                // dropdown leaves too little room for both on one line.
+                child: consoleWidth == null
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [name, status],
+                      )
+                    : Row(
+                        children: [
+                          Flexible(child: name),
+                          const SizedBox(width: 9),
+                          status,
+                        ],
+                      ),
               ),
-            ),
-            const SizedBox(width: 12),
-            UiDropdown<int?>(
-              key: Key('console-${row.name}'),
-              value: row.consoleId,
-              items: _consoleItems,
-              enabled: !row.excluded,
-              onChanged: (v) => _setConsole(i, v),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+              const SizedBox(width: 12),
+              SizedBox(
+                width: consoleWidth,
+                child: UiDropdown<int?>(
+                  key: Key('console-${row.name}'),
+                  value: row.consoleId,
+                  items: _consoleItems,
+                  enabled: !row.excluded,
+                  onChanged: (v) => _setConsole(i, v),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _FirstScanStep extends StatelessWidget {
-  const _FirstScanStep();
+  final String? folder;
+  const _FirstScanStep({required this.folder});
 
   @override
   Widget build(BuildContext context) {
-    final ui = context.ui;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(WizardStrings.readyTitle, style: ui.display),
-        const SizedBox(height: 12),
-        Text(WizardStrings.readyBody, style: ui.body),
-        const SizedBox(height: 12),
-        Text(WizardStrings.readyDuration, style: ui.body),
-      ],
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _StepTitle(WizardStrings.readyTitle),
+          _Para(WizardStrings.readyBody(folder)),
+          const _Para(WizardStrings.readyDuration),
+        ],
+      ),
     );
   }
 }

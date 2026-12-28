@@ -9,7 +9,7 @@ import 'package:rarm/widgets/ui/ui_focusable.dart';
 const _long = 'An Extremely Long Invented Title That Cannot Fit In The Tile';
 
 Widget _host(String text) => MaterialApp(
-  theme: uiTheme(UiTokens.light),
+  theme: uiTheme(UiTokens.standard),
   home: Scaffold(
     body: Center(
       child: UiFocusable(

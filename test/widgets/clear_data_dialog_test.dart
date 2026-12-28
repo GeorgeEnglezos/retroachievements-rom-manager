@@ -4,6 +4,8 @@ import 'package:rarm/services/data_wipe.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/clear_data_dialog.dart';
+import 'package:rarm/widgets/ui/ui_button.dart';
+import 'package:rarm/widgets/ui/ui_check_row.dart';
 
 import '../support/fixtures.dart';
 
@@ -23,25 +25,27 @@ void main() {
     }
     result = null;
     returned = false;
-    await tester.pumpWidget(MaterialApp(
-      theme: uiTheme(UiTokens.light),
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
-            onPressed: () async {
-              result = await showClearDataDialog(context);
-              returned = true;
-            },
-            child: const Text('open'),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: uiTheme(UiTokens.standard),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await showClearDataDialog(context);
+                returned = true;
+              },
+              child: const Text('open'),
+            ),
           ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
   }
 
-  Finder tile(String label) => find.widgetWithText(CheckboxListTile, label);
+  Finder tile(String label) => find.widgetWithText(UiCheckRow, label);
 
   /// The list scrolls, so a row further down has to be brought into view
   /// before it can be tapped.
@@ -53,18 +57,18 @@ void main() {
   }
 
   Future<void> tapAction(WidgetTester tester, String label) async {
-    await tester.tap(find.widgetWithText(TextButton, label));
+    await tester.tap(find.widgetWithText(UiButton, label));
     await tester.pumpAndSettle();
   }
 
-  TextButton action(WidgetTester tester, String label) =>
-      tester.widget<TextButton>(find.widgetWithText(TextButton, label));
+  UiButton action(WidgetTester tester, String label) =>
+      tester.widget<UiButton>(find.widgetWithText(UiButton, label));
 
   bool ticked(WidgetTester tester, String label) =>
-      tester.widget<CheckboxListTile>(tile(label)).value == true;
+      tester.widget<UiCheckRow>(tile(label)).value == true;
 
   bool locked(WidgetTester tester, String label) =>
-      tester.widget<CheckboxListTile>(tile(label)).onChanged == null;
+      tester.widget<UiCheckRow>(tile(label)).onChanged == null;
 
   // The dialog only deletes, so it must open unable to do anything.
   testWidgets('Delete is disabled until something is ticked', (tester) async {
@@ -80,8 +84,9 @@ void main() {
   // A trash or favorite verdict files the game in the matching playlist, so
   // the two can't be separated. The row has to say so rather than let the
   // user tick a combination the wipe will silently override.
-  testWidgets('picking playlists ticks and locks cull verdicts',
-      (tester) async {
+  testWidgets('picking playlists ticks and locks cull verdicts', (
+    tester,
+  ) async {
     await open(tester);
     expect(ticked(tester, 'Cull verdicts'), isFalse);
     expect(locked(tester, 'Cull verdicts'), isFalse);
@@ -93,7 +98,10 @@ void main() {
 
     await tapAction(tester, 'Delete');
 
-    expect(result, containsAll([ClearTarget.playlists, ClearTarget.cullVerdicts]));
+    expect(
+      result,
+      containsAll([ClearTarget.playlists, ClearTarget.cullVerdicts]),
+    );
   });
 
   // The reverse is allowed: replay the elimination game without losing the
@@ -105,6 +113,21 @@ void main() {
     await tapAction(tester, 'Delete');
 
     expect(result, {ClearTarget.cullVerdicts});
+  });
+
+  // Everything shows the dash while only some rows are chosen, and a tap on
+  // it then takes the rest.
+  testWidgets('Everything shows a partial choice and completes it', (
+    tester,
+  ) async {
+    await open(tester);
+    await tapTile(tester, 'Cached artwork');
+    expect(tester.widget<UiCheckRow>(tile('Everything')).value, isNull);
+
+    await tapTile(tester, 'Everything');
+    await tapAction(tester, 'Delete');
+
+    expect(result, ClearTarget.values.toSet());
   });
 
   testWidgets('Everything selects every target', (tester) async {
@@ -119,8 +142,9 @@ void main() {
   // The cost lines need a readable measure, not the whole monitor: without a
   // cap the dialog stretches to the window, and with a fixed width it
   // overflows a phone. Asserted as a relationship so retuning the cap is free.
-  testWidgets('the dialog is capped wide and shrinks on a narrow window',
-      (tester) async {
+  testWidgets('the dialog is capped wide and shrinks on a narrow window', (
+    tester,
+  ) async {
     double width() => tester.getSize(find.byKey(clearDataContentKey)).width;
     Future<void> resize(Size size) async {
       tester.view.physicalSize = size;
@@ -139,8 +163,9 @@ void main() {
     expect(width(), lessThan(400));
   });
 
-  testWidgets('cancelling returns null, not an empty selection',
-      (tester) async {
+  testWidgets('cancelling returns null, not an empty selection', (
+    tester,
+  ) async {
     await open(tester);
 
     await tapTile(tester, 'Scan results');

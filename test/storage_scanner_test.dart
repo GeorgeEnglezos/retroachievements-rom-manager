@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:rarm/services/disc_formats.dart';
 import 'package:rarm/services/storage_scanner.dart';
 
 // Enables the ROM extensions used across these tests; ignore/exclude default
@@ -170,6 +171,28 @@ void main() {
               discFilter));
 
       expect(out, isEmpty);
+    });
+  });
+
+  group('compressionAdvice', () {
+    test('largest saving first, with each system\'s target and saving', () {
+      final rows = compressionAdvice(
+        {
+          '/psx': (games: 4, bytes: 1000),
+          '/wii': (games: 2, bytes: 4000),
+          '/snes': (games: 9, bytes: 9000),
+        },
+        // PlayStation (CHD), Wii (RVZ), and a console with no target.
+        {'/psx': 12, '/wii': 19, '/snes': 3},
+      );
+      expect(rows.map((r) => r.path), ['/wii', '/psx']);
+      expect(rows.first.target, DiscTarget.rvz);
+      expect(rows.first.saving, DiscTarget.rvz.estimatedSaving(4000));
+      expect(rows.last.saving, DiscTarget.chd.estimatedSaving(1000));
+    });
+
+    test('nothing to advise gives an empty list', () {
+      expect(compressionAdvice(const {}, const {}), isEmpty);
     });
   });
 }

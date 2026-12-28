@@ -46,17 +46,12 @@ class _HorizontalOnlyClip extends CustomClipper<Rect> {
 /// Tiles start at [tileSize] and the row scrolls horizontally: a narrower
 /// window hides the overflow behind the scroll rather than shrinking the art.
 /// A wider window that has room to spare grows the tiles to fill it (capped at
-/// [_maxGrowth]x) instead of leaving a blank strip or adding an 11th game —
-/// except in [compact], the fitted home layout that stacks three rows on one
-/// screen sharing one height budget, where [tileSize] is already final (see
-/// CouchHome.couchFillTileSize) and growing it further per-row would break
-/// that shared budget.
+/// [_maxGrowth]x) instead of leaving a blank strip or adding an 11th game.
 class CoverRow extends StatelessWidget {
   final String title;
   final List<RomResult> games;
   final void Function(RomResult rom) onOpen;
   final double tileSize;
-  final bool compact;
 
   const CoverRow({
     super.key,
@@ -64,7 +59,6 @@ class CoverRow extends StatelessWidget {
     required this.games,
     required this.onOpen,
     this.tileSize = 160,
-    this.compact = false,
   });
 
   // Extra space above/below the strip so tiles can scale past their cell
@@ -74,13 +68,8 @@ class CoverRow extends StatelessWidget {
 
   // The size tiles actually render at: [tileSize] unless the row has more
   // width than the capped tile count needs, in which case it grows to fill
-  // that width (capped at _maxGrowth) instead of leaving it blank. Skipped in
-  // [compact] (the fitted desktop layout): there, [tileSize] already comes
-  // from couchFillTileSize sized to fill the *shared* height budget across
-  // every row, and growing it again here per-row would blow past that budget
-  // and make rows with fewer games render bigger than the others.
+  // that width (capped at _maxGrowth) instead of leaving it blank.
   double _effectiveTileSize(double maxWidth) {
-    if (compact) return tileSize;
     final count = _maxTiles.clamp(1, games.length);
     final natural = count * (tileSize + _tileHorizontalChrome);
     if (maxWidth <= natural) return tileSize;
@@ -119,14 +108,12 @@ class CoverRow extends StatelessWidget {
       builder: (context, c) {
         final size = _effectiveTileSize(c.maxWidth);
         return Column(
-          mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+          mainAxisSize: MainAxisSize.max,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding:
-                  EdgeInsets.fromLTRB(8, compact ? 6 : 24, 8, compact ? 6 : 12),
-              child: Text(title,
-                  style: ui.display.copyWith(fontSize: compact ? 16 : 20)),
+              padding: const EdgeInsets.fromLTRB(8, 24, 8, 12),
+              child: Text(title, style: ui.display.copyWith(fontSize: 20)),
             ),
             // Extra _overflowPad on each side of the strip gives the tiles
             // room to scale past their cell edge without being clipped; the
@@ -145,7 +132,7 @@ class CoverRow extends StatelessWidget {
 /// One focusable game tile: the shared [RomGridItem] (same art, numbers and
 /// console line the dashboard shows), focusable by controller. Focusing it
 /// grows it and slides it toward centre (in a scrolling row); A/tap fires
-/// [onOpen]. Shared by [CoverRow] and the couch Library grid.
+/// [onOpen]. Used by [CoverRow].
 class CoverTile extends StatefulWidget {
   final RomResult rom;
   final double size;

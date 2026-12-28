@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -9,9 +10,11 @@ import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/play_view.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
+import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/game_cover.dart';
+import 'package:rarm/widgets/rom_badges.dart' show romStatusText;
 import 'package:rarm/widgets/rom_grid_item.dart';
 import 'package:rarm/widgets/rom_list_view.dart' show gridTextBlock;
 import 'package:rarm/widgets/rom_thumb.dart';
@@ -202,7 +205,7 @@ void main() {
           ..earnedAchievements = 44;
 
     Widget host(RomResult rom) => MaterialApp(
-      theme: uiTheme(UiTokens.light),
+      theme: uiTheme(UiTokens.standard),
       home: Scaffold(
         body: _cell(RomGridItem(rom: rom, store: PlaylistStore())),
       ),
@@ -253,7 +256,7 @@ void main() {
       final rom = inProgress()..numPlayersCasual = 100000; // would be hot
       await tester.pumpWidget(
         MaterialApp(
-          theme: uiTheme(UiTokens.light),
+          theme: uiTheme(UiTokens.standard),
           home: Scaffold(
             body: _cell(
               RomGridItem(rom: rom, store: PlaylistStore(), lean: true),
@@ -267,60 +270,112 @@ void main() {
     });
   });
 
-  group('library grid tile (lean + listing extras)', () {
+  group('games grid tile (listing extras)', () {
     tearDown(() {
       appModeListenable.value = AppMode.cleaning;
       playViewListenable.value = const PlayView();
     });
 
-    RomResult game() => RomResult(filePath: 'snes/smw.sfc', fileName: 'smw.sfc')
-      ..status = RomStatus.supported
-      ..gameTitle = 'Super Mario World'
-      ..consoleName = 'SNES'
-      ..achievementCount = 40
-      ..earnedAchievements = 10
-      ..numPlayersCasual =
-          100000 // over the hot threshold
-      ..fileSize = 512 * 1024;
+    RomResult game() =>
+        RomResult(
+            filePath: 'snes/Block Stacker (USA).sfc',
+            fileName: 'Block Stacker (USA).sfc',
+          )
+          ..status = RomStatus.supported
+          ..gameTitle = 'Block Stacker'
+          ..consoleName = 'SNES'
+          ..achievementCount = 40
+          ..earnedAchievements = 10
+          ..numPlayersCasual =
+              100000 // over the hot threshold
+          ..fileSize = 512 * 1024;
 
-    Widget host(RomResult rom) => MaterialApp(
-      theme: uiTheme(UiTokens.light),
+    Widget host(
+      RomResult rom, {
+      TargetPlatform platform = TargetPlatform.windows,
+      bool selected = false,
+    }) => MaterialApp(
+      theme: uiTheme(UiTokens.standard).copyWith(platform: platform),
       home: Scaffold(
         body: _cell(
           RomGridItem(
             rom: rom,
             store: PlaylistStore(),
-            lean: true,
             listingExtras: true,
+            isSelected: selected,
           ),
         ),
       ),
     );
 
-    testWidgets('wears the Home framed-cover design, not the card', (
+    Future<void> hover(WidgetTester tester) async {
+      // The test binding starts in touch highlight mode, where hover never
+      // lights a tile; a desktop starts in the mouse mode.
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byType(RomThumb)));
+      await tester.pump();
+    }
+
+    testWidgets('the name, the segmented bar and its count', (tester) async {
+      await tester.pumpWidget(host(game()));
+      expect(find.text('Block Stacker'), findsOneWidget);
+      expect(find.byType(UiProgressBar), findsOneWidget);
+      expect(find.text('10/40'), findsOneWidget);
+      expect(find.text('Hot'), findsOneWidget); // on the art
+    });
+
+    testWidgets('the file name and size show only while the mouse hovers', (
       tester,
     ) async {
       await tester.pumpWidget(host(game()));
-      expect(find.byType(GameCover), findsOneWidget);
-      expect(find.text('10/40'), findsOneWidget); // Home-style numbers
+      expect(find.text('Block Stacker (USA).sfc'), findsNothing);
+      expect(find.text('512.0 KB, USA'), findsNothing);
+      expect(find.byIcon(Icons.more_horiz), findsNothing);
+
+      await hover(tester);
+      expect(find.text('Block Stacker (USA).sfc'), findsOneWidget);
+      expect(find.text('512.0 KB, USA'), findsOneWidget);
+      expect(find.byIcon(Icons.more_horiz), findsOneWidget); // game menu
     });
 
-    testWidgets('cleaning layers the size + hot extras onto the tile', (
+    testWidgets('a touch screen keeps the file line without hover', (
       tester,
     ) async {
-      await tester.pumpWidget(host(game()));
-      expect(find.text('HOT'), findsOneWidget); // playView all-on
-      expect(find.text('512.0 KB'), findsOneWidget);
+      await tester.pumpWidget(host(game(), platform: TargetPlatform.android));
+      expect(find.textContaining('Block Stacker (USA).sfc'), findsOneWidget);
     });
 
-    testWidgets('play mode keeps only the extras its play view enables', (
+    testWidgets('play mode drops the file line and the hot tag it turns off', (
       tester,
     ) async {
       appModeListenable.value = AppMode.gaming;
-      playViewListenable.value = const PlayView(); // hot on, size off
-      await tester.pumpWidget(host(game()));
-      expect(find.text('HOT'), findsOneWidget);
-      expect(find.text('512.0 KB'), findsNothing);
+      playViewListenable.value = const PlayView(hot: false);
+      await tester.pumpWidget(host(game(), platform: TargetPlatform.android));
+      expect(find.textContaining('Block Stacker (USA).sfc'), findsNothing);
+      expect(find.text('Hot'), findsNothing);
+    });
+
+    testWidgets('a selected tile wears the check', (tester) async {
+      await tester.pumpWidget(host(game(), selected: true));
+      expect(find.byIcon(Icons.check), findsOneWidget);
+    });
+
+    testWidgets('an unmatched tile shows its status where the bar goes', (
+      tester,
+    ) async {
+      final rom = RomResult(filePath: 'snes/x.sfc', fileName: 'x.sfc')
+        ..status = RomStatus.notFetched;
+      await tester.pumpWidget(host(rom));
+      expect(find.text('Not fetched'), findsOneWidget);
+      expect(find.byType(UiProgressBar), findsNothing);
     });
   });
 
@@ -348,33 +403,78 @@ void main() {
     // stay square and the text must fit in either mode (gaming drops lines).
     for (final width in const [150.0, 300.0]) {
       for (final gaming in const [false, true]) {
-        testWidgets('${gaming ? 'gaming' : 'cleaning'} fully loaded fits a '
-            '${width.toInt()}px cell with square art', (tester) async {
-          appModeListenable.value = gaming ? AppMode.gaming : AppMode.cleaning;
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: uiTheme(UiTokens.light),
-              home: Scaffold(
-                body: Center(
-                  child: SizedBox(
-                    width: width,
-                    height: width + gridTextBlock,
-                    child: RomGridItem(
-                      rom: loaded(),
-                      store: PlaylistStore(),
-                      lean: true,
-                      listingExtras: true,
+        for (final touch in const [false, true]) {
+          testWidgets('${gaming ? 'gaming' : 'cleaning'} fully loaded fits a '
+              '${width.toInt()}px ${touch ? 'touch' : 'mouse'} cell with square '
+              'art', (tester) async {
+            appModeListenable.value = gaming
+                ? AppMode.gaming
+                : AppMode.cleaning;
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: uiTheme(UiTokens.standard).copyWith(
+                  platform: touch
+                      ? TargetPlatform.android
+                      : TargetPlatform.windows,
+                ),
+                home: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: width,
+                      height: width + gridTextBlock(touch),
+                      child: RomGridItem(
+                        rom: loaded(),
+                        store: PlaylistStore(),
+                        listingExtras: true,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-          expect(tester.getSize(find.byType(RomThumb)), Size(width, width));
-        });
+            );
+            await tester.pump();
+            expect(tester.takeException(), isNull);
+            expect(tester.getSize(find.byType(RomThumb)), Size(width, width));
+          });
+        }
       }
     }
+  });
+
+  // A game without achievements says so once, as the NO ACH tag; the status
+  // line used to repeat it over the region tag beside it.
+  testWidgets('a no-achievement tile shows the tag, not the status text', (
+    tester,
+  ) async {
+    final rom = RomResult(
+      filePath: 'psp/Some Duel (USA).iso',
+      fileName: 'Some Duel (USA).iso',
+    )..status = RomStatus.unsupported;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: uiTheme(
+          UiTokens.standard,
+        ).copyWith(platform: TargetPlatform.windows),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              height: 300 + gridTextBlock(false),
+              child: RomGridItem(
+                rom: rom,
+                store: PlaylistStore(),
+                listingExtras: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text(GameStrings.noAchBadge), findsOneWidget);
+    expect(find.text(romStatusText(rom)!), findsNothing);
   });
 }
