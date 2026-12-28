@@ -21,9 +21,10 @@ bump_build_number
 echo "==> flutter pub get"
 flutter pub get
 
-# Regenerate launcher icons from assets/thumbnail.png so Windows/Android always
-# build with the current icon. The generated files are committed, but stale if
-# thumbnail.png changed without a manual regen.
+# Regenerate launcher icons from assets/thumbnail.png so Android always builds
+# with the current icon (the Windows .ico is made by hand, see pubspec.yaml).
+# The generated files are committed, but stale if thumbnail.png changed without
+# a manual regen.
 echo "==> Regenerating launcher icons"
 dart run flutter_launcher_icons
 
