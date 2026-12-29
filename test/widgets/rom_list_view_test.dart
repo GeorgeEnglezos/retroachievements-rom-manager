@@ -246,7 +246,7 @@ void main() {
         expect(bar.top, 0);
       }
       // The X clears the selection either way.
-      await tester.tap(find.byTooltip('Clear selection'));
+      await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
       expect(find.byType(BulkActionBar), findsNothing);
     });

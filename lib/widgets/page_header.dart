@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../services/side_menu.dart';
 import '../theme/ui_tokens.dart';
-import '../strings.dart';
-import 'ui/ui_focusable.dart';
 
 /// The desktop page header: 64px over a hairline, an optional [leading] slot
 /// (a back button), the page [title] and a grey [subtitle], then the page's
-/// [actions] at the far right. With the side menu hidden, a button that shows
-/// the menu again leads the slot, before any [leading].
+/// [actions] at the far right.
 class PageHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -40,18 +36,12 @@ class PageHeader extends StatelessWidget {
       // left.
       child: Row(
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: sideMenuHiddenListenable,
-            builder: (context, hidden, _) {
-              final lead = [if (hidden) const _ShowMenuButton(), ?leading];
-              return lead.isEmpty
-                  ? const SizedBox(width: 29)
-                  : Padding(
-                      padding: const EdgeInsets.only(left: 16, right: 8),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: lead),
-                    );
-            },
-          ),
+          leading == null
+              ? const SizedBox(width: 29)
+              : Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 8),
+                  child: leading,
+                ),
           Expanded(child: _heading(ui)),
           for (final a in actions)
             Padding(padding: const EdgeInsets.only(left: 8), child: a),
@@ -101,19 +91,6 @@ class PageHeader extends StatelessWidget {
                 ),
         ),
       ],
-    ),
-  );
-}
-
-class _ShowMenuButton extends StatelessWidget {
-  const _ShowMenuButton();
-
-  @override
-  Widget build(BuildContext context) => UiFocusZoom(
-    child: IconButton(
-      onPressed: toggleSideMenu,
-      icon: const Icon(Icons.menu),
-      tooltip: ShellStrings.showMenuTooltip,
     ),
   );
 }

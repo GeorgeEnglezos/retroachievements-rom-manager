@@ -469,14 +469,10 @@ void main() {
       await tester.pumpWidget(_deck([_card('alpha'), _card('beta')]));
       await tester.pump();
 
-      expect(find.descendant(
-              of: find.widgetWithText(CullVerdictButton, 'Trash'),
-              matching: find.text('Left')),
-          findsOneWidget);
-      expect(find.descendant(
-              of: find.widgetWithText(CullVerdictButton, 'Keep'),
-              matching: find.text('Right')),
-          findsOneWidget);
+      // On hover only; the buttons themselves carry just their name.
+      expect(find.byTooltip('Trash (Left arrow)'), findsOneWidget);
+      expect(find.byTooltip('Keep (Right arrow)'), findsOneWidget);
+      expect(find.text('Left arrow'), findsNothing);
       expect(find.text('Swipe left\nto trash'), findsOneWidget);
       expect(find.text('Swipe right\nto keep'), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -233,7 +233,7 @@ void main() {
     expect(find.byType(PhoneHeader), findsNothing);
   });
 
-  testWidgets('Ctrl+B hides the menu, remembers it, and brings it back', (
+  testWidgets('Ctrl+B shrinks the menu, remembers it, and expands it', (
     tester,
   ) async {
     sizeDesktop(tester);
@@ -241,12 +241,12 @@ void main() {
     await tester.pump();
 
     await press(tester, [LogicalKeyboardKey.controlLeft]);
-    expect(find.byType(SideMenu), findsNothing);
+    expect(tester.getSize(find.byType(SideMenu)).width, SideMenu.iconsWidth);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool(PrefKeys.sideMenuHidden), isTrue);
 
     await press(tester, [LogicalKeyboardKey.controlLeft]);
-    expect(find.byType(SideMenu), findsOneWidget);
+    expect(tester.getSize(find.byType(SideMenu)).width, SideMenu.width);
   });
 
   testWidgets('Ctrl+Alt+B is left to the filter panel', (tester) async {

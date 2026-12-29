@@ -57,20 +57,20 @@ class _SideMenuFrameState extends State<SideMenuFrame> {
       valueListenable: appModeListenable,
       builder: (context, mode, _) => ValueListenableBuilder<bool>(
         valueListenable: sideMenuHiddenListenable,
-        builder: (context, hidden, _) => Row(
+        builder: (context, iconsOnly, _) => Row(
           children: [
-            if (!hidden)
-              SideMenu(
-                dests: kShellDests,
-                nav: shellNavFor(mode),
-                active: widget.active,
-                onSelect: (i) => shellNavigate?.call(i),
-                version: _version,
-                // The release notice lives in the shell's state; it shows
-                // again once you are back on a shell tab.
-                update: null,
-                onDismissUpdate: () {},
-              ),
+            SideMenu(
+              dests: kShellDests,
+              nav: shellNavFor(mode),
+              active: widget.active,
+              onSelect: (i) => shellNavigate?.call(i),
+              version: _version,
+              // The release notice lives in the shell's state; it shows
+              // again once you are back on a shell tab.
+              update: null,
+              onDismissUpdate: () {},
+              iconsOnly: iconsOnly,
+            ),
             Expanded(child: widget.child),
           ],
         ),

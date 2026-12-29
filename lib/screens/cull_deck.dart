@@ -439,7 +439,7 @@ class _CullDeckState extends State<CullDeck> {
       );
 
   // Mouse path for the two swipe verdicts, with favorite (which also counts as
-  // a keep) between them and undo at the left, each with its key named.
+  // a keep) between them and undo at the left.
   Widget _buttons(UiTokens ui, CullCardData top) => Wrap(
         alignment: WrapAlignment.center,
         spacing: 12,
@@ -671,8 +671,8 @@ class _SwipeHintRow extends StatelessWidget {
 
 enum CullVerdictKind { outline, danger, primary }
 
-/// One of the deck's 48px verdict buttons: an icon and label, and for the two
-/// swipe verdicts the arrow key that does the same thing.
+/// One of the deck's 48px verdict buttons: an icon and label. [keyHint], the
+/// arrow key that does the same thing, shows on hover.
 class CullVerdictButton extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -708,7 +708,7 @@ class CullVerdictButton extends StatelessWidget {
             CullVerdictKind.danger => (ui.surface, ui.danger, ui.danger),
             CullVerdictKind.primary => (ui.primary, ui.onPrimary, null),
           };
-    return UiFocusable(
+    final button = UiFocusable(
       onPressed: onPressed,
       borderRadius: ui.roundMd,
       flourish: FocusFlourish.none,
@@ -741,31 +741,16 @@ class CullVerdictButton extends StatelessWidget {
                     style: ui.body
                         .copyWith(color: fg, fontWeight: FontWeight.w600)),
               ),
-              if (keyHint != null) ...[
-                const SizedBox(width: 9),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(
-                    color: ui.surface,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: ui.border),
-                    // The key cap's thicker bottom edge.
-                    boxShadow: [
-                      BoxShadow(color: ui.border, offset: const Offset(0, 1)),
-                    ],
-                  ),
-                  child: Text(keyHint!,
-                      style: ui.body.copyWith(
-                          fontSize: 12,
-                          height: 18 / 12,
-                          fontWeight: FontWeight.w600,
-                          color: ui.muted)),
-                ),
-              ],
             ],
           ),
         ),
       ),
     );
+    return keyHint == null
+        ? button
+        : Tooltip(
+            message: CommonStrings.withHint(label, keyHint!),
+            child: button,
+          );
   }
 }

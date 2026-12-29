@@ -13,6 +13,9 @@ import 'update_banner.dart';
 /// The desktop side menu: the Play and Maintenance groups, then pinned at the
 /// bottom the notices, Settings with the version, and the author line. [nav] holds the destination indices the
 /// current mode offers (see kShellDests); index 6 is Settings.
+///
+/// Shrunk with Ctrl+B ([iconsOnly]) it is a strip of the same icons under the
+/// app's own, each naming itself on hover; a click on a notice opens it in full.
 class SideMenu extends StatelessWidget {
   final List<(String, IconData)> dests;
   final List<int> nav;
@@ -21,6 +24,7 @@ class SideMenu extends StatelessWidget {
   final String version;
   final ReleaseUpdate? update;
   final VoidCallback onDismissUpdate;
+  final bool iconsOnly;
 
   const SideMenu({
     super.key,
@@ -31,9 +35,11 @@ class SideMenu extends StatelessWidget {
     required this.version,
     required this.update,
     required this.onDismissUpdate,
+    this.iconsOnly = false,
   });
 
   static const width = 230.0;
+  static const iconsWidth = 60.0;
   static const _settings = 6;
 
   Widget _item(int i, {String? note}) => _MenuItem(
@@ -42,6 +48,7 @@ class SideMenu extends StatelessWidget {
     selected: i == active,
     onTap: () => onSelect(i),
     note: note,
+    iconOnly: iconsOnly,
   );
 
   @override
@@ -55,37 +62,54 @@ class SideMenu extends StatelessWidget {
       color: ui.menuBg,
       shape: Border(right: BorderSide(color: ui.hairline)),
       child: SizedBox(
-        width: width,
+        width: iconsOnly ? iconsWidth : width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (iconsOnly) const _AppIcon(),
             // The groups scroll when a short window can't fit them above the
             // pinned notices.
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: iconsOnly ? 10 : 12),
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 12, 0, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(ShellStrings.groupPlay, style: small),
-                        ),
-                        const _MenuToggle(),
-                      ],
+                  if (iconsOnly)
+                    const SizedBox(height: 10)
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 12, 0, 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(ShellStrings.groupPlay, style: small),
+                          ),
+                          const _MenuToggle(),
+                        ],
+                      ),
                     ),
-                  ),
                   for (final i in play)
                     Padding(
                       padding: EdgeInsets.only(top: i == play.first ? 0 : 4),
                       child: _item(i),
                     ),
                   if (maintenance.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 20, 10, 6),
-                      child: Text(ShellStrings.groupMaintenance, style: small),
-                    ),
+                    if (iconsOnly)
+                      Container(
+                        height: 1,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 12,
+                        ),
+                        color: ui.hairline,
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 20, 10, 6),
+                        child: Text(
+                          ShellStrings.groupMaintenance,
+                          style: small,
+                        ),
+                      ),
                     for (final i in maintenance)
                       Padding(
                         padding: EdgeInsets.only(
@@ -98,23 +122,36 @@ class SideMenu extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+              padding: iconsOnly
+                  ? const EdgeInsets.fromLTRB(8, 0, 8, 14)
+                  : const EdgeInsets.fromLTRB(12, 0, 12, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SideMenuNotices(
                     update: update,
                     onDismissUpdate: onDismissUpdate,
+                    iconsOnly: iconsOnly,
                   ),
                   if (nav.contains(_settings)) ...[
-                    const SizedBox(height: 14),
+                    SizedBox(height: iconsOnly ? 6 : 14),
                     Container(height: 1, color: ui.hairline),
-                    _item(_settings, note: version.isEmpty ? null : version),
+                    if (iconsOnly) const SizedBox(height: 6),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: iconsOnly ? 2 : 0,
+                      ),
+                      child: _item(
+                        _settings,
+                        note: version.isEmpty ? null : version,
+                      ),
+                    ),
                   ],
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
-                    child: Text(ShellStrings.author, style: small),
-                  ),
+                  if (!iconsOnly)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
+                      child: Text(ShellStrings.author, style: small),
+                    ),
                 ],
               ),
             ),
@@ -125,7 +162,48 @@ class SideMenu extends StatelessWidget {
   }
 }
 
-/// The Ctrl+B button beside the Play group label: a panel icon and the key.
+/// Right of the icon strip and level with the icon, so a hint never covers the
+/// next icon.
+Offset _besideIcon(TooltipPositionContext c) => Offset(
+  c.target.dx + c.targetSize.width / 2 + 8,
+  c.target.dy - c.tooltipSize.height / 2,
+);
+
+/// The app's icon at the top of the shrunk menu, level with the page header. A
+/// click expands the menu again.
+class _AppIcon extends StatelessWidget {
+  const _AppIcon();
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: ShellStrings.expandMenuTooltip,
+    positionDelegate: _besideIcon,
+    child: Container(
+      height: 64,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.ui.hairline)),
+      ),
+      child: UiFocusZoom(
+        child: InkWell(
+          onTap: toggleSideMenu,
+          borderRadius: context.ui.roundMd,
+          child: Center(
+            child: Image.asset(
+              'icon.png',
+              width: 28,
+              height: 28,
+              cacheWidth: 112,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The button that shrinks the menu to icons; there [_AppIcon] expands it.
 class _MenuToggle extends StatelessWidget {
   const _MenuToggle();
 
@@ -133,46 +211,26 @@ class _MenuToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return Tooltip(
-      message: ShellStrings.hideMenuTooltip,
+      message: ShellStrings.shrinkMenuTooltip,
       child: UiFocusZoom(
         child: InkWell(
           onTap: toggleSideMenu,
           borderRadius: ui.roundMd,
           child: Container(
+            width: 36,
             height: 30,
-            padding: const EdgeInsets.fromLTRB(7, 0, 5, 0),
             decoration: BoxDecoration(
               color: ui.surfaceAlt,
               borderRadius: ui.roundMd,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.view_sidebar_outlined, size: 18, color: ui.menuInk),
-                const SizedBox(width: 7),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(
-                    color: ui.surface,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border(
-                      top: BorderSide(color: ui.hairline),
-                      left: BorderSide(color: ui.hairline),
-                      right: BorderSide(color: ui.hairline),
-                      bottom: BorderSide(color: ui.hairline, width: 2),
-                    ),
-                  ),
-                  child: Text(
-                    ShellStrings.menuShortcut,
-                    style: ui.body.copyWith(
-                      fontSize: 12,
-                      height: 18 / 12,
-                      fontWeight: FontWeight.w600,
-                      color: ui.menuMuted,
-                    ),
-                  ),
-                ),
-              ],
+            // Flipped: the menu is on the left.
+            child: Transform.flip(
+              flipX: true,
+              child: Icon(
+                Icons.view_sidebar_outlined,
+                size: 18,
+                color: ui.menuInk,
+              ),
             ),
           ),
         ),
@@ -181,15 +239,17 @@ class _MenuToggle extends StatelessWidget {
   }
 }
 
-/// One 36px destination. The selected one takes the palette's selected-menu
+/// One destination, 36px high. The selected one takes the palette's selected-menu
 /// fill, and its small grey [note] (Settings' version) turns to the selected
-/// ink to stay readable on it.
+/// ink to stay readable on it. With [iconOnly] just the icon shows and the
+/// label moves to its tooltip.
 class _MenuItem extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
   final String? note;
+  final bool iconOnly;
 
   const _MenuItem({
     required this.label,
@@ -197,69 +257,87 @@ class _MenuItem extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.note,
+    this.iconOnly = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
     final fg = selected ? ui.navSelectedFg : ui.menuInk;
-    return Semantics(
+    final item = Semantics(
       button: true,
       selected: selected,
+      label: iconOnly ? label : null,
       child: UiFocusZoom(
         child: InkWell(
           onTap: onTap,
           borderRadius: ui.roundMd,
           child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            height: iconOnly ? 40 : 36,
+            padding: iconOnly
+                ? null
+                : const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: selected ? ui.navSelectedBg : Colors.transparent,
               borderRadius: ui.roundMd,
             ),
-            child: Row(
-              children: [
-                Icon(icon, size: 16, color: selected ? fg : ui.menuMuted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.body.copyWith(
-                      color: fg,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    ),
+            child: iconOnly
+                ? Icon(icon, size: 18, color: selected ? fg : ui.menuMuted)
+                : Row(
+                    children: [
+                      Icon(icon, size: 16, color: selected ? fg : ui.menuMuted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                            color: fg,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      if (note != null)
+                        Text(
+                          note!,
+                          style: ui.body.copyWith(
+                            fontSize: 12,
+                            color: selected ? fg : ui.menuMuted,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                if (note != null)
-                  Text(
-                    note!,
-                    style: ui.body.copyWith(
-                      fontSize: 12,
-                      color: selected ? fg : ui.menuMuted,
-                    ),
-                  ),
-              ],
-            ),
           ),
         ),
       ),
+    );
+    if (!iconOnly) return item;
+    return Tooltip(
+      message: note == null ? label : CommonStrings.withHint(label, note!),
+      excludeFromSemantics: true,
+      positionDelegate: _besideIcon,
+      child: item,
     );
   }
 }
 
 /// The notices stacked above Settings: library update progress, the new-files
 /// offer and a newer release. Each shows only while it is active; with none
-/// the stack is absent.
+/// the stack is absent. With [iconsOnly] each is a small icon and its number,
+/// and a click opens the full notices beside the menu.
 class SideMenuNotices extends StatelessWidget {
   final ReleaseUpdate? update;
   final VoidCallback onDismissUpdate;
+  final bool iconsOnly;
 
   const SideMenuNotices({
     super.key,
     required this.update,
     required this.onDismissUpdate,
+    this.iconsOnly = false,
   });
 
   @override
@@ -290,6 +368,7 @@ class SideMenuNotices extends StatelessWidget {
             ),
         ];
         if (notices.isEmpty) return const SizedBox.shrink();
+        if (iconsOnly) return _icons(ui, scan, newFiles?.count);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Column(
@@ -310,6 +389,129 @@ class SideMenuNotices extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _icons(UiTokens ui, ScanProgress scan, int? newFiles) => MenuAnchor(
+    style: MenuStyle(
+      alignment: AlignmentDirectional.topEnd,
+      backgroundColor: WidgetStatePropertyAll(ui.menuBg),
+      side: WidgetStatePropertyAll(BorderSide(color: ui.hairline)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+      ),
+    ),
+    alignmentOffset: const Offset(12, 0),
+    menuChildren: [
+      SizedBox(
+        width: SideMenu.width,
+        child: SideMenuNotices(
+          update: update,
+          onDismissUpdate: onDismissUpdate,
+        ),
+      ),
+    ],
+    builder: (context, menu, _) {
+      void toggle() => menu.isOpen ? menu.close() : menu.open();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (scan.running)
+            _NoticeIcon(
+              icon: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  value: scan.value,
+                  strokeWidth: 3,
+                  color: ui.primary,
+                  backgroundColor: ui.trough,
+                ),
+              ),
+              number: scan.total > 0
+                  ? CommonStrings.fraction(scan.done, scan.total)
+                  : null,
+              tooltip: ShellStrings.updatingLibrary,
+              onTap: toggle,
+            ),
+          if (newFiles != null)
+            _NoticeIcon(
+              icon: Icon(
+                Icons.note_add_outlined,
+                size: 20,
+                color: ui.menuMuted,
+              ),
+              number: '$newFiles',
+              tooltip: ShellStrings.newFilesNotice(newFiles).trim(),
+              onTap: toggle,
+            ),
+          if (update != null)
+            _NoticeIcon(
+              icon: Icon(
+                Icons.file_download_outlined,
+                size: 20,
+                color: ui.menuMuted,
+              ),
+              number: update!.version,
+              tooltip: ShellStrings.versionOut(update!.version).trim(),
+              onTap: toggle,
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// One notice in the shrunk menu: [icon] over its [number].
+class _NoticeIcon extends StatelessWidget {
+  final Widget icon;
+  final String? number;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _NoticeIcon({
+    required this.icon,
+    required this.number,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Tooltip(
+      message: tooltip,
+      positionDelegate: _besideIcon,
+      child: UiFocusZoom(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: ui.roundMd,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                icon,
+                if (number != null) ...[
+                  const SizedBox(height: 3),
+                  // Large counts shrink to the strip's width.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      number!,
+                      style: ui.body.copyWith(
+                        fontSize: 12,
+                        height: 14 / 12,
+                        fontWeight: FontWeight.w700,
+                        color: ui.menuInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -104,7 +104,10 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text(PlaylistStrings.trashNote), findsOneWidget);
-      expect(find.text('Ctrl+Alt+B'), findsOneWidget);
+      expect(
+        find.byTooltip('Hide filter side bar (Ctrl+Alt+B)'),
+        findsOneWidget,
+      );
     },
   );
 }
