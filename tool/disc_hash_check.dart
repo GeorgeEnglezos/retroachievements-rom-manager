@@ -22,8 +22,10 @@ import 'package:path/path.dart' as p;
 import 'package:rarm/services/disc_reader.dart' show openDiscReader;
 import 'package:raw_hash/raw_hash.dart';
 
-const _dolphinTool =
-    r'C:\Users\geggl\AppData\Roaming\EmuDeck\Emulators\Dolphin-x64\DolphinTool.exe';
+final _dolphinTool = p.join(
+  Platform.environment['APPDATA']!,
+  r'EmuDeck\Emulators\Dolphin-x64\DolphinTool.exe',
+);
 const _gcDir = r'D:\Emulation\roms\gc';
 const _wiiDir = r'D:\Emulation\roms\wii';
 const _gcConsoleId = 16; // RC_CONSOLE_GAMECUBE

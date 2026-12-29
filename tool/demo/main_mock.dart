@@ -139,7 +139,29 @@ void useCopyOfAppData(Directory real, Directory scratch) {
     Directory(p.dirname(to)).createSync(recursive: true);
     f.copySync(to);
   }
+  _useFrontCovers(File(p.join(scratch.path, 'support', 'data', 'scraped.json')));
   PathProviderPlatform.instance = DemoPaths(scratch.path);
+}
+
+/// Listings prefer Skraper's disc shot, which fills a grid tile badly, so the
+/// copy drops it and uses the plain front cover where Skraper has one.
+void _useFrontCovers(File scraped) {
+  if (!scraped.existsSync()) return;
+  final games = jsonDecode(scraped.readAsStringSync()) as Map<String, dynamic>;
+  for (final g in games.values) {
+    final images = (g as Map)['images'] as Map?;
+    if (images == null) continue;
+    images.remove('support');
+    if (images['boxart'] case final String art) {
+      final front = p.join(
+        p.dirname(p.dirname(art)),
+        'box2dfront',
+        p.basename(art),
+      );
+      if (File(front).existsSync()) images['boxart'] = front;
+    }
+  }
+  scraped.writeAsStringSync(jsonEncode(games));
 }
 
 /// Passes every request to [network], asking RA as [realName] wherever the
