@@ -26,6 +26,25 @@ GameInfo _info() => GameInfo(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('applyGameInfo', () {
+    test("RA's blank images count as no artwork", () {
+      final rom = RomResult(filePath: 'C:/g/a.md', fileName: 'a.md');
+      applyGameInfo(
+        rom,
+        GameInfo(
+          gameId: 7,
+          title: 'Racer',
+          consoleName: 'Genesis',
+          achievementCount: 0,
+          imageIcon: '/Images/000001.png',
+          imageBoxArt: '/Images/000002.png',
+          imageIngame: '/Images/000003.png',
+        ),
+      );
+      expect(rom.imageIcon, isNull);
+      expect(rom.imageBoxArt, isNull);
+      expect(rom.heroArt, '/Images/000003.png');
+    });
+
     test('copies fields including screenshots and sets supported', () {
       final rom = RomResult(
         filePath: 'C:/g/dashrunner.md',

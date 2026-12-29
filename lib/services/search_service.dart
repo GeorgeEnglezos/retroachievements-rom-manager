@@ -1,6 +1,7 @@
 import '../models/home_index.dart';
 import '../models/rom_result.dart';
 import 'console_map.dart';
+import 'game_lookup.dart' show realArt;
 
 /// One search result: a [RomResult] built from the home index row (enough to
 /// render a row identical to the folder listing) plus the system it lives in.
@@ -41,7 +42,7 @@ List<SearchHit> buildSearchHits(
       ..md5Hash = r.md5
       ..gameId = r.gameId
       ..gameTitle = r.title
-      ..imageIcon = r.icon
+      ..imageIcon = realArt(r.icon)
       ..earnedAchievements = r.earnedAchievements
       ..achievementCount = r.achievementCount
       ..fileSize = r.fileSize

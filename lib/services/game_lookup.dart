@@ -9,6 +9,11 @@ import 'log_service.dart';
 import 'ra_service.dart';
 import '../strings.dart';
 
+/// RA's stand-in for artwork nobody has uploaded: image 1 is a grey controller,
+/// image 2 a "no screenshot" card. Null lets a game show its imported cover.
+String? realArt(String? path) =>
+    path == '/Images/000001.png' || path == '/Images/000002.png' ? null : path;
+
 /// Maps a RetroAchievements [GameInfo] onto a [RomResult]. A null [info] means
 /// the hash was looked up but unsupported. Shared by the folder view and the
 /// storage drill-down so the mapping lives in exactly one place.
@@ -23,10 +28,10 @@ void applyGameInfo(RomResult rom, GameInfo? info) {
   rom.consoleName = info.consoleName;
   rom.consoleId = info.consoleId;
   rom.achievementCount = info.achievementCount;
-  rom.imageIcon = info.imageIcon;
-  rom.imageBoxArt = info.imageBoxArt;
-  rom.imageTitle = info.imageTitle;
-  rom.imageIngame = info.imageIngame;
+  rom.imageIcon = realArt(info.imageIcon);
+  rom.imageBoxArt = realArt(info.imageBoxArt);
+  rom.imageTitle = realArt(info.imageTitle);
+  rom.imageIngame = realArt(info.imageIngame);
   rom.publisher = info.publisher;
   rom.developer = info.developer;
   rom.genre = info.genre;
@@ -58,7 +63,7 @@ void applyBasicInfo(RomResult rom, RaGameListEntry basic) {
   rom.gameId = basic.gameId;
   rom.gameTitle = basic.title;
   rom.achievementCount = basic.achievementCount;
-  rom.imageIcon = basic.imageIcon;
+  rom.imageIcon = realArt(basic.imageIcon);
   rom.points = basic.points;
 }
 
