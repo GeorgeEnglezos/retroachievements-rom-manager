@@ -12,6 +12,8 @@ abstract final class CommonStrings {
   static const noValue = '-';
   static const close = 'Close';
   static const loading = '…';
+  /// A name and its shortcut or detail, for a tooltip.
+  static String withHint(String label, String hint) => '$label ($hint)';
   static String fraction(Object done, Object total) => '$done/$total';
   static String percent(num value) => '${value.round()}%';
   static String version(String version) => 'v$version';
@@ -50,9 +52,8 @@ abstract final class ShellStrings {
   // -- Side menu
   static const groupPlay = 'Play';
   static const groupMaintenance = 'Maintenance';
-  static const menuShortcut = 'Ctrl+B';
-  static const hideMenuTooltip = 'Hide main menu (Ctrl+B)';
-  static const showMenuTooltip = 'Show main menu (Ctrl+B)';
+  static const shrinkMenuTooltip = 'Shrink menu to icons (Ctrl+B)';
+  static const expandMenuTooltip = 'Expand menu (Ctrl+B)';
   static const updatingLibrary = 'Updating library';
   static String newFilesNotice(int n) =>
       '$n new ${n == 1 ? 'file' : 'files'} found since the last scan. ';
@@ -586,8 +587,9 @@ abstract final class FolderStrings {
   static const playlistShort = 'Playlist';
   static const excludeShort = 'Exclude';
   static const deleteShort = 'Delete';
-  static const escClears = 'Esc clears';
+  static const deleteKey = 'Delete';
   static const clearSelection = 'Clear selection';
+  static const clearSelectionTooltip = 'Clear selection (Esc)';
   static const gameActions = 'Game actions';
 
   // -- Bulk delete confirmation
@@ -614,7 +616,6 @@ abstract final class FilterStrings {
   static const allMustMatch = 'All filters must match';
   static String gamesShown(int shown, int total) =>
       '$shown of $total games shown';
-  static const panelShortcut = 'Ctrl+Alt+B';
   static const hidePanel = 'Hide filter side bar (Ctrl+Alt+B)';
   static const showPanel = 'Show filter side bar (Ctrl+Alt+B)';
   static String sectionJump(String section, int n) =>
@@ -708,8 +709,8 @@ abstract final class CullStrings {
       'that list.';
   static const favoriteAction = 'Favorite';
   static const keepAction = 'Keep';
-  static const keyLeft = 'Left';
-  static const keyRight = 'Right';
+  static const keyLeft = 'Left arrow';
+  static const keyRight = 'Right arrow';
   static const swipeLeftToTrash = 'Swipe left\nto trash';
   static const swipeRightToKeep = 'Swipe right\nto keep';
   static const swipeLeftToTrashPhone = 'Swipe left to trash';

@@ -26,7 +26,9 @@ void main() {
       ),
     );
     expect(find.text('3 selected'), findsOneWidget);
-    expect(find.text('Esc clears'), findsOneWidget);
+    // The keys show on hover only.
+    expect(find.textContaining('Esc'), findsNothing);
+    expect(find.byTooltip('Move to Recycle Bin (Delete)'), findsOneWidget);
     await tester.tap(find.text('Add to favorites'));
     await tester.tap(find.text('Move to Recycle Bin'));
     await tester.tap(find.byIcon(Icons.close));
@@ -55,7 +57,7 @@ void main() {
     );
     expect(
       find.byWidgetPredicate(
-        (w) => w is Tooltip && w.message == 'Clear selection',
+        (w) => w is Tooltip && w.message == 'Clear selection (Esc)',
       ),
       findsOneWidget,
     );

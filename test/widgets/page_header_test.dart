@@ -1,17 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:rarm/services/side_menu.dart';
 import 'package:rarm/widgets/page_header.dart';
 
 void main() {
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-    sideMenuHiddenListenable.value = false;
-  });
-  tearDown(() => sideMenuHiddenListenable.value = false);
-
   Future<void> pumpHeader(
     WidgetTester tester,
     PageHeader header, {
@@ -57,37 +49,6 @@ void main() {
     final line = tester.renderObject<RenderParagraph>(find.text(subtitle));
     expect(line.didExceedMaxLines, isFalse);
     expect(tester.getRect(find.byKey(const Key('action'))).right, 1200 - 20);
-  });
-
-  testWidgets('a hidden menu gets a button that shows it again', (
-    tester,
-  ) async {
-    await pumpHeader(tester, const PageHeader(title: 'Home'));
-    expect(find.byIcon(Icons.menu), findsNothing);
-
-    sideMenuHiddenListenable.value = true;
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pump();
-    expect(sideMenuHiddenListenable.value, isFalse);
-  });
-
-  // A pushed page with the menu hidden would otherwise have no way to bring
-  // the menu back.
-  testWidgets('a page leading widget keeps the menu button beside it', (
-    tester,
-  ) async {
-    sideMenuHiddenListenable.value = true;
-    await pumpHeader(
-      tester,
-      const PageHeader(title: 'Home', leading: BackButton()),
-    );
-    expect(find.byType(BackButton), findsOneWidget);
-    expect(find.byIcon(Icons.menu), findsOneWidget);
-    expect(
-      tester.getCenter(find.byIcon(Icons.menu)).dx,
-      lessThan(tester.getCenter(find.byType(BackButton)).dx),
-    );
   });
 
   // Settings puts its General | Systems switch between title and subtitle.

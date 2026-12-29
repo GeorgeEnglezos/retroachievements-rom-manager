@@ -247,7 +247,12 @@ void main() {
       expect(find.text('Low first'), findsOneWidget);
       expect(find.text('List'), findsOneWidget);
       expect(find.text('Grid'), findsOneWidget);
-      expect(find.text('Ctrl+Alt+B'), findsOneWidget);
+      expect(find.text('Ctrl+Alt+B'), findsNothing);
+      expect(
+        find.byTooltip('Hide filter side bar (Ctrl+Alt+B)'),
+        findsOneWidget,
+      );
+      expect(tester.getSize(find.byType(FilterPanelToggle)), const Size(36, 36));
       // The filters live in the side bar here, not behind a toolbar button.
       expect(find.text('Filters'), findsNothing);
     });

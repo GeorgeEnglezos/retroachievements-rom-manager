@@ -34,14 +34,17 @@ void main() {
     expect(picked, 0);
   });
 
-  testWidgets('with the menu hidden (Ctrl+B) only the page shows', (
-    tester,
-  ) async {
+  testWidgets('shrunk (Ctrl+B) the menu is a strip of icons that still go to '
+      'the shell', (tester) async {
     useDesktopViewport(tester);
     sideMenuHiddenListenable.value = true;
+    int? picked;
+    shellNavigate = (i) => picked = i;
     await tester.pumpWidget(host());
-    expect(find.byType(SideMenu), findsNothing);
-    expect(find.text('page'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('page')).dx, SideMenu.iconsWidth);
+    expect(find.text('Storage'), findsNothing);
+    await tester.tap(find.byTooltip('Storage'));
+    expect(picked, 4);
   });
 
   testWidgets('a narrow window gets the page only', (tester) async {

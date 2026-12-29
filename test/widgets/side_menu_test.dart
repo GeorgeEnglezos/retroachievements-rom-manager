@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +30,7 @@ void main() {
     ValueChanged<int>? onSelect,
     int active = 0,
     Size size = const Size(900, 600),
+    bool iconsOnly = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -46,6 +48,7 @@ void main() {
                 version: 'v9.9.9+1',
                 update: update,
                 onDismissUpdate: onDismissUpdate ?? () {},
+                iconsOnly: iconsOnly,
               ),
               const Expanded(child: SizedBox()),
             ],
@@ -90,11 +93,103 @@ void main() {
     expect(picked, 6);
   });
 
-  testWidgets('the Ctrl+B button hides the menu', (tester) async {
+  testWidgets('the button shrinks the menu and the app icon expands it', (
+    tester,
+  ) async {
     await pumpMenu(tester);
-    await tester.tap(find.text('Ctrl+B'));
+    // The key shows on hover only.
+    expect(find.text('Ctrl+B'), findsNothing);
+    await tester.tap(find.byTooltip('Shrink menu to icons (Ctrl+B)'));
     await tester.pump();
     expect(sideMenuHiddenListenable.value, isTrue);
+
+    await pumpMenu(tester, iconsOnly: true);
+    expect(find.byIcon(Icons.view_sidebar_outlined), findsNothing);
+    expect(find.byTooltip('Expand menu (Ctrl+B)'), findsOneWidget);
+    await tester.tap(find.byType(Image));
+    await tester.pump();
+    expect(sideMenuHiddenListenable.value, isFalse);
+  });
+
+  testWidgets('icons only: every tab of the mode, no text, still clickable', (
+    tester,
+  ) async {
+    int? picked;
+    for (final nav in [kCleaningNav, kGamingNav]) {
+      await pumpMenu(
+        tester,
+        nav: nav,
+        iconsOnly: true,
+        onSelect: (i) => picked = i,
+      );
+      expect(find.byType(Text), findsNothing);
+      for (var i = 0; i < kShellDests.length; i++) {
+        final icon = find.byIcon(kShellDests[i].$2);
+        if (!nav.contains(i)) {
+          expect(icon, findsNothing);
+          continue;
+        }
+        expect(
+          find.byTooltip(i == 6 ? 'Settings (v9.9.9+1)' : kShellDests[i].$1),
+          findsOneWidget,
+        );
+        expect(tester.getCenter(icon).dx, closeTo(SideMenu.iconsWidth / 2, 1));
+        await tester.tap(icon);
+        expect(picked, i);
+      }
+    }
+  });
+
+  testWidgets('icons only: notices show their numbers and open in full', (
+    tester,
+  ) async {
+    var cancels = 0, fetched = 0, dismissed = 0;
+    ScanProgress.instance.publish(
+      running: true,
+      value: 41 / 74,
+      done: 41,
+      total: 74,
+      label: 'System 3 of 12: Test Console',
+      onCancel: () => cancels++,
+    );
+    newFilesNoticeListenable.value = (count: 37, onFetch: () => fetched++);
+    await pumpMenu(
+      tester,
+      iconsOnly: true,
+      update: const ReleaseUpdate(
+        version: '1.5.0',
+        url: 'https://example.test/release',
+      ),
+      onDismissUpdate: () => dismissed++,
+    );
+    expect(tester.takeException(), isNull);
+    for (final number in ['41/74', '37', '1.5.0']) {
+      expect(find.text(number), findsOneWidget);
+    }
+    expect(find.text('Cancel'), findsNothing);
+
+    await tester.tap(find.text('37'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('System 3 of 12: Test Console'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Fetch'));
+    await tester.tap(find.byTooltip('Skip this version'));
+    expect((cancels, fetched, dismissed), (1, 1, 1));
+  });
+
+  testWidgets('icons only: a hint opens beside its icon, off the next one', (
+    tester,
+  ) async {
+    await pumpMenu(tester, iconsOnly: true);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byIcon(kShellDests[1].$2)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester.getTopLeft(find.text('Library')).dx,
+      greaterThan(SideMenu.iconsWidth - 12),
+    );
   });
 
   testWidgets('with nothing active the notices stack is absent', (
@@ -192,7 +287,8 @@ void main() {
   testWidgets('the version reads in the selected ink on Settings', (
     tester,
   ) async {
-    Color? ink(String text) => tester.widget<Text>(find.text(text)).style?.color;
+    Color? ink(String text) =>
+        tester.widget<Text>(find.text(text)).style?.color;
     await pumpMenu(tester, active: 6);
     expect(ink('v9.9.9+1'), ink('Settings'));
 

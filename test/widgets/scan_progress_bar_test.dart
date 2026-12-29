@@ -88,7 +88,7 @@ void main() {
     expect(cancels, 2);
   });
 
-  testWidgets('desktop leaves the progress to the side menu, unless hidden', (
+  testWidgets('desktop leaves the progress to the side menu, full or shrunk', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -101,6 +101,6 @@ void main() {
 
     sideMenuHiddenListenable.value = true;
     await tester.pump();
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 }

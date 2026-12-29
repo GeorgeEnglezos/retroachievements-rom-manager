@@ -120,7 +120,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (mounted && update != null) setState(() => _update = update);
   }
 
-  // Ctrl+B hides or shows the side menu. A keyboard handler rather than a
+  // Ctrl+B shrinks or expands the side menu. A keyboard handler rather than a
   // Shortcuts widget, so it works with nothing focused. Exactly Ctrl: Ctrl+Alt+B
   // belongs to the games grid's filter panel.
   bool _onKey(KeyEvent e) {
@@ -235,17 +235,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   // Mode and play view rebuild the whole shell: the screens below live in an
   // IndexedStack and are never popped, so a Settings change would otherwise not
-  // reach the listing they're about. The menu flag only shows or hides the menu.
+  // reach the listing they're about. The menu flag only resizes the menu.
   Widget build(BuildContext context) => ValueListenableBuilder<AppMode>(
         valueListenable: appModeListenable,
         builder: (context, mode, _) => ValueListenableBuilder<PlayView>(
           valueListenable: playViewListenable,
           builder: (context, _, _) => ValueListenableBuilder<bool>(
             valueListenable: sideMenuHiddenListenable,
-            builder: (context, menuHidden, _) => _withBack(
+            builder: (context, menuIconsOnly, _) => _withBack(
               context,
               mode,
-              _buildShell(context, mode, menuHidden),
+              _buildShell(context, mode, menuIconsOnly),
             ),
           ),
         ),
@@ -271,7 +271,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildShell(BuildContext context, AppMode mode, bool menuHidden) {
+  Widget _buildShell(BuildContext context, AppMode mode, bool menuIconsOnly) {
     final ui = context.ui;
     final nav = shellNavFor(mode);
     final active = _active(mode);
@@ -324,16 +324,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           // The update notice lives in the side menu here, not in a banner.
           ? Row(
               children: [
-                if (!menuHidden)
-                  SideMenu(
-                    dests: kShellDests,
-                    nav: nav,
-                    active: active,
-                    onSelect: _select,
-                    version: _version,
-                    update: update,
-                    onDismissUpdate: _dismissUpdate,
-                  ),
+                SideMenu(
+                  dests: kShellDests,
+                  nav: nav,
+                  active: active,
+                  onSelect: _select,
+                  version: _version,
+                  update: update,
+                  onDismissUpdate: _dismissUpdate,
+                  iconsOnly: menuIconsOnly,
+                ),
                 Expanded(child: stack),
               ],
             )

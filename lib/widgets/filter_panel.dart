@@ -958,7 +958,7 @@ class CountBadge extends StatelessWidget {
   }
 }
 
-/// The toolbar's filter side bar toggle: a panel icon and the Ctrl+Alt+B key.
+/// The toolbar's filter side bar toggle: a panel icon, its key in the tooltip.
 /// It owns the shortcut too, so the key works wherever the toggle shows. Filled
 /// while the panel shows; outlined, with [activeCount] in a badge, while it is
 /// hidden.
@@ -1017,7 +1017,8 @@ class _FilterPanelToggleState extends State<FilterPanelToggle> {
             onTap: toggleFilterPanel,
             child: Container(
               height: 36,
-              padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+              constraints: const BoxConstraints(minWidth: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: hidden ? ui.surface : ui.surfaceAlt,
                 borderRadius: ui.roundMd,
@@ -1027,14 +1028,9 @@ class _FilterPanelToggleState extends State<FilterPanelToggle> {
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Transform.flip(
-                    flipX: true,
-                    child: Icon(Icons.view_sidebar_outlined,
-                        size: 18, color: ui.text),
-                  ),
-                  const SizedBox(width: 8),
-                  _Kbd(FilterStrings.panelShortcut),
+                  Icon(Icons.view_sidebar_outlined, size: 18, color: ui.text),
                   if (hidden && widget.activeCount > 0) ...[
                     const SizedBox(width: 6),
                     CountBadge(widget.activeCount),
@@ -1045,36 +1041,6 @@ class _FilterPanelToggleState extends State<FilterPanelToggle> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A keyboard key cap, like the side menu's Ctrl+B.
-class _Kbd extends StatelessWidget {
-  final String label;
-  const _Kbd(this.label);
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      decoration: BoxDecoration(
-        color: ui.surface,
-        borderRadius: BorderRadius.circular(4),
-        border: Border(
-          top: BorderSide(color: ui.border),
-          left: BorderSide(color: ui.border),
-          right: BorderSide(color: ui.border),
-          bottom: BorderSide(color: ui.border, width: 2),
-        ),
-      ),
-      child: Text(label,
-          style: ui.body.copyWith(
-              fontSize: 12,
-              height: 18 / 12,
-              fontWeight: FontWeight.w600,
-              color: ui.muted)),
     );
   }
 }

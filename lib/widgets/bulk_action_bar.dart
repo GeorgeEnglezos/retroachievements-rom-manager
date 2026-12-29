@@ -203,26 +203,27 @@ class BulkActionBar extends StatelessWidget {
                   label: FolderStrings.excludeAction,
                   onTap: onExclude!,
                 ),
-              _BarButton(
-                label: deleteActionLabel,
-                onTap: onDelete,
-                danger: true,
+              Tooltip(
+                message: CommonStrings.withHint(
+                  deleteActionLabel,
+                  FolderStrings.deleteKey,
+                ),
+                child: _BarButton(
+                  label: deleteActionLabel,
+                  onTap: onDelete,
+                  danger: true,
+                ),
               ),
             ],
           ),
         ),
       ),
       const SizedBox(width: 10),
-      Text(
-        FolderStrings.escClears,
-        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
-      ),
-      const SizedBox(width: 6),
       UiFocusZoom(
         child: IconButton(
           icon: Icon(Icons.close, size: 16, color: ui.text),
           // The only bare icon on the bar; the rest carry visible text.
-          tooltip: FolderStrings.clearSelection,
+          tooltip: FolderStrings.clearSelectionTooltip,
           visualDensity: VisualDensity.compact,
           onPressed: onClose,
         ),
