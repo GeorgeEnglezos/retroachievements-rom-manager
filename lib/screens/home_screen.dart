@@ -82,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Member keys the library can currently show; the playlist cards count only
   // these, so a deleted game stops inflating the number.
-  Set<String> _liveMemberKeys = {};
+  Map<String, List<String>> _livePathsByKey = {};
   bool _isRunning = false;
   int _checked = 0;
   String? _rootPath;
@@ -476,12 +476,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _refreshPlaylists() async {
     final rows = await _lib.searchIndex();
     final wantToPlayIds = await WantToPlayStore.read();
-    final live = <String>{};
+    final live = <String, List<String>>{};
     final played = <String>{};
     final wantToPlay = <String>{};
     for (final r in rows) {
       final key = memberKeyFor(gameId: r.gameId, filePath: r.filePath);
-      live.add(key);
+      live.putIfAbsent(key, () => []).add(r.filePath);
       if ((r.earnedAchievements ?? 0) > 0) played.add(key);
       if (r.gameId != null && wantToPlayIds.contains(r.gameId)) {
         wantToPlay.add(key);
@@ -490,7 +490,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _playlistStore.setMembers(playedId, played);
     await _playlistStore.setMembers(wantToPlayId, wantToPlay);
     _playlists = await _playlistStore.all();
-    if (mounted) setState(() => _liveMemberKeys = live);
+    if (mounted) setState(() => _livePathsByKey = live);
   }
 
   Future<void> _loadFilters() async {
@@ -1635,7 +1635,7 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: _playlistIcon(pl),
         label: pl.name,
         count:
-            LibraryStrings.gameCount(visibleMemberCount(pl, _liveMemberKeys)),
+            LibraryStrings.gameCount(visibleMemberCount(pl, _livePathsByKey)),
         onTap: () => _openPlaylist(pl),
         onMenu: pl.builtin ? null : menu,
       ),

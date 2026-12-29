@@ -277,8 +277,8 @@ class _PlaylistViewState extends State<PlaylistView> {
               subtitle: _loading
                   ? null
                   : FolderStrings.shownSummary(
-                      visible.length,
-                      _roms.length,
+                      gameCount([for (final r in visible) r.filePath]),
+                      gameCount([for (final r in _roms) r.filePath]),
                       formatBytes(
                           visible.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
                     ),

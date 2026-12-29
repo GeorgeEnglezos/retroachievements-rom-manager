@@ -20,6 +20,16 @@ void main() {
       expect(r.consoles.firstWhere((c) => c.title == 'SNES').games.length, 2);
     });
 
+    test('a multi-disc set is one entry', () {
+      final r = playNextRows([
+        _g('ps/Quest (Disc 1)', console: 'PS'),
+        _g('ps/Quest (Disc 2)', console: 'PS'),
+        _g('ps/Racer', console: 'PS'),
+      ]);
+      expect(r.consoles.single.games, hasLength(2));
+      expect(r.overall.games, hasLength(2));
+    });
+
     test('each console is ordered by casual players, most first', () {
       final r = playNextRows([
         _g('quiet', console: 'SNES', players: 12),

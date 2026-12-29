@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rarm/models/game_entry.dart';
+import 'package:rarm/models/system_data.dart';
 import 'package:rarm/screens/playlist_view.dart';
 import 'package:rarm/services/filter_panel_pref.dart';
 import 'package:rarm/services/library.dart';
@@ -35,9 +37,8 @@ void main() {
           ),
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
-    await tester.pump();
+    await pumpUntilFound(tester, find.byType(FilterSidePanel));
 
     expect(tester.takeException(), isNull);
     expect(find.byType(SideMenu), findsOneWidget);
@@ -50,6 +51,58 @@ void main() {
     await tester.runAsync(() async {
       await tester.pumpWidget(const SizedBox());
       dataDir.deleteSync(recursive: true);
+    });
+  });
+
+  testWidgets('the desktop header counts games, not disc files', (
+    tester,
+  ) async {
+    useDesktopViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final dataDir = Directory.systemTemp.createTempSync('pv_discs_data');
+    final romDir = Directory.systemTemp.createTempSync('pv_discs_roms');
+    final paths = [
+      for (final n in ['Quest (Disc 1).chd', 'Quest (Disc 2).chd', 'Racer.chd'])
+        '${romDir.path}/$n',
+    ];
+
+    await tester.runAsync(() async {
+      final library = Library(baseDir: dataDir);
+      await library.save(
+        SystemData(
+          systemId: '',
+          systemPath: romDir.path,
+          consoleId: 12,
+          dismissedDuplicatePairs: <String>{},
+          games: [
+            for (final path in paths)
+              GameEntry.unscanned(path, fileSize: 1),
+          ],
+        ),
+      );
+      final store = PlaylistStore()..clear();
+      for (final path in paths) {
+        await store.addMember(trashId, 'path:$path');
+      }
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlaylistView(
+            playlistId: trashId,
+            playlistName: 'Trash',
+            playlistStore: store,
+            library: library,
+          ),
+        ),
+      );
+    });
+    final header = find.text('2 of 2 games shown, 3 B');
+    await pumpUntilFound(tester, header);
+    expect(header, findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(const SizedBox());
+      dataDir.deleteSync(recursive: true);
+      romDir.deleteSync(recursive: true);
     });
   });
 
@@ -75,9 +128,8 @@ void main() {
             ),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 300));
       });
-      await tester.pump();
+      await pumpUntilFound(tester, find.byType(FilterSidePanel));
 
       expect(tester.takeException(), isNull);
       // Less the toolbar's 20px end padding.
@@ -112,9 +164,8 @@ void main() {
         );
         // Back works while the games load.
         expect(find.byTooltip('Back'), findsOneWidget);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
       });
-      await tester.pump();
+      await pumpUntilFound(tester, find.text(PlaylistStrings.noGamesMatch));
 
       expect(tester.takeException(), isNull);
       expect(find.byType(PhoneHeader), findsOneWidget);

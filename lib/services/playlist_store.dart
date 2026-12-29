@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'disc_grouping.dart' show gameCount;
 import 'pref_keys.dart';
 import '../strings.dart';
 
@@ -57,13 +58,14 @@ extension on String {
       isEmpty ? this : '${this[0].toUpperCase()}${substring(1)}';
 }
 
-/// How many of [pl]'s members are actually in the library right now, given the
-/// keys it currently yields. Membership is never deleted for a game that has
+/// How many games [pl] shows right now, given the files the library holds for
+/// each member key. Counted like the playlist's own page: two regions of one
+/// game are two games, a multi-disc set is one. Membership is never deleted for a game that has
 /// gone (a key is not stable: a failed rescan drops a game's RA id, and an
 /// unplugged drive comes back), so the raw member count would keep counting
 /// games the playlist can no longer show.
-int visibleMemberCount(Playlist pl, Set<String> liveKeys) =>
-    pl.members.where(liveKeys.contains).length;
+int visibleMemberCount(Playlist pl, Map<String, List<String>> livePaths) =>
+    gameCount([for (final key in pl.members) ...?livePaths[key]]);
 
 /// Inverts a playlist list into a `memberKey -> playlist ids` map, used to tell
 /// which playlists a ROM belongs to. Lives here so every view builds it the

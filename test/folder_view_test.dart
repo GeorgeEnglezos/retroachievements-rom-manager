@@ -80,9 +80,8 @@ void main() {
           ),
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 500));
     });
-    await tester.pump();
+    await pumpUntilFound(tester, find.text('Blahblah (USA).sfc'));
 
     expect(find.text('Blahblah (USA).sfc'), findsOneWidget); // rendered
     expect(find.byType(FetchFab), findsNothing); // but no fetch entry point
@@ -113,9 +112,8 @@ void main() {
             ),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 500));
       });
-      await tester.pump();
+      await pumpUntilFound(tester, find.text('1 of 1 games shown, 1 B'));
 
       expect(find.byType(SideMenu), findsOneWidget);
       expect(find.text('Library /'), findsOneWidget);

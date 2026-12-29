@@ -1,14 +1,17 @@
 import '../models/rom_result.dart';
 import '../strings.dart';
+import 'disc_grouping.dart';
 
 /// One labelled shelf of games for a big-picture content tab.
 typedef CouchRow = ({String title, List<RomResult> games});
 
 /// Play Next's shelves: one row per console, plus a merged "All consoles" row.
 /// Every row is ordered hottest-first (most casual players). Games with no
-/// console name collect under "Other".
+/// console name collect under "Other". A multi-disc set is one entry, as in the
+/// Library.
 ({List<CouchRow> consoles, CouchRow overall}) playNextRows(
-    List<RomResult> games) {
+    List<RomResult> roms) {
+  final games = [for (final g in groupDiscs(roms)) g.representative];
   final byName = <String, List<RomResult>>{};
   for (final g in games) {
     final name = (g.consoleName == null || g.consoleName!.isEmpty)
