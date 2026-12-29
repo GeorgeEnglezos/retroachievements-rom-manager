@@ -33,6 +33,16 @@ GameEntry _matched(String dir) => GameEntry(
   progress: null,
 );
 
+// Polls until [finder] matches: a fixed delay is too short on a busy machine.
+// For use inside tester.runAsync, where the shared pumpUntilFound can't nest.
+// Gives up after about 10 seconds and leaves the failure to the next check.
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 500 && finder.evaluate().isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await tester.pump();
+  }
+}
+
 void main() {
   testWidgets('the dialog opened from a search hit carries the row actions', (
     tester,
@@ -73,10 +83,9 @@ void main() {
         ),
       );
       await tester.enterText(find.byType(TextField).first, 'Blahblah');
-      // Past the 300ms search debounce. pumpAndSettle is unusable here: the
-      // pending-search spinner never settles.
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await tester.pump();
+      // pumpAndSettle is unusable here: the pending-search spinner never
+      // settles.
+      await _waitFor(tester, find.byType(RomListView));
 
       // Scoped to the results: the search field holds the same string.
       await tester.tap(
@@ -85,8 +94,7 @@ void main() {
           matching: find.text('Blahblah'),
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await tester.pump();
+      await _waitFor(tester, find.text('Favorite'));
       await tester.pump(const Duration(milliseconds: 300)); // dialog transition
     });
 
@@ -136,14 +144,12 @@ void main() {
       );
       expect(summary, isNull);
       await tester.enterText(find.byType(TextField).first, 'Blahblah');
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await tester.pump();
+      await _waitFor(tester, find.byType(RomListView));
       expect(summary, '1 result for "Blahblah": 0 systems, 1 game');
 
       await tester.enterText(find.byType(TextField).at(1), 'beta');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await tester.pump();
+      await _waitFor(tester, find.text('Not "beta"'));
     });
     expect(find.text('Not "beta"'), findsOneWidget);
     expect(find.text('Grouped list'), findsOneWidget);
@@ -193,8 +199,7 @@ void main() {
           ),
         );
         await tester.enterText(find.byType(TextField).first, 'Blahblah');
-        await Future<void>.delayed(const Duration(milliseconds: 600));
-        await tester.pump();
+        await _waitFor(tester, find.byType(RomListView));
       });
 
       expect(tester.takeException(), isNull);
@@ -229,8 +234,8 @@ void main() {
       ),
     );
 
-    Future<void> settle([int ms = 400]) async {
-      await Future<void>.delayed(Duration(milliseconds: ms));
+    Future<void> settle() async {
+      await Future<void>.delayed(Duration.zero);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
     }
@@ -255,7 +260,8 @@ void main() {
       await tester.tap(find.byType(TextField));
       await tester.pump();
       tester.testTextInput.enterText('Blahblah');
-      await settle(600);
+      await _waitFor(tester, find.text('1 game found'));
+      await settle();
       // The field moved to the top bar and kept the keyboard.
       expect(find.text('idle page'), findsNothing);
       expect(find.byType(TextField), findsOneWidget);
@@ -264,23 +270,24 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.text('Exclude words'));
-      await settle(0);
+      await settle();
       expect(find.byType(TextField), findsNWidgets(2));
       await tester.enterText(find.byType(TextField).at(1), 'usa');
       await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _waitFor(tester, find.text('Nothing found for "Blahblah"'));
       await settle();
       expect(find.text('Not "usa"'), findsOneWidget);
       expect(find.text('Nothing found for "Blahblah"'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Search options'));
-      await settle(0);
+      await settle();
       expect(find.text('Grouped list'), findsOneWidget);
       await tester.tap(find.text('Flat list'));
-      await settle(0);
+      await settle();
       expect(find.text('Flat list'), findsNothing);
 
       expect(back(), isTrue);
-      await settle(0);
+      await settle();
       expect(find.text('idle page'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
     });
