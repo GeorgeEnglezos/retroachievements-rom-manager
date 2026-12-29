@@ -6,7 +6,7 @@
 
 ## 🎯 Overview
 
-RARM helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against the RetroAchievements database to retrieve all the available metadata for it. In a way it acts like a retroachievements desktop and mobile client that points to your local files. You can see which games have achievements, how popular they are, and what you have already played. RetroAchievements turns out to be the most useful resource for pruning a collection. Built with Flutter, it runs natively on Windows and Android. Linux, macOS and iOS builds exist but are untested. Testers are needed for these platforms. See [Platform Support](#-platform-support).
+RARM helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against the RetroAchievements database to retrieve all the available metadata for it. In a way it acts like a RetroAchievements desktop and mobile client that points to your local files. You can see which games have achievements, how popular they are, and what you have already played. RetroAchievements turns out to be the most useful resource for pruning a collection. Built with Flutter, it runs natively on Windows and Android. Linux and macOS builds exist but are untested. iOS compiles, but there is no download for it yet. Testers are needed for these platforms. See [Platform Support](#-platform-support).
 
 <p align="center">
   <img width="70%" alt="Retroachievements Rom Manager in action" src="docs/screenshots/v005/gifs/browse-a-system.gif" />
@@ -46,6 +46,16 @@ rarm-setup-vX.X.X.exe
 - **Linux (AppImage)**: `rarm-vX.X.X-x86_64.AppImage`
 - **Linux (Flatpak)**: `rarm-vX.X.X-x86_64.flatpak`
 - **Android**: `rarm-android-vX.X.X.apk`
+
+#### Opening it on a Mac
+
+Apple hasn't checked (notarized) this app, so macOS blocks it the first time. To open it:
+
+1. Unzip `rarm-macos-vX.X.X.zip`, open `rarm.dmg`, drag the app to **Applications** and open it. Close the warning that appears.
+2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Press **Open Anyway** beside the message about rarm, then confirm.
+
+You may have to do this again after an update. [Apple's guide](https://support.apple.com/en-us/102445) explains the warning.
 
 ### First Use
 
@@ -119,7 +129,7 @@ That's it. Your collection is mapped to RetroAchievements and ready to prune.
 | Linux    | ⚠️ Untested       | AppImage & Flatpak                                                                           |
 | Android  | ️✅Fully Supported | Everything should work. The most common emulators are supported, report any issues.          |
 | macOS    | ⚠️ Untested       | Builds in CI but not verified on a device. I have no Apple hardware. Contributions welcome.  |
-| iOS      | ⚠️ Untested       | Builds in CI but not verified on a device. I have no Apple hardware.. Contributions welcome. |
+| iOS      | ⚠️ Untested       | No download yet. Builds in CI only, I have no Apple hardware. Contributions welcome.         |
 
 ---
 
@@ -131,6 +141,8 @@ and RA credentials all stay on your device.
 - Only the **MD5 hash** of a ROM is sent to RetroAchievements to look up its game
   ID; the ROM file itself never leaves your machine.
 - Your username and API key are used solely to fetch your own progress from the RA API.
+- When it starts, RARM asks GitHub for the latest release number, to tell you about
+  updates. Nothing about you or your library is sent.
 
 ---
 
@@ -139,7 +151,7 @@ and RA credentials all stay on your device.
 Contributions are welcome!
 
 1. **Report bugs**: open an issue with clear reproduction steps
-2. **Suggest features**: share ideas in the discussions
+2. **Suggest features**: open an [issue](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/issues) with your idea
 3. **Improve docs**: help make things clearer
 4. **Share**: tell other RetroAchievements players about the project
 
@@ -166,7 +178,7 @@ dr_flac.
 The on-device GameCube/Wii disc hashing (CISO/WBFS/GCZ/RVZ readers in
 `lib/services/` and `packages/raw_hash/`) is a Dart reimplementation of disc
 formats and Wii cryptography documented by the
-[Dolphin Emulator](https://dolphin-emu.org) project — its `WiaAndRvz.md` format
+[Dolphin Emulator](https://dolphin-emu.org) project, in particular its `WiaAndRvz.md` format
 spec and `LaggedFibonacciGenerator` (both CC0) and the Wii disc structure
 described on [WiiBrew](https://wiibrew.org). Reconstructed byte-for-byte from
 those references; no Dolphin GPL code is bundled. Thanks to both projects.
@@ -177,5 +189,3 @@ community tool and is not affiliated with RetroAchievements.
 ---
 
 [⬆ Back to Top](#retroachievements-rom-manager-rarm)
-
-</div>
