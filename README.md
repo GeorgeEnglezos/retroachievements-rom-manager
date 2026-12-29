@@ -121,6 +121,14 @@ That's it. Your collection is mapped to RetroAchievements and ready to prune.
   <br /><sub><b>Guided first-run setup</b></sub>
 </div>
 
+### 📱 On your phone
+
+<div align="center">
+  <img width="35%" alt="Home, a game's page, a system and Play next on Android" src="docs/screenshots/v005/gifs/phone-tour.gif" />
+  &nbsp;&nbsp;
+  <img width="35%" alt="Swiping through games in Cull on Android" src="docs/screenshots/v005/gifs/phone-cull.gif" />
+</div>
+
 ## 💻 Platform Support
 
 | Platform | Status            | Notes                                                                                        |
