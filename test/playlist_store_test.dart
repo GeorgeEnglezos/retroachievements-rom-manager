@@ -134,12 +134,35 @@ void main() {
       await store.addMember(trashId, 'path:/roms/deleted.sfc');
       final pl = (await store.all()).firstWhere((p) => p.id == trashId);
 
-      expect(visibleMemberCount(pl, {'ra:1'}), 1);
+      final one = {
+        'ra:1': ['/roms/a.sfc'],
+      };
+      expect(visibleMemberCount(pl, one), 1);
       // The membership itself is kept: the game comes back if the ROM does.
       expect(pl.members, hasLength(2));
-      expect(visibleMemberCount(pl, {'ra:1', 'path:/roms/deleted.sfc'}), 2);
+      expect(
+        visibleMemberCount(pl, {
+          ...one,
+          'path:/roms/deleted.sfc': ['/roms/deleted.sfc'],
+        }),
+        2,
+      );
     },
   );
+
+  test('visibleMemberCount counts copies like the playlist page', () async {
+    final store = PlaylistStore();
+    await store.addMember(trashId, 'ra:1');
+    await store.addMember(trashId, 'ra:2');
+    final pl = (await store.all()).firstWhere((p) => p.id == trashId);
+    expect(
+      visibleMemberCount(pl, {
+        'ra:1': ['/roms/Racer (USA).chd', '/roms/Racer (Europe).chd'],
+        'ra:2': ['/roms/Quest (Disc 1).chd', '/roms/Quest (Disc 2).chd'],
+      }),
+      3,
+    );
+  });
 
   test('addMember reports whether the key was new', () async {
     final store = PlaylistStore();

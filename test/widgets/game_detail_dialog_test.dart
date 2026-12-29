@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/scraped_game.dart';
+import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
@@ -414,6 +415,35 @@ void main() {
 
   // A 1440x900 window leaves the dialog shorter than the board's: the last
   // row of actions used to sit under the pinned delete.
+  testWidgets('the close button keeps the corner when the header wraps', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1240, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final rom = RomResult(filePath: 'gb/quest.gb', fileName: 'quest.gb')
+      ..status = RomStatus.supported
+      ..gameId = 9
+      ..gameTitle = 'Cave Quest'
+      ..achievementCount = 39
+      ..earnedAchievements = 26
+      ..highestAward = RaAward.beatenSoftcore
+      ..lastPlayed = DateTime(2024, 9, 7);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Dialog(child: GameDetailDialog(rom: rom, onFetch: () async {})),
+      ),
+    );
+    await tester.pump();
+
+    final title = tester.getRect(find.text('Your progress'));
+    final sync = tester.getRect(find.text('Sync progress'));
+    final close = tester.getRect(find.byIcon(Icons.close));
+    expect(sync.top, greaterThan(title.bottom), reason: 'the header wrapped');
+    expect((close.center.dy - title.center.dy).abs(), lessThan(10));
+    expect(close.left, greaterThan(sync.right));
+  });
+
   testWidgets('every action stays above the delete row on a short window', (
     tester,
   ) async {

@@ -1221,9 +1221,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final ui = context.ui;
     final award = _awardLabel;
     // Two runs: the title and award at the left, the rest at the right edge;
-    // a narrow column wraps the second under the first.
-    return Wrap(
+    // a narrow column wraps the second under the first. The close button stays
+    // out of the wrap, so it keeps the corner either way.
+    final runs = Wrap(
       alignment: WrapAlignment.spaceBetween,
+      runAlignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 14,
       runSpacing: 8,
@@ -1270,10 +1272,21 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 onPressed: () => _handle('fetch'),
               ),
             ],
-            const SizedBox(width: 18),
-            const _CloseButton(),
           ],
         ),
+      ],
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: runs,
+          ),
+        ),
+        const SizedBox(width: 18),
+        const _CloseButton(),
       ],
     );
   }
