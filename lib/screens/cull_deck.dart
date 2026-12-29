@@ -11,6 +11,7 @@ import '../theme/ui_tokens.dart';
 import '../widgets/cull_card.dart';
 import '../widgets/page_back_crumb.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/side_menu_frame.dart';
 import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_dialog.dart';
@@ -183,19 +184,41 @@ class _CullDeckState extends State<CullDeck> {
     if (!wide) {
       return Scaffold(
         backgroundColor: ui.background,
-        appBar: AppBar(
-          title: Text('${widget.consoleName} · $_done / $_total'),
-          actions: [
-            UiFocusZoom(
-              child: IconButton(
-                icon: const Icon(Icons.replay),
-                tooltip: CullStrings.startOverTooltip,
-                onPressed: _startOver,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PhoneHeader(
+              title: widget.consoleName,
+              eyebrow: ShellStrings.navCull,
+              onBack: () => Navigator.of(context).maybePop(),
+              actions: [
+                UiButton(
+                  label: CullStrings.startOver,
+                  icon: Icons.refresh,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: _startOver,
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: UiProgressBar.count(
+                      earned: _done,
+                      total: _total,
+                      color: ui.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _DecidedCount(done: _done, total: _total),
+                ],
               ),
             ),
+            Expanded(child: body),
           ],
         ),
-        body: body,
       );
     }
     return Scaffold(
@@ -350,7 +373,7 @@ class _CullDeckState extends State<CullDeck> {
                         ),
                       ),
                       const SizedBox(height: 48),
-                      _buttons(ui, top, wide: true),
+                      _buttons(ui, top),
                     ],
                   ),
                 ),
@@ -371,7 +394,7 @@ class _CullDeckState extends State<CullDeck> {
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
@@ -380,11 +403,17 @@ class _CullDeckState extends State<CullDeck> {
               ),
             ),
           ),
+          // A phone on its side needs the height for the card.
+          if (!context.isLandscapePhone)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: _SwipeHintRow(),
+            ),
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: _buttons(ui, top, wide: false),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: _phoneButtons(ui, top),
             ),
           ),
         ],
@@ -410,9 +439,8 @@ class _CullDeckState extends State<CullDeck> {
       );
 
   // Mouse path for the two swipe verdicts, with favorite (which also counts as
-  // a keep) between them and undo at the left, each with its key named. A Wrap
-  // so a phone folds them onto a second line instead of overflowing.
-  Widget _buttons(UiTokens ui, CullCardData top, {required bool wide}) => Wrap(
+  // a keep) between them and undo at the left, each with its key named.
+  Widget _buttons(UiTokens ui, CullCardData top) => Wrap(
         alignment: WrapAlignment.center,
         spacing: 12,
         runSpacing: 8,
@@ -420,7 +448,7 @@ class _CullDeckState extends State<CullDeck> {
           CullVerdictButton(
             label: CullStrings.undoAction,
             icon: Icons.undo,
-            width: wide ? 150 : null,
+            width: 150,
             onPressed: _canUndo ? _undo : null,
           ),
           CullVerdictButton(
@@ -428,7 +456,7 @@ class _CullDeckState extends State<CullDeck> {
             icon: Icons.delete_outline,
             keyHint: CullStrings.keyLeft,
             kind: CullVerdictKind.danger,
-            width: wide ? 200 : null,
+            width: 200,
             onPressed: () => _decide(CullVerdict.trash),
           ),
           CullVerdictButton(
@@ -438,7 +466,7 @@ class _CullDeckState extends State<CullDeck> {
                 : Icons.favorite_border,
             iconColor:
                 PlaylistStore().isFavorite(top.memberKey) ? ui.favoriteFill : null,
-            width: wide ? 150 : null,
+            width: 150,
             onPressed: () => _decide(CullVerdict.favorite),
           ),
           CullVerdictButton(
@@ -446,11 +474,53 @@ class _CullDeckState extends State<CullDeck> {
             icon: Icons.check,
             keyHint: CullStrings.keyRight,
             kind: CullVerdictKind.primary,
-            width: wide ? 200 : null,
+            width: 200,
             onPressed: () => _decide(CullVerdict.keep),
           ),
         ],
       );
+
+  // The same four verdicts as equal thumb-sized buttons.
+  Widget _phoneButtons(UiTokens ui, CullCardData top) {
+    final favorite = PlaylistStore().isFavorite(top.memberKey);
+    final buttons = [
+      CullVerdictButton(
+        label: CullStrings.undoAction,
+        icon: Icons.undo,
+        stacked: true,
+        onPressed: _canUndo ? _undo : null,
+      ),
+      CullVerdictButton(
+        label: CullStrings.trashAction,
+        icon: Icons.delete_outline,
+        kind: CullVerdictKind.danger,
+        stacked: true,
+        onPressed: () => _decide(CullVerdict.trash),
+      ),
+      CullVerdictButton(
+        label: CullStrings.favoriteAction,
+        icon: favorite ? Icons.favorite : Icons.favorite_border,
+        iconColor: favorite ? ui.favoriteFill : null,
+        stacked: true,
+        onPressed: () => _decide(CullVerdict.favorite),
+      ),
+      CullVerdictButton(
+        label: CullStrings.keepAction,
+        icon: Icons.check,
+        kind: CullVerdictKind.primary,
+        stacked: true,
+        onPressed: () => _decide(CullVerdict.keep),
+      ),
+    ];
+    return Row(
+      children: [
+        for (final (i, b) in buttons.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: b),
+        ],
+      ],
+    );
+  }
 }
 
 /// "35/48 decided" behind its bar, beside the console name in the header.
@@ -479,6 +549,23 @@ class _DeckProgress extends StatelessWidget {
           ),
           const SizedBox(width: 8),
         ],
+        _DecidedCount(done: done, total: total),
+      ],
+    );
+  }
+}
+
+class _DecidedCount extends StatelessWidget {
+  final int done;
+  final int total;
+  const _DecidedCount({required this.done, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
         Text(CommonStrings.fraction(done, total),
             style: ui.mono.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
         const SizedBox(width: 8),
@@ -548,6 +635,40 @@ class _SwipeHint extends StatelessWidget {
   }
 }
 
+/// The two swipe directions on one line, over a phone's buttons.
+class _SwipeHintRow extends StatelessWidget {
+  const _SwipeHintRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final style =
+        ui.body.copyWith(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.w600);
+    return ExcludeSemantics(
+      child: Row(
+        children: [
+          Icon(Icons.chevron_left, size: 18, color: ui.danger),
+          Expanded(
+            child: Text(CullStrings.swipeLeftToTrashPhone,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style.copyWith(color: ui.danger)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(CullStrings.swipeRightToKeepPhone,
+                maxLines: 1,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.ellipsis,
+                style: style),
+          ),
+          Icon(Icons.chevron_right, size: 18, color: ui.text),
+        ],
+      ),
+    );
+  }
+}
+
 enum CullVerdictKind { outline, danger, primary }
 
 /// One of the deck's 48px verdict buttons: an icon and label, and for the two
@@ -559,6 +680,9 @@ class CullVerdictButton extends StatelessWidget {
   final String? keyHint;
   final CullVerdictKind kind;
   final double? width;
+
+  /// The phone form: the icon over the label, 58px high.
+  final bool stacked;
   final VoidCallback? onPressed;
 
   const CullVerdictButton({
@@ -569,6 +693,7 @@ class CullVerdictButton extends StatelessWidget {
     this.keyHint,
     this.kind = CullVerdictKind.outline,
     this.width,
+    this.stacked = false,
     this.onPressed,
   });
 
@@ -591,8 +716,8 @@ class CullVerdictButton extends StatelessWidget {
         onTap: onPressed,
         child: Container(
           width: width,
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          height: stacked ? 58 : 48,
+          padding: EdgeInsets.symmetric(horizontal: stacked ? 4 : 16),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: ui.roundMd,
@@ -600,12 +725,15 @@ class CullVerdictButton extends StatelessWidget {
                 ? null
                 : Border.all(color: edge, width: ui.borderWidth),
           ),
-          child: Row(
+          child: Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: enabled ? iconColor ?? fg : fg),
-              const SizedBox(width: 8),
+              Icon(icon,
+                  size: stacked ? 20 : 16,
+                  color: enabled ? iconColor ?? fg : fg),
+              SizedBox(width: stacked ? 0 : 8, height: stacked ? 2 : 0),
               Flexible(
                 child: Text(label,
                     maxLines: 1,

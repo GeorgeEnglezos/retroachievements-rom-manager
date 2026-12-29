@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/folder_sort.dart';
 import '../services/rom_filter.dart';
 import '../theme/ui_tokens.dart';
+import 'ui/ui_button.dart';
 import 'ui/ui_chip.dart';
 import 'ui/ui_dropdown.dart';
 import 'ui/ui_search_field.dart';
@@ -19,7 +20,8 @@ const _wideSearchWidth = 220.0;
 /// The games grid toolbar. On a wide window one row: search, sort, order,
 /// Duplicates, Hot, the active filter chips, tile size, List / Grid and the
 /// filter side bar toggle (the side bar itself sits beside the list, see
-/// [FilterSidePanel]). Narrower, two rows with an inline filter panel. Owns
+/// [FilterSidePanel]). On a phone, search and one row; sort, order, tile size,
+/// Duplicates and the filters open in a [FilterSheet]. Owns
 /// the search field; all sort/view/duplicates state lives in the parent and
 /// flows in via props + callbacks.
 class FolderToolbar extends StatefulWidget {
@@ -38,6 +40,10 @@ class FolderToolbar extends StatefulWidget {
   final bool showHot;
   final List<({String id, String name})> playlists;
   final FilterCounts counts;
+
+  /// Games left by the filter and in all, for the phone sheet's footer.
+  final int shown;
+  final int total;
   // Grid tile size (max cross-axis extent, px) and its live/commit callbacks.
   // The slider only shows in grid view when [onGridSizeChanged] is wired.
   final double gridSize;
@@ -73,6 +79,8 @@ class FolderToolbar extends StatefulWidget {
     this.onGridSizeChangeEnd,
     required this.playlists,
     this.counts = noFilterCounts,
+    required this.shown,
+    required this.total,
     required this.onFilterChanged,
     required this.onSortChanged,
     required this.onDirectionToggle,
@@ -85,8 +93,8 @@ class FolderToolbar extends StatefulWidget {
   State<FolderToolbar> createState() => _FolderToolbarState();
 }
 
-class _FolderToolbarState extends State<FolderToolbar> {
-  bool _expanded = false;
+class _FolderToolbarState extends State<FolderToolbar>
+    with FilterSheetHost<FolderToolbar> {
   final _textController = TextEditingController();
 
   bool get _dupActive => widget.filter.onlyDuplicates;
@@ -98,9 +106,9 @@ class _FolderToolbarState extends State<FolderToolbar> {
   }
 
   @override
-  void didUpdateWidget(FolderToolbar old) {
-    super.didUpdateWidget(old);
-    if (old.filter.text != widget.filter.text &&
+  void didUpdateWidget(FolderToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filter.text != widget.filter.text &&
         _textController.text != widget.filter.text) {
       _textController.text = widget.filter.text;
     }
@@ -124,43 +132,211 @@ class _FolderToolbarState extends State<FolderToolbar> {
   Widget build(BuildContext context) {
     final ui = context.ui;
     if (context.hasSideMenuLayout) return _wideRow(ui);
+    return _phoneBar(ui);
+  }
+
+  bool get _sortLocked => _dupActive || widget.hot;
+
+  FolderSort get _sort => _sortOptions.contains(widget.sort)
+      ? widget.sort
+      : FolderSort.alphabetical;
+
+  Widget get _search => UiSearchField(
+    controller: _textController,
+    hintText: FolderStrings.searchHint,
+    onChanged: (v) => widget.onFilterChanged(widget.filter.copyWith(text: v)),
+  );
+
+  /// The phone toolbar: the search field over one row with the sheet button,
+  /// Hot and the list/covers switch. All on one line where the width allows
+  /// (a phone on its side, a small window).
+  Widget _phoneBar(UiTokens ui) {
+    final sheetButton = FilterSheetButton(
+      label: FolderStrings.sortAndFilter,
+      activeCount: widget.filter.activeCount + (_dupActive ? 1 : 0),
+      onPressed: openFilterSheet,
+    );
+    final rest = [
+      if (widget.showHot) ...[
+        const SizedBox(width: 8),
+        Semantics(
+          selected: widget.hot,
+          child: UiButton(
+            variant: widget.hot
+                ? UiButtonVariant.primary
+                : UiButtonVariant.secondary,
+            leading: Icon(
+              Icons.local_fire_department,
+              size: 18,
+              color: widget.hot ? ui.onPrimary : ui.text,
+            ),
+            label: FolderStrings.hotToggle,
+            onPressed: () => widget.onHotToggle(!widget.hot),
+          ),
+        ),
+      ],
+      if (widget.showViewToggle) ...[
+        const SizedBox(width: 8),
+        UiSegmented<bool>(
+          value: widget.gridView,
+          segments: const [
+            (value: false, label: '', icon: Icons.view_list),
+            (value: true, label: '', icon: Icons.grid_view),
+          ],
+          onChanged: (v) {
+            if (v != widget.gridView) widget.onViewToggle();
+          },
+        ),
+      ],
+    ];
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: ui.surface,
-        border: Border(
-          bottom: BorderSide(color: ui.border, width: ui.borderWidth),
+        border: Border(bottom: BorderSide(color: ui.hairline)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (box.maxWidth >= kPhoneOneRowToolbar)
+              Row(
+                children: [
+                  Expanded(child: _search),
+                  const SizedBox(width: 8),
+                  sheetButton,
+                  ...rest,
+                ],
+              )
+            else ...[
+              _search,
+              const SizedBox(height: 8),
+              Row(children: [Expanded(child: sheetButton), ...rest]),
+            ],
+            PhoneFilterChips([
+              if (_dupActive)
+                UiChip(
+                  label: FolderStrings.duplicatesToggle,
+                  selected: true,
+                  onRemove: () => widget.onDuplicatesToggle(false),
+                ),
+              ...activeFilterChips(
+                filter: widget.filter,
+                playlists: widget.playlists,
+                onChanged: widget.onFilterChanged,
+              ),
+            ]),
+          ],
         ),
       ),
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildRow1(),
-          const SizedBox(height: 8),
-          _buildRow2(),
-          if (_expanded) ...[
-            const SizedBox(height: 8),
-            // Cap + scroll the panel so an expanded filter list can't push the
-            // toolbar taller than the screen (vertical overflow on phones).
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.4,
-              ),
-              child: SingleChildScrollView(
-                child: FilterPanel(
-                  filter: widget.filter,
-                  availableGenres: widget.availableGenres,
-                  availableTags: widget.availableTags,
-                  showProgress: widget.showProgress,
-                  playlists: widget.playlists,
-                  counts: widget.counts,
-                  onChanged: widget.onFilterChanged,
+    );
+  }
+
+  @override
+  Widget buildFilterSheet(BuildContext context) => FilterSheet(
+    title: FolderStrings.sortAndFilter,
+    sortView: _sortView(context),
+    filter: widget.filter,
+    availableGenres: widget.availableGenres,
+    availableTags: widget.availableTags,
+    showProgress: widget.showProgress,
+    playlists: widget.playlists,
+    counts: widget.counts,
+    shown: widget.shown,
+    total: widget.total,
+    onChanged: widget.onFilterChanged,
+  );
+
+  /// The sheet's sort, order, tile size (covers only) and Duplicates.
+  Widget _sortView(BuildContext context) {
+    final byName = _sort == FolderSort.alphabetical;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              Expanded(
+                child: UiDropdown<FolderSort>(
+                  expand: true,
+                  value: _sort,
+                  enabled: !_sortLocked,
+                  items: [
+                    for (final s in _sortOptions)
+                      (value: s, label: folderSortLabel(s)),
+                  ],
+                  onChanged: widget.onSortChanged,
                 ),
               ),
+              const SizedBox(width: 8),
+              // As wide as its labels, but never more than large text leaves
+              // the sort field.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
+                child: IntrinsicWidth(
+                  child: UiSegmented<bool>(
+                    expand: true,
+                    value: widget.sortAscending,
+                    enabled: !_sortLocked,
+                    segments: [
+                      (
+                        value: true,
+                        label: byName
+                            ? FolderStrings.aToZ
+                            : FolderStrings.lowFirst,
+                        icon: null,
+                      ),
+                      (
+                        value: false,
+                        label: byName
+                            ? FolderStrings.zToA
+                            : FolderStrings.highFirst,
+                        icon: null,
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != widget.sortAscending) widget.onDirectionToggle();
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.gridView && widget.onGridSizeChanged != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(FolderStrings.tileSize, style: context.ui.body),
+                  ),
+                  SizedBox(
+                    width: 170,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        // The track runs to the sheet's margin, as drawn.
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 10,
+                        ),
+                      ),
+                      child: _slider(),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ],
-      ),
+          ),
+        if (widget.anyDuplicates)
+          FilterCheckRow(
+            label: FolderStrings.duplicatesToggle,
+            checked: _dupActive,
+            onTap: () => widget.onDuplicatesToggle(!_dupActive),
+          ),
+      ],
     );
   }
 
@@ -170,16 +346,14 @@ class _FolderToolbarState extends State<FolderToolbar> {
   /// them. The search field shows its whole hint, giving up width only on a
   /// narrow window.
   Widget _wideRow(UiTokens ui) {
-    final locked = _dupActive || widget.hot;
+    final locked = _sortLocked;
     final middle = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
           for (final w in [
             UiDropdown<FolderSort>(
-              value: _sortOptions.contains(widget.sort)
-                  ? widget.sort
-                  : FolderSort.alphabetical,
+              value: _sort,
               enabled: !locked,
               items: [
                 for (final s in _sortOptions)
@@ -242,13 +416,7 @@ class _FolderToolbarState extends State<FolderToolbar> {
                     // At most half of what the right-hand controls leave, so
                     // a narrow window still has room for sort and order.
                     width: math.min(_wideSearchWidth, c.maxWidth / 2),
-                    child: UiSearchField(
-                      controller: _textController,
-                      hintText: FolderStrings.searchHint,
-                      onChanged: (v) => widget.onFilterChanged(
-                        widget.filter.copyWith(text: v),
-                      ),
-                    ),
+                    child: _search,
                   ),
                   const SizedBox(width: 8),
                   Expanded(child: middle),
@@ -278,23 +446,6 @@ class _FolderToolbarState extends State<FolderToolbar> {
     );
   }
 
-  Widget _buildRow1() {
-    return Row(
-      children: [
-        Expanded(
-          child: UiSearchField(
-            controller: _textController,
-            hintText: FolderStrings.searchHint,
-            onChanged: (v) =>
-                widget.onFilterChanged(widget.filter.copyWith(text: v)),
-          ),
-        ),
-        if (widget.gridView && widget.onGridSizeChanged != null)
-          _gridSizeSlider(),
-      ],
-    );
-  }
-
   // Top-right control to scale the grid tiles. Larger value = larger cells.
   Widget _gridSizeSlider() {
     final ui = context.ui;
@@ -306,95 +457,23 @@ class _FolderToolbarState extends State<FolderToolbar> {
           Icon(Icons.crop_square, size: 16, color: ui.muted),
           SizedBox(
             width: 120,
-            child: UiFocusZoom(
-              child: Slider(
-                value: widget.gridSize.clamp(
-                  FolderToolbar.gridSizeMin,
-                  FolderToolbar.gridSizeMax,
-                ),
-                min: FolderToolbar.gridSizeMin,
-                max: FolderToolbar.gridSizeMax,
-                onChanged: widget.onGridSizeChanged,
-                onChangeEnd: widget.onGridSizeChangeEnd,
-              ),
-            ),
+            child: _slider(),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildRow2() {
-    final ui = context.ui;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(
-          FolderStrings.sortLabel,
-          style: ui.labelCaps.copyWith(color: ui.muted),
-        ),
-        UiDropdown<FolderSort>(
-          value: _sortOptions.contains(widget.sort)
-              ? widget.sort
-              : FolderSort.alphabetical,
-          enabled: !_dupActive && !widget.hot,
-          items: [
-            for (final s in _sortOptions) (value: s, label: folderSortLabel(s)),
-          ],
-          onChanged: widget.onSortChanged,
-        ),
-        UiSegmented<bool>(
-          value: widget.sortAscending,
-          enabled: !_dupActive && !widget.hot,
-          segments: const [
-            (value: true, label: '', icon: Icons.arrow_upward),
-            (value: false, label: '', icon: Icons.arrow_downward),
-          ],
-          // Only fire when the tapped segment differs from the current value, so
-          // re-tapping the active direction doesn't flip it.
-          onChanged: (v) {
-            if (v != widget.sortAscending) widget.onDirectionToggle();
-          },
-        ),
-        if (widget.showViewToggle)
-          UiSegmented<bool>(
-            value: widget.gridView,
-            segments: const [
-              (value: false, label: '', icon: Icons.view_list),
-              (value: true, label: '', icon: Icons.grid_view),
-            ],
-            onChanged: (v) {
-              if (v != widget.gridView) widget.onViewToggle();
-            },
-          ),
-        if (widget.anyDuplicates)
-          UiChip(
-            label: FolderStrings.duplicatesToggle,
-            icon: Icons.copy_all,
-            selected: _dupActive,
-            onTap: () => widget.onDuplicatesToggle(!_dupActive),
-          ),
-        if (widget.showHot)
-          UiChip(
-            label: FolderStrings.hotToggle,
-            icon: Icons.local_fire_department,
-            selected: widget.hot,
-            onTap: () => widget.onHotToggle(!widget.hot),
-          ),
-        ...activeFilterChips(
-          filter: widget.filter,
-          playlists: widget.playlists,
-          onChanged: widget.onFilterChanged,
-        ),
-        UiChip(
-          label: FolderStrings.filtersButton,
-          icon: _expanded ? Icons.expand_less : Icons.tune,
-          selected: _expanded,
-          onTap: () => setState(() => _expanded = !_expanded),
-        ),
-      ],
-    );
-  }
+  Widget _slider() => UiFocusZoom(
+    child: Slider(
+      value: widget.gridSize.clamp(
+        FolderToolbar.gridSizeMin,
+        FolderToolbar.gridSizeMax,
+      ),
+      min: FolderToolbar.gridSizeMin,
+      max: FolderToolbar.gridSizeMax,
+      onChanged: widget.onGridSizeChanged,
+      onChangeEnd: widget.onGridSizeChangeEnd,
+    ),
+  );
 }

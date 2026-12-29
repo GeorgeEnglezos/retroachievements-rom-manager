@@ -691,4 +691,7 @@ extension UiContext on BuildContext {
   /// side (which gets the slim rail instead).
   bool get hasSideMenuLayout =>
       MediaQuery.sizeOf(this).width >= kBreakWide && !isLandscapePhone;
+
+  /// How high a button, field or switch box is: 36 for a mouse, 44 for a thumb.
+  double get controlHeight => hasSideMenuLayout ? 36 : 44;
 }

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../services/ra_image_cache.dart';
+import '../services/ra_service.dart' show raHeaders;
 import 'image_viewer.dart';
 import 'ui/ui_focusable.dart';
 
@@ -64,6 +65,7 @@ class RaImage extends StatelessWidget {
     Widget image = CachedNetworkImage(
       imageUrl: url,
       cacheManager: raCacheManager,
+      httpHeaders: raHeaders,
       width: width,
       height: height,
       fit: fit,

@@ -39,9 +39,11 @@ import '../models/rom_group.dart';
 import '../models/folder_stats.dart' show formatBytes;
 import '../services/filter_panel_pref.dart';
 import '../widgets/android_disc_hashing_dialog.dart';
+import '../widgets/hide_while_typing.dart';
 import '../widgets/filter_panel.dart';
 import '../widgets/page_header.dart';
 import '../widgets/page_back_crumb.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/side_menu_frame.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/folder_toolbar.dart';
@@ -117,6 +119,8 @@ class _FolderViewState extends State<FolderView> {
   // Sort override; a flag (not a FolderSort) so toggling off restores the
   // previous sort.
   bool _hot = false;
+  // Keeps the toolbar, and the sheet it may have open, across a rotation.
+  final _toolbarKey = GlobalKey();
 
   List<String> get _availableGenres => availableGenres(_roms);
   List<String> get _availableTags => availableTags(_roms);
@@ -772,12 +776,16 @@ class _FolderViewState extends State<FolderView> {
                     final wide = context.hasSideMenuLayout;
                     final gridPadding = wide
                         ? const EdgeInsets.all(20)
-                        : const EdgeInsets.all(8);
-                    final colGap = wide ? 16.0 : 10.0;
+                        : const EdgeInsets.fromLTRB(16, 14, 16, 0);
+                    final colGap = wide ? 16.0 : 12.0;
                     final gridWidth = _effectiveGrid
                         ? c.maxWidth - gridPadding.horizontal
                         : c.maxWidth;
-                    final cols = gridColumns(gridWidth, _gridSize, colGap);
+                    final cols = gridColumns(
+                      gridWidth,
+                      wide ? _gridSize : phoneTileTarget(_gridSize),
+                      colGap,
+                    );
                     final tileW = (gridWidth - colGap * (cols - 1)) / cols;
                     return RomListView(
                       rows: _filter.onlyDuplicates ? const [] : _listingRows(),
@@ -789,17 +797,18 @@ class _FolderViewState extends State<FolderView> {
                       enableSelection: true,
                       // With the filter panel shown, the corner button is over
                       // the panel, not over this list.
-                      clearFab: wide &&
-                          _showFetch &&
-                          filterPanelHiddenListenable.value,
+                      clearFab: _showFetch &&
+                          (!wide || filterPanelHiddenListenable.value),
                       gridView: _effectiveGrid,
                       padding: _effectiveGrid || wide ? gridPadding : null,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
                         crossAxisSpacing: colGap,
-                        mainAxisSpacing: wide ? 18 : 10,
-                        mainAxisExtent:
-                            tileW + gridTextBlock(isTouchPlatform(context)),
+                        mainAxisSpacing: 18,
+                        mainAxisExtent: tileW +
+                            (wide
+                                ? gridTextBlock(isTouchPlatform(context))
+                                : phoneGridTextBlock(context)),
                       ),
                       onDeleteRow: (r) => _lib.deleteRoms(r.paths),
                       onRowsRemoved: (removed) => setState(() {
@@ -827,12 +836,21 @@ class _FolderViewState extends State<FolderView> {
         formatBytes(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
       );
 
+  /// The phone header's small line: "96 games, 35.8 GB", or how many of them
+  /// the filter leaves.
+  String _phoneSummary(List<RomResult> shown) => shown.length < _roms.length
+      ? _shownSummary(shown)
+      : FolderStrings.groupSummary(
+          gameCount([for (final r in shown) r.filePath]),
+          formatBytes(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
+        );
+
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
     final wide = context.hasSideMenuLayout;
     // Same gate the shell uses: an Android phone held sideways. There the top
-    // AppBar costs scarce height, so its controls move to a slim left rail that
+    // header costs scarce height, so its controls move to a slim left rail that
     // matches the shell's landscape rail. The system name is dropped: you
     // picked the system to get here.
     final landscapePhone = context.isLandscapePhone;
@@ -840,13 +858,12 @@ class _FolderViewState extends State<FolderView> {
     // the mixed All games view (no actions) has no one console.
     final showRaLink = widget.showActions && _raSupported && !_loading;
     final raSystemButton = showRaLink
-        ? UiFocusZoom(
-            child: IconButton(
-              key: const Key('ra_system_games'),
-              icon: const Icon(Icons.open_in_new),
-              tooltip: FolderStrings.openRaSystemGames,
-              onPressed: _openRaSystemGames,
-            ),
+        ? PhoneIconButton(
+            key: const Key('ra_system_games'),
+            icon: Icons.open_in_new,
+            size: 20,
+            tooltip: FolderStrings.openRaSystemGames,
+            onPressed: _openRaSystemGames,
           )
         : null;
     final counts = filterCounts(_roms, _filter, _membership);
@@ -856,6 +873,9 @@ class _FolderViewState extends State<FolderView> {
         : Column(
             children: [
               FolderToolbar(
+                  key: _toolbarKey,
+                  shown: gameCount([for (final r in _visibleRoms) r.filePath]),
+                  total: gameCount([for (final r in _roms) r.filePath]),
                   filter: _filter,
                   sort: _folderSort,
                   sortAscending: _sortAscending,
@@ -957,18 +977,13 @@ class _FolderViewState extends State<FolderView> {
           ),
         ),
         floatingActionButton:
-            _showFetch ? FetchFab(onPressed: _showTaskDialog) : null,
+            _showFetch
+                ? HideWhileTyping(child: FetchFab(onPressed: _showTaskDialog))
+                : null,
       );
     }
     return Scaffold(
-      backgroundColor: ui.surface,
-      appBar: landscapePhone
-          ? null
-          : AppBar(
-              backgroundColor: ui.surface,
-              title: Text(widget.title),
-              actions: [?raSystemButton],
-            ),
+      backgroundColor: ui.background,
       body: landscapePhone
           ? SafeArea(
               child: Row(
@@ -976,7 +991,6 @@ class _FolderViewState extends State<FolderView> {
                   Container(
                     width: 64,
                     decoration: BoxDecoration(
-                      color: ui.surface,
                       border: Border(
                         right: BorderSide(
                           color: ui.border,
@@ -1022,9 +1036,23 @@ class _FolderViewState extends State<FolderView> {
                 ],
               ),
             )
-          : content,
+          : SafeArea(
+              child: Column(
+                children: [
+                  PhoneHeader(
+                    title: widget.title,
+                    eyebrow: _loading ? null : _phoneSummary(_visibleRoms),
+                    onBack: () => Navigator.of(context).maybePop(),
+                    actions: [?raSystemButton],
+                  ),
+                  Expanded(child: content),
+                ],
+              ),
+            ),
       floatingActionButton:
-          _showFetch ? FetchFab(onPressed: _showTaskDialog) : null,
+          _showFetch
+                ? HideWhileTyping(child: FetchFab(onPressed: _showTaskDialog))
+                : null,
     );
   }
 }

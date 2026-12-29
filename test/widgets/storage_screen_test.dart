@@ -9,7 +9,9 @@ import 'package:rarm/models/system_data.dart';
 import 'package:rarm/screens/storage_screen.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/theme/ui_tokens.dart';
+import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/page_header.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/rom_list_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -113,6 +115,53 @@ void main() {
       find.text('No scanned sizes yet. Scan a folder first.'),
       findsOneWidget,
     );
+  });
+
+  group('phone', () {
+    testWidgets('full names, counts and the saving in one line', (
+      tester,
+    ) async {
+      await pumpSeeded(tester, 360);
+
+      expect(tester.takeException(), isNull);
+      expect(find.widgetWithText(PhoneHeader, 'Storage'), findsOneWidget);
+      expect(find.text('2 systems, largest first'), findsOneWidget);
+      expect(find.text('PlayStation 2'), findsOneWidget);
+      expect(find.text('ps2, 1 game'), findsOneWidget);
+      expect(find.textContaining('Compression could free'), findsOneWidget);
+      expect(find.text('2 games in 2 systems'), findsOneWidget);
+    });
+
+    testWidgets('the saving opens the whole advisor', (tester) async {
+      await pumpSeeded(tester, 360);
+
+      await tester.tap(find.textContaining('Compression could free'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Compression advisor'), findsOneWidget);
+      expect(find.text('Size after converting'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Back closes an open system, then has nothing to close', (
+      tester,
+    ) async {
+      await pumpSeeded(tester, 360);
+      final back = shellTabBack[kStorageDest]!;
+      expect(back(), isFalse);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('PlayStation 2'));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pump();
+      expect(find.widgetWithText(PhoneHeader, 'PlayStation 2'), findsOneWidget);
+      expect(find.byType(RomListView), findsOneWidget);
+
+      expect(back(), isTrue);
+      await tester.pump();
+      expect(find.widgetWithText(PhoneHeader, 'Storage'), findsOneWidget);
+    });
   });
 
   testWidgets('phone: no page header', (tester) async {

@@ -4,7 +4,7 @@ import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_focusable.dart';
 
-/// A minus / percentage / plus stepper in one 36px control box that zooms the
+/// A minus / percentage / plus stepper in one control-height box that zooms the
 /// whole app. Used by both Settings and the setup wizard; it writes
 /// [saveUiScale], and the live app rebuilds from [uiScaleListenable] itself.
 class UiScaleControl extends StatelessWidget {
@@ -19,7 +19,7 @@ class UiScaleControl extends StatelessWidget {
         final atMin = scale <= uiScaleSteps.first;
         final atMax = scale >= uiScaleSteps.last;
         return Container(
-          height: 36,
+          height: context.controlHeight,
           decoration: BoxDecoration(
             color: ui.surface,
             borderRadius: ui.roundMd,
@@ -77,7 +77,7 @@ class _StepButton extends StatelessWidget {
         onTap: onPressed,
         child: SizedBox(
           width: 36,
-          height: 34,
+          height: double.infinity,
           child: Icon(icon,
               size: 16, color: onPressed == null ? ui.muted : ui.text),
         ),

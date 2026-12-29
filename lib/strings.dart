@@ -10,6 +10,7 @@ abstract final class CommonStrings {
   static const listSep = ', ';
   static const pathSep = ' / ';
   static const noValue = '-';
+  static const close = 'Close';
   static const loading = '…';
   static String fraction(Object done, Object total) => '$done/$total';
   static String percent(num value) => '${value.round()}%';
@@ -41,6 +42,7 @@ abstract final class ShellStrings {
   static const navStorage = 'Storage';
   static const navLogs = 'Logs';
   static const navSettings = 'Settings';
+  static const navMore = 'More';
   static String shortcutLaunchFailed(String err) =>
       "Couldn't launch shortcut: $err";
   static const author = 'by George Englezos';
@@ -86,6 +88,8 @@ abstract final class WizardStrings {
   static const stepStyle = 'Style';
   static const scan = 'Scan';
   static String stepOf(int step, int total) => 'Step $step of $total';
+  static String stepOfNext(int step, int total, String next) =>
+      '${stepOf(step, total)}, next: $next';
   static String stepSemantics(int step, int total, String name) =>
       'Step $step of $total, $name';
 
@@ -99,7 +103,7 @@ abstract final class WizardStrings {
       'Setup takes about two minutes. You add your account and library folder, '
       'pick a look and run the first scan.';
   static const welcomeRestoreHint =
-      'Moving from another PC? Restore a backup instead.';
+      'Moving from another device? Restore a backup instead.';
   static const restoreFromBackupButton = 'Restore from backup';
 
   // -- Style step
@@ -119,7 +123,7 @@ abstract final class WizardStrings {
   static const accountTitle = 'Your RetroAchievements account';
   static const accountBody =
       'RARM reads your progress with your username and your Web API key. '
-      'The key stays on this computer.';
+      'The key stays on this device.';
   static const getApiKeyButton = 'Get my API key';
   static const getApiKeyNote =
       'Opens your RetroAchievements settings page, where the key is listed.';
@@ -164,6 +168,9 @@ abstract final class WizardStrings {
   static const readyDuration =
       'You can keep using the app while it runs. Progress shows in the side '
       'menu, where you can cancel at any time.';
+  static const readyDurationPhone =
+      'You can keep using the app while it runs. Progress shows at the bottom '
+      'of the screen, where you can cancel at any time.';
 
   // -- Restore backup
   static const restoreConfirmTitle = 'Restore from backup?';
@@ -210,6 +217,12 @@ abstract final class HomeStrings {
   }) =>
       '$games games in $systems ${systems == 1 ? 'system' : 'systems'}, '
       '$size. $achievements achievements earned.';
+  static String phoneSummary({
+    required String games,
+    required int systems,
+    required String size,
+  }) =>
+      '$games games in $systems ${systems == 1 ? 'system' : 'systems'}, $size';
   static const libraryEmpty = 'Your library fills up as you play.';
   static const rowJumpBackIn = 'Jump back in';
   static const rowClosestToMastery = 'Closest to mastery';
@@ -285,7 +298,8 @@ abstract final class LibraryStrings {
 
   // -- Grid
   static const pickFolderPrompt = 'Pick a folder to browse subfolders.';
-  static String folderCount(int count) => '$count folders';
+  static String folderCount(int count) =>
+      count == 1 ? '1 folder' : '$count folders';
   static String gameCount(int count) => '$count ${count == 1 ? 'game' : 'games'}';
 
   // -- Folder card
@@ -368,6 +382,10 @@ abstract final class LibraryStrings {
   // -- Search
   static const searchHint = 'Search games…';
   static const excludeHint = 'Exclude results containing… (Enter to add)';
+  static const excludeWords = 'Exclude words';
+  static const excludeHintPhone = 'Word to leave out';
+  static const searchOptions = 'Search options';
+  static String gamesFound(int games) => '${_n(games, 'game')} found';
   static const flatListTooltip = 'Flat list';
   static const groupedListTooltip = 'Grouped list';
   static const refreshResultsTooltip = 'Refresh results';
@@ -536,9 +554,12 @@ abstract final class FolderStrings {
 
   // -- Toolbar
   static const searchHint = 'Search name or title';
-  static const sortLabel = 'SORT';
   static const highFirst = 'High first';
   static const lowFirst = 'Low first';
+  static const aToZ = 'A to Z';
+  static const zToA = 'Z to A';
+  static const sortAndFilter = 'Sort and filter';
+  static const sortAndView = 'Sort and view';
   static const tileSize = 'Tile size';
   static const listLayout = 'List';
   static const gridLayout = 'Grid';
@@ -548,7 +569,6 @@ abstract final class FolderStrings {
   static const backTooltip = 'Back';
 
   // -- ROM tiles and rows
-  static String consoleAfterCount(String console) => '  ·  $console';
   static const nkitUnsupported = 'NKit format not supported';
   static const compressedDiscNeedsDolphin =
       'Compressed disc. Add Dolphin in Settings → Emulators to hash it';
@@ -562,6 +582,10 @@ abstract final class FolderStrings {
   static const playlistAction = 'Add to playlist';
   static const deleteAction = 'Move to Recycle Bin';
   static const excludeAction = 'Exclude from scans';
+  static const favoritesShort = 'Favorites';
+  static const playlistShort = 'Playlist';
+  static const excludeShort = 'Exclude';
+  static const deleteShort = 'Delete';
   static const escClears = 'Esc clears';
   static const clearSelection = 'Clear selection';
   static const gameActions = 'Game actions';
@@ -588,6 +612,8 @@ abstract final class FilterStrings {
   static const panelTitle = 'Filters';
   static const clearAll = 'Clear all';
   static const allMustMatch = 'All filters must match';
+  static String gamesShown(int shown, int total) =>
+      '$shown of $total games shown';
   static const panelShortcut = 'Ctrl+Alt+B';
   static const hidePanel = 'Hide filter side bar (Ctrl+Alt+B)';
   static const showPanel = 'Show filter side bar (Ctrl+Alt+B)';
@@ -686,6 +712,8 @@ abstract final class CullStrings {
   static const keyRight = 'Right';
   static const swipeLeftToTrash = 'Swipe left\nto trash';
   static const swipeRightToKeep = 'Swipe right\nto keep';
+  static const swipeLeftToTrashPhone = 'Swipe left to trash';
+  static const swipeRightToKeepPhone = 'Swipe right to keep';
   static const crumbCull = 'Cull /';
   static const decided = 'decided';
 
@@ -716,6 +744,14 @@ abstract final class StorageStrings {
   static const sizeAfter = 'Size after converting';
   static const spaceSaved = 'Space saved';
   static String save(String saving) => 'save $saving';
+  static String systemsLargestFirst(int systems) =>
+      '$systems ${systems == 1 ? 'system' : 'systems'}, largest first';
+  static String items(int n) =>
+      '$n ${n == 1 ? 'item' : 'items'}, largest first';
+  static String couldFree(String size) => 'Compression could free $size';
+  static String gamesInSystems(int games, int systems) =>
+      '$games ${games == 1 ? 'game' : 'games'} in '
+      '$systems ${systems == 1 ? 'system' : 'systems'}';
   static const estimates =
       'These are estimates. CHD saves about 40% and RVZ about 50%. CHD suits '
       'PlayStation, Saturn, Sega CD, PC Engine CD and Dreamcast. RVZ suits '
@@ -739,8 +775,6 @@ abstract final class LogsStrings {
   static const currentSession = 'Current session';
   static const noSavedLogs = 'No saved logs';
   static const noLogsYet = 'No logs yet.';
-  static String entryTime(String ts) => '$ts ';
-  static String entryLevel(String level) => '[$level] ';
   static String entrySource(String source) => '$source: ';
   static const emptyLogFile = 'Empty log file.';
   static const subtitle = 'What RARM did, for troubleshooting';
@@ -748,7 +782,11 @@ abstract final class LogsStrings {
   static const clearSession = 'Clear current session';
   static const copy = 'Copy';
   static const live = 'Live';
+  static const sessions = 'Sessions';
   static const savedSessions = 'Saved sessions';
+  // The day without its year: "Dec 29, 2 lines".
+  static String dayLines(String date, int lines) =>
+      '${date.split(',').first}, ${lineCount(lines)}';
   static const openSavedHint = 'Open a saved session to read or copy it.';
   static String started(String date, String time, int lines) =>
       'Started $date, $time, ${lineCount(lines)}';
@@ -804,6 +842,11 @@ abstract final class GameStrings {
   static const playBeta = 'Play is in beta.';
   static const pointsEarned = 'Points earned';
   static const playersOnRa = 'Players on RetroAchievements';
+  static const playersOnRaShort = 'Players on RA';
+  static const gameDetails = 'Game details';
+  static const aboutThisGame = 'About this game';
+  static String shownTapOne(int shown, int total) =>
+      '$shown of $total shown. Tap one for details.';
   static const zoomBoxArt = 'Zoom box art';
   static String consoleYear(String console, int? year) =>
       year == null ? console : '$console, $year';
@@ -860,6 +903,7 @@ abstract final class GameStrings {
       'This console is not on RetroAchievements.';
   static const noAchBadge = 'NO ACH';
   static String achBadge(int count) => '$count ACH';
+  static String moreTags(int count) => '+$count';
   static String switchFilesBadge(int count) => 'files: $count';
   static String switchFilesTooltip(int count) =>
       '$count files: base game, updates and DLC. '
@@ -988,6 +1032,8 @@ abstract final class SettingsStrings {
   static const accountTitle = 'Account';
   static const accountHelp =
       'Web API key from retroachievements.org → Settings → Applications → Web API Key.';
+  static const accountHelpPhone =
+      'From retroachievements.org, Settings, Applications, Web API Key.';
   static const usernameLabel = WizardStrings.usernameLabel;
   static const apiKeyLabel = WizardStrings.apiKeyLabel;
 
@@ -1016,6 +1062,8 @@ abstract final class SettingsStrings {
       'Folder names to skip anywhere in the library, separated by commas.';
   static const excludedFilesLabel = 'Excluded files';
   static const excludedFilesHint = r'C:\roms\snes\bad-dump.sfc';
+  static const excludedFilesHintPhone =
+      '/storage/emulated/0/Roms/snes/bad-dump.sfc';
   static const excludedFilesHelp =
       'One full path per line. RARM hides and skips these files but does not '
       'delete them.';
@@ -1025,14 +1073,19 @@ abstract final class SettingsStrings {
   static const displayHelp =
       'Show the full system name ("Super Nintendo") or the original '
       'folder name ("SNES") on cards and titles.';
+  static const displayHelpPhone =
+      'Super Nintendo instead of the folder name snes';
   static const fullSystemNamesSwitch = 'Show full system names';
   static const combineSystemsSwitch = 'Combine systems';
   static const combineSystemsHelp =
       'Merge folders that map to the same console into one card '
       'on Library.';
+  static const combineSystemsHelpPhone =
+      'Merge folders that map to the same console into one card';
   static const uiScaleTitle = 'UI scale';
   static const uiScaleHelp =
       'Zoom the whole app in or out. Applies immediately.';
+  static const uiScaleHelpPhone = 'Zoom the whole app in or out';
 
   // -- Mode
   static const modeTitle = 'Mode';
@@ -1042,6 +1095,9 @@ abstract final class SettingsStrings {
   static const romTapHelp =
       'What a plain click on a game does. Ctrl/shift-click still '
       'multi-selects. Right click on a game to see the other option.';
+  static const romTapTitlePhone = 'Tapping a game';
+  static const romTapHelpPhone =
+      'What a tap on a game does. The other one stays in the long-press menu.';
   static const romTapDetail = 'Open details';
   static const romTapPlay = 'Play';
 
@@ -1050,6 +1106,7 @@ abstract final class SettingsStrings {
   static const kioskListingsHelp =
       'What ROM lists show in Kiosk mode. Cleaning always shows '
       'everything.';
+  static const kioskListingsHelpPhone = 'Used in Kiosk mode only';
   static const achievementCountSwitch = 'Achievement count';
   static const achievementCountHelp =
       'The ACH badge, earned/total and the progress bar.';
@@ -1060,6 +1117,7 @@ abstract final class SettingsStrings {
       'Tags such as region, HACK or ENG, read from the file name.';
   static const layoutLabel = 'Layout';
   static const layoutFollow = 'Both enabled';
+  static const layoutFollowPhone = 'Both';
   static const layoutList = 'List';
   static const layoutGrid = 'Grid';
 
@@ -1068,6 +1126,7 @@ abstract final class SettingsStrings {
   static const themeHelp = 'Pick a colour palette. Applies immediately.';
   static String themeNote(int count, String fallback) =>
       '$count themes. $fallback is the default.';
+  static String themeCount(int count) => '$count themes';
 
   // -- Data
   static const dataTitle = 'Data';
@@ -1109,7 +1168,7 @@ abstract final class SettingsStrings {
 
   // -- About
   static const aboutTitle = 'About';
-  static const aboutHelp = 'Retroachievements Rom Manager by George Englezos.';
+  static const versionLabel = 'Version';
   static String version(String version, String build) => 'v$version+$build';
 
   // -- Emulators
@@ -1227,12 +1286,19 @@ abstract final class AppearanceStrings {
   static const modeHelp =
       'Kiosk hides maintenance tabs, scans, multi-select and delete buttons, so '
       'you can hand the app to someone else. A controller works in both modes.';
+  static const modeHelpPhone =
+      'Kiosk hides maintenance tabs, scans, multi-select and delete buttons, so '
+      'you can hand the app to someone else.';
   static const modeCleaning = 'Cleaning';
   static const modeKiosk = 'Kiosk';
 }
 
 /// Theme names in the theme picker.
 abstract final class ThemeStrings {
+  /// [label] with a zero-width space, so a narrow card breaks the long name
+  /// between its words.
+  static String breakable(String label) =>
+      label.replaceFirst('RetroAch', 'Retro\u200BAch');
   static const indigo = 'Indigo';
   static const berry = 'Berry';
   static const dreamcast = 'Dreamcast';
@@ -1305,6 +1371,7 @@ abstract final class PlayNextRowStrings {
 /// ROM tag chips parsed from file names.
 abstract final class RomTagStrings {
   static const good = 'GOOD';
+  static const usa = 'USA';
   static const hack = 'HACK';
   static const homebrew = 'HOMEBREW';
   static const subset = 'SUBSET';

@@ -5,6 +5,8 @@ import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/playlist_toolbar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/fixtures.dart';
+
 void main() {
   Widget host({
     RomFilter filter = const RomFilter(),
@@ -19,6 +21,8 @@ void main() {
         showProgress: true,
         playlists: const [(id: 'fav', name: 'Favorites')],
         grouped: grouped,
+        shown: 3,
+        total: 9,
         onFilterChanged: onFilterChanged ?? (_) {},
         onGroupedToggle: onGroupedToggle ?? () {},
       ),
@@ -39,13 +43,29 @@ void main() {
     expect(toggled, isTrue);
   });
 
-  testWidgets('Filters reveals the panel (Genre chip appears)', (tester) async {
-    await tester.pumpWidget(host());
-    expect(find.text('Action'), findsNothing);
-    await tester.tap(find.text('Filters'));
-    await tester.pump();
-    expect(find.text('Action'), findsOneWidget);
-  });
+  for (final size in kPhoneSizes) {
+    testWidgets('Filters opens the sheet at ${size.width.toInt()}px', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, size: size);
+      RomFilter? got;
+      await tester.pumpWidget(
+        host(
+          filter: const RomFilter(tags: {'USA', 'Hack'}),
+          onFilterChanged: (f) => got = f,
+        ),
+      );
+      expect(find.text('Action'), findsNothing);
+      await tester.tap(find.text('Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 of 9 games shown'), findsOneWidget);
+      expect(find.text('Sort and view'), findsNothing); // no sort in a playlist
+      await tester.ensureVisible(find.text('Action'));
+      await tester.tap(find.text('Action'));
+      expect(got?.genres, {'Action'});
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'the desktop row fits a 670px list with the trash note and chips',
@@ -71,6 +91,8 @@ void main() {
                   showProgress: true,
                   playlists: const [],
                   grouped: false,
+                  shown: 3,
+                  total: 9,
                   note: PlaylistStrings.trashNote,
                   onFilterChanged: (_) {},
                   onGroupedToggle: () {},

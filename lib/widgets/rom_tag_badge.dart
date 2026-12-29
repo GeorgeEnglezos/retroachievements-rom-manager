@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/rom_tags.dart';
+import '../theme/ui_tokens.dart';
 import 'ui/ui_badge.dart';
 
 class RomTagBadge extends StatelessWidget {
@@ -9,7 +10,15 @@ class RomTagBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return UiBadge(label: tag.label, color: romTagColor(tag));
+    // Phones draw the plain facts (region, language) in the theme's accent;
+    // only the tags that say something about the dump keep a color.
+    final plain =
+        !context.hasSideMenuLayout &&
+        (tag.kind == RomTagKind.region || tag.kind == RomTagKind.language);
+    return UiBadge(
+      label: tag.label,
+      color: plain ? context.ui.accent : romTagColor(tag),
+    );
   }
 }
 

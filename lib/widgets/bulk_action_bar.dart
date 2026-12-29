@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../theme/ui_tokens.dart';
 import 'confirm_recycle_dialog.dart' show deleteActionLabel;
+import 'filter_panel.dart' show kPhoneOneRowToolbar;
+import 'phone_header.dart';
+import 'rom_badges.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_progress_bar.dart';
 import '../strings.dart';
@@ -9,6 +12,9 @@ import '../strings.dart';
 /// Add to playlist, Exclude from scans and the red Move to Recycle Bin, "Esc
 /// clears" and an X. While a delete runs it shows the progress instead. Null
 /// action callbacks hide their button.
+///
+/// On a phone it is a plain band over the list: the count, the "..." menu of a
+/// lone selected game ([onMore]) and the X, over one icon and label per action.
 class BulkActionBar extends StatelessWidget {
   final int selectedCount;
   final bool deleting;
@@ -19,6 +25,9 @@ class BulkActionBar extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback? onExclude;
   final VoidCallback onClose;
+
+  /// Opens the one selected game's own menu; null when several are selected.
+  final void Function(Offset globalPosition)? onMore;
 
   const BulkActionBar({
     super.key,
@@ -31,11 +40,13 @@ class BulkActionBar extends StatelessWidget {
     required this.onDelete,
     this.onExclude,
     required this.onClose,
+    this.onMore,
   });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (!context.hasSideMenuLayout) return _phone(ui);
     return Container(
       key: const ValueKey('bulk-bar'),
       height: 48,
@@ -50,6 +61,108 @@ class BulkActionBar extends StatelessWidget {
     );
   }
 
+  Widget _phone(UiTokens ui) {
+    final count = Text(
+      FolderStrings.selectedCount(selectedCount),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: ui.body.copyWith(fontWeight: FontWeight.w600),
+    );
+    final buttons = [
+      if (onFavorites != null)
+        _PhoneAction(
+          icon: Icons.favorite_border,
+          label: FolderStrings.favoritesShort,
+          name: FolderStrings.favoritesAction,
+          onTap: onFavorites!,
+        ),
+      if (onPlaylist != null)
+        _PhoneAction(
+          icon: Icons.playlist_add,
+          label: FolderStrings.playlistShort,
+          name: FolderStrings.playlistAction,
+          onTap: onPlaylist!,
+        ),
+      if (onExclude != null)
+        _PhoneAction(
+          icon: Icons.block,
+          label: FolderStrings.excludeShort,
+          name: FolderStrings.excludeAction,
+          onTap: onExclude!,
+        ),
+      _PhoneAction(
+        icon: Icons.delete_outline,
+        label: FolderStrings.deleteShort,
+        name: deleteActionLabel,
+        onTap: onDelete,
+        color: ui.danger,
+      ),
+    ];
+    final corner = [
+      if (onMore != null) RomMoreButton(onOpen: onMore!),
+      PhoneIconButton(
+        icon: Icons.close,
+        size: 20,
+        tooltip: FolderStrings.clearSelection,
+        onPressed: onClose,
+      ),
+    ];
+    return Container(
+      key: const ValueKey('bulk-bar'),
+      padding: const EdgeInsets.only(left: 16, right: 4),
+      decoration: BoxDecoration(
+        color: ui.surfaceAlt,
+        border: Border(bottom: BorderSide(color: ui.hairline)),
+      ),
+      child: deleting
+          ? SizedBox(
+              height: 52,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      FolderStrings.deletingProgress(deleteDone, deleteTotal),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: _deleteBar),
+                  const SizedBox(width: 12),
+                ],
+              ),
+            )
+          : LayoutBuilder(
+              builder: (context, box) => box.maxWidth >= kPhoneOneRowToolbar
+                  ? Row(
+                      children: [
+                        Expanded(child: count),
+                        for (final b in buttons) SizedBox(width: 92, child: b),
+                        ...corner,
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(children: [Expanded(child: count), ...corner]),
+                        Row(
+                          children: [
+                            for (final b in buttons) Expanded(child: b),
+                            const SizedBox(width: 12),
+                          ],
+                        ),
+                      ],
+                    ),
+            ),
+    );
+  }
+
+  Widget get _deleteBar => UiProgressBar(
+    value: deleteTotal == 0 ? 0 : deleteDone / deleteTotal,
+    segments: 20,
+  );
+
   Widget _deletingRow(UiTokens ui) => Row(
     children: [
       Text(
@@ -57,12 +170,7 @@ class BulkActionBar extends StatelessWidget {
         style: ui.body.copyWith(fontWeight: FontWeight.w600),
       ),
       const SizedBox(width: 12),
-      Expanded(
-        child: UiProgressBar(
-          value: deleteTotal == 0 ? 0 : deleteDone / deleteTotal,
-          segments: 20,
-        ),
-      ),
+      Expanded(child: _deleteBar),
       const SizedBox(width: 10),
     ],
   );
@@ -121,6 +229,63 @@ class BulkActionBar extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// A phone bar action: the icon over a one-word [label]; screen readers get
+/// the full [name].
+class _PhoneAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String name;
+  final VoidCallback onTap;
+  final Color? color;
+
+  const _PhoneAction({
+    required this.icon,
+    required this.label,
+    required this.name,
+    required this.onTap,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final ink = color ?? ui.text;
+    return Semantics(
+      button: true,
+      label: name,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: UiFocusZoom(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: ui.roundMd,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: ink),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                    fontSize: 12,
+                    height: 16 / 12,
+                    color: ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A 32px light bar button on the bar's raised fill. [danger] is the red one, outlined.

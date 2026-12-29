@@ -9,6 +9,7 @@ import 'package:rarm/services/side_menu.dart';
 import 'package:rarm/screens/home_screen.dart';
 import 'package:rarm/screens/setup_wizard.dart';
 import 'package:rarm/widgets/app_shell.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/side_menu.dart';
 
 void main() {
@@ -43,33 +44,73 @@ void main() {
     home: const AppShell(),
   );
 
-  testWidgets('phone nav names every destination for a screen reader', (
+  Finder nav(String label) => find.widgetWithText(InkWell, label);
+
+  int index(WidgetTester tester) =>
+      tester.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+
+  // Opens the More sheet and picks [label] from it.
+  Future<void> pickFromMore(WidgetTester tester, String label) async {
+    await tester.tap(nav('More'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(nav(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  testWidgets('phone nav names four tabs and keeps the rest behind More', (
     tester,
   ) async {
-    // The bottom bar is icon-only, so the destination name exists nowhere on
-    // screen. Without these labels it is seven unnamed buttons under TalkBack.
-    final semantics = tester.ensureSemantics();
     sizePhone(tester);
-
     await tester.pumpWidget(const MaterialApp(home: AppShell()));
     await tester.pump();
 
-    for (final name in const [
-      'Home',
-      'Library',
-      'Play next',
-      'Cull',
-      'Storage',
-      'Logs',
-      'Settings',
-    ]) {
-      expect(find.bySemanticsLabel(name), findsWidgets, reason: name);
+    for (final name in const ['Home', 'Library', 'Play next', 'Cull', 'More']) {
+      expect(nav(name), findsOneWidget, reason: name);
     }
-    semantics.dispose();
+    expect(nav('Storage'), findsNothing);
+
+    for (final (name, i) in const [('Storage', 4), ('Logs', 5), ('Settings', 6)]) {
+      await pickFromMore(tester, name);
+      expect(index(tester), i);
+    }
   });
 
-  testWidgets('gaming mode drops the maintenance destinations', (tester) async {
-    final semantics = tester.ensureSemantics();
+  testWidgets('Back closes what is open in a tab, then goes Home, then leaves', (
+    tester,
+  ) async {
+    sizePhone(tester);
+    await tester.pumpWidget(const MaterialApp(home: AppShell()));
+    await tester.pump();
+    bool leaves() => (tester.widget(find.byWidgetPredicate((w) => w is PopScope).first)
+            as PopScope)
+        .canPop;
+    expect(leaves(), isTrue);
+
+    await pickFromMore(tester, 'Storage');
+    expect(leaves(), isFalse);
+
+    var open = true;
+    final own = shellTabBack[kStorageDest];
+    shellTabBack[kStorageDest] = () {
+      final was = open;
+      open = false;
+      return was;
+    };
+    addTearDown(() => own == null
+        ? shellTabBack.remove(kStorageDest)
+        : shellTabBack[kStorageDest] = own);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(index(tester), kStorageDest);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(index(tester), 0);
+    expect(leaves(), isTrue);
+  });
+
+  testWidgets('gaming mode shows its four tabs without More', (tester) async {
     sizePhone(tester);
 
     await tester.pumpWidget(const MaterialApp(home: AppShell()));
@@ -79,12 +120,11 @@ void main() {
     await tester.pump();
 
     for (final name in const ['Home', 'Library', 'Play next', 'Settings']) {
-      expect(find.bySemanticsLabel(name), findsWidgets, reason: name);
+      expect(nav(name), findsOneWidget, reason: name);
     }
-    for (final name in const ['Cull', 'Storage', 'Logs']) {
-      expect(find.bySemanticsLabel(name), findsNothing, reason: name);
+    for (final name in const ['Cull', 'More']) {
+      expect(nav(name), findsNothing, reason: name);
     }
-    semantics.dispose();
   });
 
   testWidgets('a hidden tab is left behind, and returned to on the way back', (
@@ -94,10 +134,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AppShell()));
     await tester.pump();
 
-    // Tap Logs (index 5), a cleaning-only destination.
-    await tester.tap(find.byIcon(Icons.article_outlined));
+    // Cull (index 3) is a cleaning-only destination.
+    await tester.tap(nav('Cull'));
     await tester.pump();
-    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 5);
+    expect(index(tester), 3);
 
     appModeListenable.value = AppMode.gaming;
     await tester.pump();
@@ -105,7 +145,7 @@ void main() {
 
     appModeListenable.value = AppMode.cleaning;
     await tester.pump();
-    expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 5);
+    expect(index(tester), 3);
   });
 
   testWidgets('a settings change rebuilds the screens under the shell', (
@@ -127,7 +167,7 @@ void main() {
     expect(identical(before, after), isFalse);
   });
 
-  testWidgets('landscape phone shows the rail and drops the top title bar', (
+  testWidgets('landscape phone shows the rail and drops the page header', (
     tester,
   ) async {
     sizeLandscapePhone(tester);
@@ -135,8 +175,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('landscape_rail')), findsOneWidget);
-    // The tab-title strip belongs to the portrait layout; landscape drops it.
-    expect(find.byKey(const Key('top_title')), findsNothing);
+    expect(find.widgetWithText(PhoneHeader, 'Home'), findsNothing);
 
     // Nav still switches destinations from the rail (Library = index 1).
     await tester.tap(find.byTooltip('Library'));
@@ -155,7 +194,7 @@ void main() {
     expect(find.byType(AppShell), findsOneWidget);
   });
 
-  testWidgets('portrait phone keeps the top title and shows no rail', (
+  testWidgets('portrait phone shows the page header and no rail', (
     tester,
   ) async {
     sizePhone(tester);
@@ -163,7 +202,7 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('landscape_rail')), findsNothing);
-    expect(find.byKey(const Key('top_title')), findsOneWidget);
+    expect(find.widgetWithText(PhoneHeader, 'Home'), findsOneWidget);
   });
 
   void sizeDesktop(WidgetTester tester) {
@@ -191,7 +230,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(SideMenu), findsOneWidget);
-    expect(find.byKey(const Key('top_title')), findsNothing);
+    expect(find.byType(PhoneHeader), findsNothing);
   });
 
   testWidgets('Ctrl+B hides the menu, remembers it, and brings it back', (

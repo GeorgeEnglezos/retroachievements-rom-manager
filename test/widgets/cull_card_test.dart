@@ -393,9 +393,33 @@ void main() {
         onSearch: () {},
       )));
 
-      // Hero cover and the header thumbnail; nothing tiled beside them.
-      expect(find.byType(RaImage), findsNWidgets(2));
+      // The hero cover; nothing tiled beside it.
+      expect(find.byType(RaImage), findsOneWidget);
       expect(localPaths(tester), isEmpty);
+    });
+
+    testWidgets('a narrow card with no cover shows the game icon and its set',
+        (tester) async {
+      final rom = RomResult(
+          filePath: 'snes/delta.sfc', fileName: 'Delta Quest (USA).sfc')
+        ..status = RomStatus.supported
+        ..gameId = 6
+        ..gameTitle = 'Delta Quest'
+        ..imageIcon = '/Images/delta_icon.png'
+        ..achievementCount = 60
+        ..earnedAchievements = 21;
+      await tester.pumpWidget(_wrap(CullCard(
+        card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:6'),
+        onSearch: () {},
+      )));
+
+      expect(
+          tester.widget<RaImage>(find.byType(RaImage)).url,
+          endsWith('delta_icon.png'));
+      expect(find.text('21/60'), findsOneWidget);
+      expect(find.text('Search Google'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('the achievement readout sits beside the shots and still fits '

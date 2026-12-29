@@ -9,6 +9,7 @@ import 'package:rarm/services/console_map.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/services/ra_service.dart';
+import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/home_search.dart';
 import 'package:rarm/widgets/rom_list_view.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
@@ -31,6 +32,16 @@ GameEntry _matched(String dir) => GameEntry(
   ),
   progress: null,
 );
+
+// Polls until [finder] matches: a fixed delay is too short on a busy machine.
+// For use inside tester.runAsync, where the shared pumpUntilFound can't nest.
+// Gives up after about 10 seconds and leaves the failure to the next check.
+Future<void> _waitFor(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 500 && finder.evaluate().isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await tester.pump();
+  }
+}
 
 void main() {
   testWidgets('the dialog opened from a search hit carries the row actions', (
@@ -65,18 +76,16 @@ void main() {
             body: HomeSearch(
               store: PlaylistStore(),
               onPlaylistChanged: () async {},
-              idleActions: const [],
+              idle: (field) => field ?? const SizedBox.shrink(),
               library: lib,
-              child: const SizedBox.shrink(),
             ),
           ),
         ),
       );
       await tester.enterText(find.byType(TextField).first, 'Blahblah');
-      // Past the 300ms search debounce. pumpAndSettle is unusable here: the
-      // pending-search spinner never settles.
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await tester.pump();
+      // pumpAndSettle is unusable here: the pending-search spinner never
+      // settles.
+      await _waitFor(tester, find.byType(RomListView));
 
       // Scoped to the results: the search field holds the same string.
       await tester.tap(
@@ -85,8 +94,7 @@ void main() {
           matching: find.text('Blahblah'),
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await tester.pump();
+      await _waitFor(tester, find.text('Favorite'));
       await tester.pump(const Duration(milliseconds: 300)); // dialog transition
     });
 
@@ -124,27 +132,24 @@ void main() {
             body: HomeSearch(
               store: PlaylistStore(),
               onPlaylistChanged: () async {},
-              idleActions: const [],
+              idle: (field) => field ?? const SizedBox.shrink(),
               library: lib,
               header: (s) {
                 summary = s;
                 return const SizedBox.shrink();
               },
-              child: const SizedBox.shrink(),
             ),
           ),
         ),
       );
       expect(summary, isNull);
       await tester.enterText(find.byType(TextField).first, 'Blahblah');
-      await Future<void>.delayed(const Duration(milliseconds: 600));
-      await tester.pump();
+      await _waitFor(tester, find.byType(RomListView));
       expect(summary, '1 result for "Blahblah": 0 systems, 1 game');
 
       await tester.enterText(find.byType(TextField).at(1), 'beta');
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await tester.pump();
+      await _waitFor(tester, find.text('Not "beta"'));
     });
     expect(find.text('Not "beta"'), findsOneWidget);
     expect(find.text('Grouped list'), findsOneWidget);
@@ -183,20 +188,18 @@ void main() {
               body: HomeSearch(
                 store: PlaylistStore(),
                 onPlaylistChanged: () async {},
-                idleActions: const [],
+                idle: (field) => field ?? const SizedBox.shrink(),
                 idleTrailing: const [
                   SizedBox(key: tool, width: 300, height: 36),
                 ],
                 library: Library(baseDir: dataDir),
                 header: (_) => const SizedBox.shrink(),
-                child: const SizedBox.shrink(),
-              ),
+                ),
             ),
           ),
         );
         await tester.enterText(find.byType(TextField).first, 'Blahblah');
-        await Future<void>.delayed(const Duration(milliseconds: 600));
-        await tester.pump();
+        await _waitFor(tester, find.byType(RomListView));
       });
 
       expect(tester.takeException(), isNull);
@@ -208,4 +211,85 @@ void main() {
       expect(find.textContaining(ConsoleMap.nameFor(3)!), findsOneWidget);
     });
   }
+
+  testWidgets('phone: one field, then the exclude box, options and Back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dataDir = Directory.systemTemp.createTempSync('hs_phone');
+    addTearDown(() => dataDir.deleteSync(recursive: true));
+    Directory('${dataDir.path}/data/systems').createSync(recursive: true);
+    File('${dataDir.path}/data/systems/snes.json').writeAsStringSync(
+      jsonEncode(
+        SystemData(
+          systemId: 'snes',
+          systemPath: '${dataDir.path}/SNES',
+          games: [_matched('${dataDir.path}/SNES')],
+          dismissedDuplicatePairs: const {},
+          consoleId: 3,
+        ).toJson(),
+      ),
+    );
+
+    Future<void> settle() async {
+      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeSearch(
+              store: PlaylistStore(),
+              onPlaylistChanged: () async {},
+              library: Library(baseDir: dataDir),
+              idle: (field) =>
+                  ListView(children: [const Text('idle page'), field!]),
+            ),
+          ),
+        ),
+      );
+      final back = shellTabBack[kLibraryDest]!;
+      expect(back(), isFalse);
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      tester.testTextInput.enterText('Blahblah');
+      await _waitFor(tester, find.text('1 game found'));
+      await settle();
+      // The field moved to the top bar and kept the keyboard.
+      expect(find.text('idle page'), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(find.text('1 game found'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Exclude words'));
+      await settle();
+      expect(find.byType(TextField), findsNWidgets(2));
+      await tester.enterText(find.byType(TextField).at(1), 'usa');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _waitFor(tester, find.text('Nothing found for "Blahblah"'));
+      await settle();
+      expect(find.text('Not "usa"'), findsOneWidget);
+      expect(find.text('Nothing found for "Blahblah"'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Search options'));
+      await settle();
+      expect(find.text('Grouped list'), findsOneWidget);
+      await tester.tap(find.text('Flat list'));
+      await settle();
+      expect(find.text('Flat list'), findsNothing);
+
+      expect(back(), isTrue);
+      await settle();
+      expect(find.text('idle page'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+  });
 }

@@ -12,6 +12,7 @@ import '../services/settings_bus.dart';
 import '../widgets/bigpicture/couch_shelves.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../theme/ui_tokens.dart';
 import '../strings.dart';
 
@@ -78,14 +79,16 @@ class _RecommendationsScreenState extends State<RecommendationsScreen> {
               emptyMessage: PlayNextStrings.emptyMessage,
             );
           });
-    if (!context.hasSideMenuLayout) return Scaffold(body: body);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageHeader(
-          title: ShellStrings.navPlayNext,
-          subtitle: PlayNextStrings.subtitle,
-        ),
+        if (context.hasSideMenuLayout)
+          const PageHeader(
+            title: ShellStrings.navPlayNext,
+            subtitle: PlayNextStrings.subtitle,
+          )
+        else
+          const PhoneHeader(title: ShellStrings.navPlayNext),
         Expanded(child: body),
       ],
     );

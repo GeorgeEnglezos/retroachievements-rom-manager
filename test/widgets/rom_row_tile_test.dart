@@ -18,6 +18,7 @@ import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
 import 'package:rarm/widgets/rom_row_tile.dart';
 import 'package:rarm/widgets/row_display.dart';
+import 'package:rarm/widgets/ui/ui_checkbox.dart';
 import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -217,6 +218,49 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('phone row', () {
+    testWidgets('one line of tags, languages folded into +N, then the file', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, textScale: 1);
+      final r = rom('Neon Drift (Europe) (En,Fr,De,Es,It).chd')
+        ..gameTitle = 'Neon Drift'
+        ..achievementCount = 145;
+      await tester.pumpWidget(hostRom(r));
+      expect(find.text('EUR'), findsOneWidget);
+      expect(find.text('+5'), findsOneWidget);
+      expect(find.text('ENG'), findsNothing);
+      expect(find.text('0/145'), findsOneWidget);
+      expect(find.byType(UiCheckbox), findsNothing);
+      expect(tester.getSize(find.byType(RomRowTile)).height, 64);
+      final tag = tester.getCenter(find.text('EUR')).dy;
+      expect(tester.getCenter(find.text(r.fileName)).dy, closeTo(tag, 1));
+    });
+
+    testWidgets('an unfetched game says so once, where the count goes', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, textScale: 1);
+      await tester.pumpWidget(
+        hostRom(rom('Neon Drift (USA).chd', status: RomStatus.notFetched)),
+      );
+      expect(find.text('Not fetched'), findsOneWidget);
+      // No title yet: the bare name, with the whole file name under it.
+      expect(find.text('Neon Drift'), findsOneWidget);
+      expect(find.text('Neon Drift (USA).chd'), findsOneWidget);
+    });
+
+    testWidgets('Kiosk has no selection, so a long press opens the menu', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, textScale: 1);
+      await tester.pumpWidget(hostRom(rom('Neon Drift.chd')..gameId = 7));
+      await tester.longPress(find.byType(RomRowTile));
+      await tester.pumpAndSettle();
+      expect(find.text('Search Google'), findsOneWidget);
     });
   });
 

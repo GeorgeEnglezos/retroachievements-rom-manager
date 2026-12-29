@@ -15,8 +15,8 @@ import '../strings.dart';
 /// ponytail: self-loads on mount; there's no push from RA, so a just-earned
 /// achievement appears next time Home is opened. Fine for a read-only panel.
 class UnlockHistory extends StatefulWidget {
-  /// Fill the parent's height, scrolling inside the card (Home's side column
-  /// and the phone layout's fixed box). Off: sizes to content, capped.
+  /// Fill the parent's height, scrolling inside the card (Home's side column).
+  /// Off (phones): every unlock, scrolling with the page.
   final bool fillHeight;
 
   /// Test seam: skips the network and renders these directly.
@@ -66,18 +66,16 @@ class _UnlockHistoryState extends State<UnlockHistory> {
           } else {
             final list = ListView.separated(
               shrinkWrap: !widget.fillHeight,
+              physics: widget.fillHeight
+                  ? null
+                  : const NeverScrollableScrollPhysics(),
               padding: EdgeInsets.zero,
               itemCount: unlocks.length,
               separatorBuilder: (_, _) =>
                   Container(height: 1, color: ui.hairline),
               itemBuilder: (_, i) => _UnlockRow(unlock: unlocks[i]),
             );
-            body = widget.fillHeight
-                ? Expanded(child: list)
-                : ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 360),
-                    child: list,
-                  );
+            body = widget.fillHeight ? Expanded(child: list) : list;
           }
         }
         final card = Container(
@@ -86,7 +84,9 @@ class _UnlockHistoryState extends State<UnlockHistory> {
             border: Border.all(color: ui.hairline),
             borderRadius: ui.roundLg,
           ),
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+          padding: widget.fillHeight
+              ? const EdgeInsets.fromLTRB(18, 6, 18, 10)
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize:
@@ -117,7 +117,7 @@ class _UnlockRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.symmetric(vertical: context.hasSideMenuLayout ? 8 : 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

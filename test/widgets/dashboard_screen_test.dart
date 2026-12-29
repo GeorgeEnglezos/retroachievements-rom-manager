@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/screens/dashboard_screen.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/widgets/page_header.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Real IO under runAsync, as cull_screen_test.dart explains. Only the empty
@@ -40,10 +41,11 @@ void main() {
     expect(find.text('Your dashboard fills up as you play'), findsOneWidget);
   });
 
-  testWidgets('a phone keeps the shell title bar, no page header', (
+  testWidgets('a phone gets the phone header instead', (
     tester,
   ) async {
     await pumpHome(tester, const Size(400, 900));
     expect(find.byType(PageHeader), findsNothing);
+    expect(find.byType(PhoneHeader), findsOneWidget);
   });
 }

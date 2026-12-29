@@ -7,8 +7,10 @@ import 'package:path/path.dart' as p;
 import '../services/log_service.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_focusable.dart';
+import '../widgets/ui/ui_sheet.dart';
 import '../strings.dart';
 
 class LogsScreen extends StatefulWidget {
@@ -80,19 +82,6 @@ class _LogsScreenState extends State<LogsScreen> {
           RegExp(r'(\d{2})-(\d{2})-(\d{2})$'),
           (m) => LogsStrings.sessionTime(m[1], m[2], m[3]),
         );
-  }
-
-  Color _levelColor(LogLevel level, BuildContext context) {
-    switch (level) {
-      case LogLevel.debug:
-        return context.ui.muted;
-      case LogLevel.info:
-        return Theme.of(context).colorScheme.onSurfaceVariant;
-      case LogLevel.warning:
-        return context.ui.warning;
-      case LogLevel.error:
-        return Theme.of(context).colorScheme.error;
-    }
   }
 
   void _copy() {
@@ -173,12 +162,7 @@ class _LogsScreenState extends State<LogsScreen> {
             height: 44,
             selected: _selectedLogFile == null,
             onTap: _selectLive,
-            leading: Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                  color: Colors.green, shape: BoxShape.circle),
-            ),
+            leading: const _LiveDot(),
             label: LogsStrings.currentSession,
             trailing: Text(LogsStrings.live,
                 style: ui.body.copyWith(
@@ -246,9 +230,6 @@ class _LogsScreenState extends State<LogsScreen> {
       ]);
       body = _LiveView(
         entries: entries,
-        levelColor: (level) => _levelColor(level, context),
-        secondary: ui.muted,
-        wide: true,
       );
     } else {
       final content = _selectedLogContent;
@@ -257,7 +238,7 @@ class _LogsScreenState extends State<LogsScreen> {
           : LogsStrings.lineCount(content.trimRight().split('\n').length);
       body = _loadingFile
           ? const Center(child: CircularProgressIndicator())
-          : _FileView(content: content ?? '', secondary: ui.muted, wide: true);
+          : _FileView(content: content ?? '');
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -295,175 +276,210 @@ class _LogsScreenState extends State<LogsScreen> {
     );
   }
 
-  // A phone or narrow window: today's layout, the shell's tab bar above it.
-  Widget _narrow(BuildContext context) {
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
-    // The shell already shows the tab title on mobile; avoid a doubled header.
-    final wide = MediaQuery.sizeOf(context).width >= kBreakWide;
-
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: wide ? const Text(LogsStrings.title) : null,
-        actions: [
-          if (_selectedLogFile == null)
-            UiFocusZoom(
-              child: IconButton(
-                onPressed: LogService.clear,
-                icon: const Icon(Icons.delete_outline),
-                tooltip: LogsStrings.clearSessionTooltip,
+  // A phone or narrow window: the session picker under the header, then the
+  // open session's lines over the full width.
+  Widget _narrow(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhoneHeader(
+            title: LogsStrings.title,
+            actions: [
+              if (_selectedLogFile == null)
+                const PhoneIconButton(
+                  icon: Icons.delete_outline,
+                  size: 20,
+                  tooltip: LogsStrings.clearSessionTooltip,
+                  onPressed: LogService.clear,
+                ),
+              if (_selectedLogContent != null)
+                PhoneIconButton(
+                  icon: Icons.copy,
+                  size: 20,
+                  tooltip: LogsStrings.copyTooltip,
+                  onPressed: _copy,
+                ),
+              PhoneIconButton(
+                icon: Icons.refresh,
+                size: 20,
+                tooltip: LogsStrings.refreshTooltip,
+                onPressed: _refreshFileList,
               ),
-            ),
-          if (_selectedLogContent != null)
-            UiFocusZoom(
-              child: IconButton(
-                onPressed: _copy,
-                icon: const Icon(Icons.copy),
-                tooltip: LogsStrings.copyTooltip,
-              ),
-            ),
-          UiFocusZoom(
-            child: IconButton(
-              onPressed: _refreshFileList,
-              icon: const Icon(Icons.refresh),
-              tooltip: LogsStrings.refreshTooltip,
+            ],
+          ),
+          Expanded(
+            // Rebuild whenever LogService notifies (new entries / cleared).
+            child: ListenableBuilder(
+              listenable: LogService.instance,
+              builder: (context, _) =>
+                  _phoneSession(context.ui, LogService.entries),
             ),
           ),
         ],
-      ),
-      // Rebuild whenever LogService notifies (new entries / cleared).
-      body: ListenableBuilder(
-        listenable: LogService.instance,
-        builder: (context, _) {
-          final liveEntries = LogService.entries;
-          return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Left: file list
-                SizedBox(
-                  // Narrower sidebar on phones so the detail pane isn't squeezed.
-                  width: MediaQuery.sizeOf(context).width < kBreakCompact ? 120 : 200,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Live session entry
-                      _FileListTile(
-                        label: LogsStrings.currentSession,
-                        icon: Icons.circle,
-                        iconColor: Colors.greenAccent,
-                        selected: _selectedLogFile == null,
-                        onTap: _selectLive,
+      );
+
+  Widget _phoneSession(UiTokens ui, List<LogEntry> entries) {
+    final live = _selectedLogFile == null;
+    final content = _selectedLogContent;
+    int count(LogLevel level) => entries.where((e) => e.level == level).length;
+    final String? lines;
+    if (live) {
+      lines = entries.isEmpty
+          ? null
+          : LogsStrings.dayLines(
+              GameStrings.shortDate(entries.first.timestamp), entries.length);
+    } else {
+      lines = content == null || content.isEmpty
+          ? null
+          : LogsStrings.lineCount(content.trimRight().split('\n').length);
+    }
+    final muted = ui.body.copyWith(fontSize: 13, color: ui.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: ui.hairline)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SessionPicker(
+                label: live
+                    ? LogsStrings.currentSession
+                    : _friendlyName(_selectedLogFile!),
+                live: live,
+                onTap: _pickSession,
+              ),
+              if (lines != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: Text(lines, style: muted)),
+                    if (live)
+                      Text(
+                        [
+                          LogsStrings.errors(count(LogLevel.error)),
+                          LogsStrings.warnings(count(LogLevel.warning)),
+                        ].join(CommonStrings.listSep),
+                        style: muted,
                       ),
-                      const SizedBox(height: 4),
-                      const Divider(),
-                      const SizedBox(height: 4),
-                      if (_logFiles.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            LogsStrings.noSavedLogs,
-                            style: TextStyle(color: secondary, fontSize: 12),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: ListView.builder(
-                            itemCount: _logFiles.length,
-                            itemBuilder: (context, i) {
-                              final file = _logFiles[i];
-                              return _FileListTile(
-                                label: _friendlyName(file.path),
-                                icon: Icons.description_outlined,
-                                selected: _selectedLogFile == file.path,
-                                onTap: () => _selectFile(file),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(width: 16),
-                const VerticalDivider(),
-                const SizedBox(width: 16),
-
-                // Right: content
-                Expanded(
-                  child: _selectedLogFile == null
-                      ? _LiveView(
-                          entries: liveEntries,
-                          levelColor: (level) => _levelColor(level, context),
-                          secondary: secondary,
-                        )
-                      : _loadingFile
-                          ? const Center(child: CircularProgressIndicator())
-                          : _FileView(
-                              content: _selectedLogContent ?? '',
-                              secondary: secondary,
-                            ),
+                  ],
                 ),
               ],
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ColoredBox(
+            color: ui.surface,
+            child: live
+                ? _LiveView(entries: entries, phone: true)
+                : _loadingFile
+                    ? const Center(child: CircularProgressIndicator())
+                    : _FileView(content: content ?? '', phone: true),
+          ),
+        ),
+      ],
     );
   }
+
+  void _pickSession() => showUiSheet<void>(context, (context) {
+        void pick(VoidCallback open) {
+          Navigator.of(context).pop();
+          open();
+        }
+
+        final muted = context.ui.body.copyWith(color: context.ui.muted);
+        return UiSheet(
+          title: LogsStrings.sessions,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              UiActionRow(
+                icon: Icons.sensors,
+                label: LogsStrings.currentSession,
+                selected: _selectedLogFile == null,
+                onTap: () => pick(_selectLive),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(LogsStrings.savedSessions,
+                    style: muted.copyWith(fontSize: 13)),
+              ),
+              if (_logFiles.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Text(LogsStrings.noSavedLogs, style: muted),
+                ),
+              for (final file in _logFiles)
+                UiActionRow(
+                  icon: Icons.description_outlined,
+                  label: _friendlyName(file.path),
+                  selected: _selectedLogFile == file.path,
+                  onTap: () => pick(() => _selectFile(file)),
+                ),
+            ],
+          ),
+        );
+      });
 }
 
 // Sub-widgets
 
-class _FileListTile extends StatelessWidget {
+/// The phone's session field; a tap opens the list of sessions.
+class _SessionPicker extends StatelessWidget {
   final String label;
-  final IconData icon;
-  final Color? iconColor;
-  final bool selected;
+  final bool live;
   final VoidCallback onTap;
-
-  const _FileListTile({
-    required this.label,
-    required this.icon,
-    this.iconColor,
-    required this.selected,
-    required this.onTap,
-  });
+  const _SessionPicker(
+      {required this.label, required this.live, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textColor = scheme.onSurfaceVariant;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
+    final ui = context.ui;
+    return Semantics(
+      button: true,
       child: UiFocusZoom(
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: selected
-                  ? scheme.primary.withValues(alpha: 0.15)
-                  : Colors.transparent,
-              borderRadius: context.ui.roundSm,
-            ),
-            child: Row(
-              children: [
-                Icon(icon, size: 14, color: iconColor ?? textColor),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: selected ? scheme.primary : textColor,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+        child: Material(
+          color: ui.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: ui.roundMd,
+            side: BorderSide(color: ui.border, width: ui.borderWidth),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 44,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    if (live) ...[
+                      const _LiveDot(),
+                      const SizedBox(width: 10),
+                    ],
+                    Flexible(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              ui.body.copyWith(fontWeight: FontWeight.w600)),
                     ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    if (live) ...[
+                      const SizedBox(width: 10),
+                      Text(LogsStrings.live,
+                          style: ui.body.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: ui.accent)),
+                    ],
+                    const Spacer(),
+                    Icon(Icons.expand_more, size: 20, color: ui.muted),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -472,22 +488,27 @@ class _FileListTile extends StatelessWidget {
   }
 }
 
+class _LiveDot extends StatelessWidget {
+  const _LiveDot();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 8,
+        height: 8,
+        decoration:
+            const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
+      );
+}
+
 // HH:MM:SS.mmm with the date dropped, the time column of a wide log row.
 String _stamp(DateTime t) => t.toIso8601String().substring(11, 23);
 
 class _LiveView extends StatefulWidget {
   final List<LogEntry> entries;
-  final Color Function(LogLevel) levelColor;
-  final Color secondary;
-  // Wide: one row per line in columns (time, level, source: message).
-  final bool wide;
+  // Stacks each line's message under its time, level and source.
+  final bool phone;
 
-  const _LiveView({
-    required this.entries,
-    required this.levelColor,
-    required this.secondary,
-    this.wide = false,
-  });
+  const _LiveView({required this.entries, this.phone = false});
 
   @override
   State<_LiveView> createState() => _LiveViewState();
@@ -524,96 +545,115 @@ class _LiveViewState extends State<_LiveView> {
       return Center(
         child: Text(
           LogsStrings.noLogsYet,
-          style: TextStyle(color: widget.secondary),
+          style: context.ui.body.copyWith(color: context.ui.muted),
         ),
       );
     }
 
-    if (widget.wide) {
-      return SelectionArea(
-        child: ListView.builder(
-          controller: _scroll,
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          itemCount: widget.entries.length,
-          itemBuilder: (context, index) =>
-              _WideLogRow(entry: widget.entries[index]),
-        ),
-      );
-    }
-    return ListView.builder(
-      controller: _scroll,
-      itemCount: widget.entries.length,
-      itemBuilder: (context, index) {
-        final e = widget.entries[index];
-        final ts = e.timestamp
-            .toIso8601String()
-            .replaceRange(10, 11, ' ')
-            .substring(0, 23);
-        final color = widget.levelColor(e.level);
-
-        // One rich line that wraps instead of a horizontal Row of fixed-width
-        // fields, which overflowed on narrow/phone widths.
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: SelectableText.rich(
-            TextSpan(
-              style: context.ui.mono.copyWith(fontSize: 11),
-              children: [
-                TextSpan(text: LogsStrings.entryTime(ts), style: TextStyle(color: widget.secondary)),
-                TextSpan(
-                  text: LogsStrings.entryLevel(e.level.name.toUpperCase().padRight(5)),
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
-                ),
-                TextSpan(
-                  text: LogsStrings.entrySource(e.source),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
-                ),
-                TextSpan(text: e.message, style: TextStyle(color: color)),
-              ],
-            ),
-          ),
-        );
-      },
+    final entries = widget.entries;
+    return SelectionArea(
+      child: ListView.builder(
+        controller: _scroll,
+        padding: EdgeInsets.symmetric(vertical: widget.phone ? 0 : 12),
+        itemCount: entries.length + (widget.phone ? 1 : 0),
+        itemBuilder: (context, i) {
+          if (!widget.phone) return _WideLogRow(entry: entries[i]);
+          if (i < entries.length) return _PhoneLogRow(entry: entries[i]);
+          final ui = context.ui;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Text(LogsStrings.following,
+                style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
+          );
+        },
+      ),
     );
   }
 }
 
 class _FileView extends StatelessWidget {
   final String content;
-  final Color secondary;
-  final bool wide;
+  final bool phone;
 
-  const _FileView({
-    required this.content,
-    required this.secondary,
-    this.wide = false,
-  });
+  const _FileView({required this.content, this.phone = false});
 
   @override
   Widget build(BuildContext context) {
+    final ui = context.ui;
     if (content.isEmpty) {
       return Center(
         child: Text(
           LogsStrings.emptyLogFile,
-          style: TextStyle(color: secondary),
+          style: ui.body.copyWith(color: ui.muted),
         ),
       );
     }
 
-    if (wide) {
-      final ui = context.ui;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: SelectableText(
-          content,
-          style: ui.mono.copyWith(fontSize: 13, height: 21 / 13, color: ui.text),
-        ),
-      );
-    }
     return SingleChildScrollView(
+      padding: EdgeInsets.all(phone ? 16 : 24),
       child: SelectableText(
         content,
-        style: context.ui.mono.copyWith(fontSize: 11, color: secondary),
+        style: ui.mono.copyWith(fontSize: 13, height: 21 / 13, color: ui.text),
+      ),
+    );
+  }
+}
+
+String _levelName(LogLevel level) => level == LogLevel.warning
+    ? LogsStrings.warn
+    : level.name.toUpperCase();
+
+Color _levelColor(UiTokens ui, LogLevel level) => switch (level) {
+      LogLevel.debug => ui.muted,
+      LogLevel.info => ui.accent,
+      LogLevel.warning => ui.accent,
+      LogLevel.error => ui.danger,
+    };
+
+/// One live line on a phone: time, level and source in small print, the
+/// message under them over the full width.
+class _PhoneLogRow extends StatelessWidget {
+  final LogEntry entry;
+  const _PhoneLogRow({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final level = entry.level;
+    final small =
+        ui.mono.copyWith(fontSize: 12, height: 16 / 12, color: ui.muted);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: level == LogLevel.warning || level == LogLevel.error
+            ? ui.surfaceAlt
+            : null,
+        border: Border(bottom: BorderSide(color: ui.hairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(_stamp(entry.timestamp).substring(0, 8), style: small),
+              const SizedBox(width: 8),
+              Text(_levelName(level),
+                  style: small.copyWith(
+                      color: _levelColor(ui, level),
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(entry.source,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(entry.message,
+              style: ui.body.copyWith(fontSize: 13, height: 18 / 13)),
+        ],
       ),
     );
   }
@@ -631,12 +671,8 @@ class _WideLogRow extends StatelessWidget {
     final ui = context.ui;
     final level = entry.level;
     final flagged = level == LogLevel.warning || level == LogLevel.error;
-    final color = switch (level) {
-      LogLevel.debug => ui.muted,
-      LogLevel.info => ui.text,
-      LogLevel.warning => ui.accent,
-      LogLevel.error => ui.danger,
-    };
+    final color =
+        level == LogLevel.info ? ui.text : _levelColor(ui, level);
     final style = ui.mono.copyWith(fontSize: 13, height: 21 / 13, color: color);
     return Container(
       color: flagged ? ui.surfaceAlt : null,
@@ -649,9 +685,7 @@ class _WideLogRow extends StatelessWidget {
           SizedBox(
             width: 48,
             child: Text(
-              level == LogLevel.warning
-                  ? LogsStrings.warn
-                  : level.name.toUpperCase(),
+              _levelName(level),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.clip,

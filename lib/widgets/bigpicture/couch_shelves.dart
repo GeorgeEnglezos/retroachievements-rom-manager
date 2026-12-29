@@ -4,9 +4,11 @@ import '../../models/folder_stats.dart' show groupedCount;
 import '../../models/rom_result.dart';
 import '../../services/couch_rows.dart';
 import '../../theme/ui_tokens.dart';
-import '../folder_card.dart' show ConsoleLogo;
+import '../folder_card.dart' show ConsoleLogo, ConsoleLogoPlate;
+import '../phone_header.dart' show PhoneGroupTitle;
 import '../rom_thumb.dart';
 import '../ui/console_card.dart';
+import '../ui/ui_card.dart';
 import '../ui/ui_focusable.dart';
 import '../../strings.dart';
 
@@ -19,7 +21,8 @@ const int _overallIndex = -1;
 
 /// The Play next tab: a grid of console folders (plus an "All consoles" tile)
 /// on the left; activating one (left-click / Enter / controller A) lists its
-/// top games on the right. "All consoles" is picked to start with. Games
+/// top games on the right. A phone slides the consoles along the top and gives
+/// the list the full width. "All consoles" is picked to start with. Games
 /// arrive already sorted (see [playNextRows]).
 class ConsoleBrowser extends StatefulWidget {
   final List<CouchRow> rows;
@@ -56,6 +59,7 @@ class _ConsoleBrowserState extends State<ConsoleBrowser> {
   @override
   Widget build(BuildContext context) {
     if (widget.rows.isEmpty) return CouchEmpty(message: widget.emptyMessage);
+    if (!context.hasSideMenuLayout) return _phone();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -68,14 +72,77 @@ class _ConsoleBrowserState extends State<ConsoleBrowser> {
     );
   }
 
+  // The tiles in order: "All consoles", then one per console.
+  int get _tileCount => widget.rows.length + 1;
+
+  _ConsoleTile _tile(int i) {
+    final index = i == 0 ? _overallIndex : i - 1;
+    final row = i == 0 ? widget.overall : widget.rows[index];
+    return _ConsoleTile(
+      // Already the Library tile's label (see loadMatchedGames).
+      name: row.title,
+      consoleId: i == 0 || row.games.isEmpty ? null : row.games.first.consoleId,
+      icon: i == 0
+          ? Icons.grid_view
+          // Games no known console claims sit under a folder glyph.
+          : row.title == PlayNextRowStrings.other
+              ? Icons.folder_outlined
+              : null,
+      gameCount: row.games.length,
+      selected: _selected == index,
+      onSelect: () => setState(() => _selected = index),
+    );
+  }
+
+  Widget _phone() {
+    final ui = context.ui;
+    final row = _selectedRow;
+    // The name's two lines and the count grow with the system's text size.
+    final tileHeight = 68 + MediaQuery.textScalerOf(context).scale(48);
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: tileHeight + 16,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              itemCount: _tileCount,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) => SizedBox(width: 104, child: _tile(i)),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: PhoneGroupTitle(row.title,
+              note: PlayNextStrings.topByPlayers(_maxGames)),
+        ),
+        SliverList.builder(
+          itemCount: row.games.length.clamp(0, _maxGames),
+          itemBuilder: (_, i) => _GameRow(
+              rank: i + 1, rom: row.games[i], onOpen: widget.onOpen),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              PlayNextStrings.footnote,
+              style: ui.body.copyWith(
+                  fontSize: 13, height: 18 / 13, color: ui.muted),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _grid() {
     final ui = context.ui;
-    final wide = context.hasSideMenuLayout;
     return CustomScrollView(
       clipBehavior: Clip.none,
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(wide ? 29 : 16, 20, wide ? 24 : 16, 0),
+          padding: const EdgeInsets.fromLTRB(29, 20, 24, 0),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 140,
@@ -83,40 +150,12 @@ class _ConsoleBrowserState extends State<ConsoleBrowser> {
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
             ),
-            // One extra leading tile: "All consoles".
-            itemCount: widget.rows.length + 1,
-            itemBuilder: (_, i) {
-              if (i == 0) {
-                return _ConsoleTile(
-                  name: widget.overall.title,
-                  icon: Icons.grid_view,
-                  gameCount: widget.overall.games.length,
-                  selected: _selected == _overallIndex,
-                  onSelect: () => setState(() => _selected = _overallIndex),
-                );
-              }
-              final idx = i - 1;
-              final row = widget.rows[idx];
-              final consoleId = row.games.isEmpty
-                  ? null
-                  : row.games.first.consoleId;
-              return _ConsoleTile(
-                // Already the Library tile's label (see loadMatchedGames).
-                name: row.title,
-                consoleId: consoleId,
-                // Games no known console claims sit under a folder glyph.
-                icon: row.title == PlayNextRowStrings.other
-                    ? Icons.folder_outlined
-                    : null,
-                gameCount: row.games.length,
-                selected: idx == _selected,
-                onSelect: () => setState(() => _selected = idx),
-              );
-            },
+            itemCount: _tileCount,
+            itemBuilder: (_, i) => _tile(i),
           ),
         ),
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(wide ? 29 : 16, 16, wide ? 24 : 16, 20),
+          padding: const EdgeInsets.fromLTRB(29, 16, 24, 20),
           sliver: SliverToBoxAdapter(
             child: Text(
               PlayNextStrings.footnote,
@@ -150,7 +189,62 @@ class _ConsoleTile extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      context.hasSideMenuLayout ? _desktop(context) : _phone(context);
+
+  // On the page's own colours: a row of white cards glares on a dark theme.
+  Widget _phone(BuildContext context) {
+    final ui = context.ui;
+    return Semantics(
+      selected: selected,
+      child: Container(
+        foregroundDecoration: selected
+            ? BoxDecoration(
+                borderRadius: ui.roundLg,
+                border: Border.all(color: ui.primary, width: 2),
+              )
+            : null,
+        child: UiCard(
+        onTap: onSelect,
+        flourish: FocusFlourish.none,
+        borderColor: ui.hairline,
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 42,
+              child: Center(
+                child: icon != null
+                    ? Icon(icon, size: 28, color: ui.text)
+                    : ConsoleLogoPlate(
+                        consoleId: consoleId, width: 84, height: 42),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Expanded(
+              child: Text(
+                name,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: ui.body.copyWith(
+                    fontSize: 13, height: 16 / 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+            Text(
+              PlayNextStrings.gameCount(groupedCount(gameCount), gameCount),
+              maxLines: 1,
+              style: ui.body.copyWith(
+                  fontSize: 12, height: 16 / 12, color: ui.muted),
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+
+  Widget _desktop(BuildContext context) {
     final ui = context.ui;
     return Container(
       foregroundDecoration: selected
@@ -229,9 +323,7 @@ class _GamesPanel extends StatelessWidget {
         color: ui.surface,
         border: Border(left: BorderSide(color: ui.hairline)),
       ),
-      padding: context.hasSideMenuLayout
-          ? const EdgeInsets.fromLTRB(24, 20, 24, 0)
-          : const EdgeInsets.fromLTRB(12, 16, 12, 0),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -281,6 +373,7 @@ class _GameRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final players = rom.numPlayersCasual ?? 0;
+    final phone = !context.hasSideMenuLayout;
     void open() => onOpen(rom);
     return UiFocusable(
       onPressed: open,
@@ -291,95 +384,76 @@ class _GameRow extends StatelessWidget {
         child: InkWell(
           onTap: open,
           borderRadius: ui.roundMd,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // A phone's narrow panel drops the rank and puts the players
-              // under the console.
-              final compact = box.maxWidth < 320;
-              return SizedBox(
-                height: 56,
-                child: Row(
-                  children: [
-                    if (!compact) ...[
-                      SizedBox(
-                        width: 20,
-                        child: Text(
-                          '$rank',
-                          textAlign: TextAlign.right,
-                          style: ui.mono.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: ui.muted,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: RomThumb(rom: rom, size: 48, raArt: rom.thumbArt),
+          child: Container(
+            height: phone ? 60 : 56,
+            padding: EdgeInsets.symmetric(horizontal: phone ? 16 : 0),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  child: Text(
+                    '$rank',
+                    textAlign: TextAlign.right,
+                    style: ui.mono.copyWith(
+                      fontSize: phone ? 13 : null,
+                      fontWeight: FontWeight.w700,
+                      color: ui.muted,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            rom.gameTitle ?? rom.fileName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: ui.body.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (rom.consoleName != null)
-                            Text(
-                              rom.consoleName!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.body.copyWith(
-                                fontSize: 13,
-                                color: ui.muted,
-                              ),
-                            ),
-                          if (compact && players > 0)
-                            Text(
-                              HomeStrings.players(groupedCount(players)),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.mono.copyWith(
-                                fontSize: 12,
-                                color: ui.muted,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (!compact && players > 0) ...[
-                      const SizedBox(width: 12),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: groupedCount(players),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const TextSpan(text: ' '),
-                            TextSpan(
-                              text: PlayNextStrings.players,
-                              style: TextStyle(color: ui.muted),
-                            ),
-                          ],
-                        ),
-                        style: ui.mono,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
-              );
-            },
+                const SizedBox(width: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: RomThumb(
+                      rom: rom, size: phone ? 44 : 48, raArt: rom.thumbArt),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        rom.gameTitle ?? rom.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      if (rom.consoleName != null)
+                        Text(
+                          rom.consoleName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              ui.body.copyWith(fontSize: 13, color: ui.muted),
+                        ),
+                    ],
+                  ),
+                ),
+                if (players > 0) ...[
+                  const SizedBox(width: 12),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: groupedCount(players),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        // A phone stacks the word under the number.
+                        TextSpan(text: phone ? '\n' : ' '),
+                        TextSpan(
+                          text: PlayNextStrings.players,
+                          style: TextStyle(
+                              fontSize: phone ? 12 : null, color: ui.muted),
+                        ),
+                      ],
+                    ),
+                    textAlign: TextAlign.right,
+                    style: ui.mono.copyWith(fontSize: phone ? 13 : null),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

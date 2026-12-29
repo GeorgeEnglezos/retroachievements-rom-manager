@@ -1,28 +1,34 @@
 import 'package:flutter/material.dart';
 import '../services/app_theme.dart';
+import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_focusable.dart';
 
 /// A grid of swatch cards, one per [AppTheme]; tapping one saves it and the
 /// app repaints. Five across on a wide card, fewer as it narrows, never under
-/// two. Used by both Settings and the setup wizard.
+/// two; a phone packs at least three smaller ones. Used by both Settings and the setup wizard.
 class ThemePicker extends StatelessWidget {
   const ThemePicker({super.key});
 
-  static const _gap = 12.0;
-  static const _minCard = 200.0;
-
   @override
   Widget build(BuildContext context) {
+    final compact = !context.hasSideMenuLayout;
+    final gap = compact ? 8.0 : 12.0;
+    final minCard = compact ? 130.0 : 200.0;
     return ValueListenableBuilder<AppTheme>(
       valueListenable: appThemeListenable,
       builder: (context, current, _) => LayoutBuilder(
         builder: (context, c) {
-          final columns = ((c.maxWidth + _gap) ~/ (_minCard + _gap)).clamp(2, 5);
-          final width = (c.maxWidth - _gap * (columns - 1)) / columns;
+          final columns = ((c.maxWidth + gap) ~/ (minCard + gap)).clamp(
+            compact ? 3 : 2,
+            compact ? 6 : 5,
+          );
+          // Floored, so rounding never pushes the last card to a new row.
+          final width = ((c.maxWidth - gap * (columns - 1)) / columns)
+              .floorToDouble();
           return Wrap(
-            spacing: _gap,
-            runSpacing: _gap,
+            spacing: gap,
+            runSpacing: gap,
             children: [
               for (final theme in AppTheme.values)
                 SizedBox(
@@ -31,6 +37,7 @@ class ThemePicker extends StatelessWidget {
                     key: ValueKey(theme),
                     theme: theme,
                     selected: theme == current,
+                    compact: compact,
                     onTap: () => appThemeListenable.save(theme),
                   ),
                 ),
@@ -50,11 +57,15 @@ class ThemeSwatch extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// The phone form: smaller, the name on up to two lines.
+  final bool compact;
+
   const ThemeSwatch({
     super.key,
     required this.theme,
     required this.selected,
     required this.onTap,
+    this.compact = false,
   });
 
   /// The console palettes show their stripe; the redesign palettes, which set
@@ -87,6 +98,11 @@ class ThemeSwatch extends StatelessWidget {
             decoration: BoxDecoration(
               color: ui.surface,
               borderRadius: ui.roundLg,
+            ),
+            // Over the child, so the selected card's thicker outline does not
+            // make it taller than its neighbours.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: ui.roundLg,
               border: Border.all(
                 color: selected ? ui.text : ui.border,
                 width: selected ? 2 : ui.borderWidth,
@@ -96,17 +112,17 @@ class ThemeSwatch extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  height: 46,
+                  height: compact ? 40 : 46,
                   color: t.background,
                   child: Row(
                     children: [
-                      Container(width: 18, color: band),
-                      const SizedBox(width: 4),
+                      Container(width: compact ? 8 : 18, color: band),
+                      SizedBox(width: compact ? 6 : 4),
                       for (final c in dotsFor(t))
                         Container(
-                          width: 12,
-                          height: 12,
-                          margin: const EdgeInsets.only(left: 6),
+                          width: compact ? 9 : 12,
+                          height: compact ? 9 : 12,
+                          margin: EdgeInsets.only(left: compact ? 5 : 6),
                           decoration:
                               BoxDecoration(color: c, shape: BoxShape.circle),
                         ),
@@ -114,8 +130,8 @@ class ThemeSwatch extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  height: compact ? 36 : 32,
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 9),
                   decoration: BoxDecoration(
                     border: Border(top: BorderSide(color: ui.hairline)),
                   ),
@@ -123,17 +139,22 @@ class ThemeSwatch extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          theme.label,
-                          maxLines: 1,
+                          compact
+                              ? ThemeStrings.breakable(theme.label)
+                              : theme.label,
+                          maxLines: compact ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: ui.body.copyWith(
-                            fontSize: 13,
+                            fontSize: compact ? 12 : 13,
+                            letterSpacing: compact ? 0 : null,
+                            height: compact ? 14 / 12 : null,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
                       ),
-                      if (selected) Icon(Icons.check, size: 14, color: ui.text),
+                      if (selected && !compact)
+                        Icon(Icons.check, size: 14, color: ui.text),
                     ],
                   ),
                 ),

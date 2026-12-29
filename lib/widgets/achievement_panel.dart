@@ -10,6 +10,7 @@ import 'ui/ui_badge.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_segmented.dart';
+import 'ui/ui_sheet.dart';
 
 /// The label for a marked RetroAchievements type, or null for a standard
 /// achievement. RA marks the achievements that finish a game as `progression`
@@ -48,15 +49,10 @@ class AchievementPanel extends StatefulWidget {
   final List<Achievement> achievements;
   final int? players;
 
-  /// Start on the list: a grid tile names itself only in a hover tooltip,
-  /// which a touch screen cannot show.
-  final bool startAsList;
-
   const AchievementPanel({
     super.key,
     required this.achievements,
     required this.players,
-    this.startAsList = false,
   });
 
   @override
@@ -64,13 +60,14 @@ class AchievementPanel extends StatefulWidget {
 }
 
 class _AchievementPanelState extends State<AchievementPanel> {
-  late bool _list = widget.startAsList;
+  bool _list = false;
   bool _showAll = false;
   Achievement? _selected;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = MediaQuery.sizeOf(context).width < kBreakCompact;
     final all = widget.achievements;
     final preview = previewAchievements(all);
     final shown = _showAll
@@ -81,6 +78,7 @@ class _AchievementPanelState extends State<AchievementPanel> {
         ? GameStrings.earnedShown(preview.earnedShown, earned)
         : GameStrings.earnedOfTotal(earned, all.length);
     final selected = _selected;
+    final muted = ui.body.copyWith(color: ui.muted);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,12 +95,14 @@ class _AchievementPanelState extends State<AchievementPanel> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                note,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui.body.copyWith(color: ui.muted),
-              ),
+              child: phone
+                  ? const SizedBox()
+                  : Text(
+                      note,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: muted,
+                    ),
             ),
             UiSegmented<bool>(
               value: _list,
@@ -114,9 +114,17 @@ class _AchievementPanelState extends State<AchievementPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        if (phone)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              GameStrings.shownTapOne(shown.length, all.length),
+              style: muted.copyWith(fontSize: 13),
+            ),
+          ),
+        SizedBox(height: phone ? 8 : 10),
         const _Legend(),
-        const SizedBox(height: 16),
+        SizedBox(height: phone ? 12 : 16),
         if (_list)
           Column(
             children: [
@@ -128,18 +136,22 @@ class _AchievementPanelState extends State<AchievementPanel> {
           LayoutBuilder(
             builder: (context, c) {
               // Whole columns fill the width edge to edge, as on the board.
-              const tile = AchievementBadge.extent;
+              // A phone always gets six, sized to fit.
+              final tile = phone
+                  ? ((c.maxWidth - 5 * 8) / 6).floorToDouble()
+                  : AchievementBadge.extent;
               final cols = ((c.maxWidth + 8) / (tile + 8)).floor().clamp(1, 99);
               final gap = cols == 1
                   ? 0.0
                   : (c.maxWidth - cols * tile) / (cols - 1);
               return Wrap(
                 spacing: gap,
-                runSpacing: 14,
+                runSpacing: phone ? 8 : 14,
                 children: [
                   for (final a in shown)
                     AchievementBadge(
                       achievement: a,
+                      size: tile,
                       selected: identical(a, selected),
                       onTap: () => _select(a),
                     ),
@@ -151,7 +163,14 @@ class _AchievementPanelState extends State<AchievementPanel> {
           const SizedBox(height: 20),
           _AchievementCard(achievement: selected, players: widget.players),
         ],
-        if (preview.truncated && !_showAll) ...[
+        if (preview.truncated && !_showAll && phone) ...[
+          const SizedBox(height: 12),
+          UiButton(
+            variant: UiButtonVariant.secondary,
+            label: GameStrings.showAll(all.length),
+            onPressed: () => setState(() => _showAll = true),
+          ),
+        ] else if (preview.truncated && !_showAll) ...[
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.only(top: 16),
@@ -183,8 +202,28 @@ class _AchievementPanelState extends State<AchievementPanel> {
     );
   }
 
-  void _select(Achievement a) =>
-      setState(() => _selected = identical(_selected, a) ? null : a);
+  // A phone shows the card in a sheet: under the grid it would open out of
+  // sight.
+  void _select(Achievement a) {
+    if (MediaQuery.sizeOf(context).width < kBreakCompact) {
+      showUiSheet<void>(
+        context,
+        (_) => UiSheet(
+          title: a.title,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: _AchievementCard(
+              achievement: a,
+              players: widget.players,
+              titled: false,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _selected = identical(_selected, a) ? null : a);
+  }
 }
 
 class _Legend extends StatelessWidget {
@@ -230,6 +269,7 @@ class AchievementBadge extends StatelessWidget {
   final VoidCallback onTap;
 
   /// The tile's square, ring included.
+  final double size;
   static const extent = 72.0;
 
   const AchievementBadge({
@@ -237,6 +277,7 @@ class AchievementBadge extends StatelessWidget {
     required this.achievement,
     required this.selected,
     required this.onTap,
+    this.size = extent,
   });
 
   @override
@@ -250,8 +291,9 @@ class AchievementBadge extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: SizedBox.square(
-            dimension: extent,
-            child: Center(child: _RingedBadge(a, size: 64, halo: selected)),
+            dimension: size,
+            child:
+                Center(child: _RingedBadge(a, size: size - 8, halo: selected)),
           ),
         ),
       ),
@@ -423,7 +465,14 @@ class _AchievementCard extends StatelessWidget {
   final Achievement achievement;
   final int? players;
 
-  const _AchievementCard({required this.achievement, required this.players});
+  /// Off where the frame around it already names the achievement.
+  final bool titled;
+
+  const _AchievementCard({
+    required this.achievement,
+    required this.players,
+    this.titled = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -459,18 +508,19 @@ class _AchievementCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Flexible(
-                      child: Text(
-                        a.title,
-                        style: ui.body.copyWith(
-                          fontSize: 17,
-                          height: 22 / 17,
-                          fontWeight: FontWeight.w600,
+                    if (titled)
+                      Flexible(
+                        child: Text(
+                          a.title,
+                          style: ui.body.copyWith(
+                            fontSize: 17,
+                            height: 22 / 17,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
                     if (type != null) ...[
-                      const SizedBox(width: 10),
+                      if (titled) const SizedBox(width: 10),
                       Text(
                         type,
                         style: ui.body.copyWith(

@@ -96,6 +96,31 @@ List<Widget> tagBadges(String fileName) => playView.fileTags
     ? [for (final tag in romTags(fileName)) RomTagBadge(tag: tag)]
     : const [];
 
+/// A phone row's tag chips: the first two, then "+N" for the rest. Languages
+/// come last, so a disc in six of them reads "EUR +5".
+List<Widget> phoneTagBadges(String fileName, UiTokens ui) {
+  if (!playView.fileTags) return const [];
+  final tags = romTags(fileName);
+  final main = tags.where((t) => t.kind != RomTagKind.language).toList();
+  final shown = (main.isEmpty ? tags : main).take(2).toList();
+  final rest = tags.length - shown.length;
+  return [
+    for (final tag in shown) RomTagBadge(tag: tag),
+    if (rest > 0) UiBadge(label: GameStrings.moreTags(rest), color: ui.accent),
+  ];
+}
+
+/// The tag a phone cover wears: the first one, unless it is a language or the
+/// region most files have anyway (USA).
+RomTag? coverTag(String fileName) {
+  final first = playView.fileTags ? romTags(fileName).firstOrNull : null;
+  return first == null ||
+          first.label == RomTagStrings.usa ||
+          first.kind == RomTagKind.language
+      ? null
+      : first;
+}
+
 /// The fetch status line under a ROM, or null where there is none to report:
 /// the error message for errors, the plain status label otherwise.
 String? romStatusText(RomResult rom) => switch (rom.status) {
@@ -122,7 +147,13 @@ class RomMoreButton extends StatelessWidget {
       onOpen(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
     }
 
-    final size = filled ? 26.0 : 28.0;
+    // A row's button on a phone is a thumb target.
+    final thumb = !filled && !context.hasSideMenuLayout;
+    final width = filled
+        ? 26.0
+        : thumb
+        ? 36.0
+        : 28.0;
     return Tooltip(
       message: FolderStrings.gameActions,
       child: UiFocusable(
@@ -132,14 +163,14 @@ class RomMoreButton extends StatelessWidget {
         child: GestureDetector(
           onTap: open,
           child: Container(
-            width: size,
-            height: size,
+            width: width,
+            height: thumb ? 44 : width,
             decoration: BoxDecoration(
               color: filled ? ui.primary : null,
               borderRadius: BorderRadius.circular(5),
             ),
             child: Icon(Icons.more_horiz,
-                size: 16, color: filled ? ui.onPrimary : ui.muted),
+                size: thumb ? 18 : 16, color: filled ? ui.onPrimary : ui.muted),
           ),
         ),
       ),

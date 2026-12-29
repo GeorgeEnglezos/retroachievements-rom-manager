@@ -18,6 +18,7 @@ import '../widgets/filter_panel.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/page_back_crumb.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/playlist_toolbar.dart';
 import '../widgets/side_menu_frame.dart';
 import '../widgets/rom_list_view.dart';
@@ -48,6 +49,8 @@ class _PlaylistViewState extends State<PlaylistView> {
 
   bool _loading = true;
   bool _grouped = false;
+  // Keeps the toolbar, and the sheet it may have open, across a rotation.
+  final _toolbarKey = GlobalKey();
   final List<RomResult> _roms = [];
   RomFilter _filter = const RomFilter();
   List<Playlist> _allPlaylists = [];
@@ -195,6 +198,9 @@ class _PlaylistViewState extends State<PlaylistView> {
         : Column(
             children: [
               PlaylistToolbar(
+                key: _toolbarKey,
+                shown: gameCount([for (final r in visible) r.filePath]),
+                total: gameCount([for (final r in _roms) r.filePath]),
                 filter: _filter,
                 availableGenres: _availableGenres,
                 availableTags: _availableTags,
@@ -234,9 +240,31 @@ class _PlaylistViewState extends State<PlaylistView> {
             ],
           );
     if (!wide) {
+      final games = gameCount([for (final r in visible) r.filePath]);
+      final size = formatBytes(
+          visible.fold(0, (sum, r) => sum + (r.fileSize ?? 0)));
       return Scaffold(
-        appBar: AppBar(title: Text(widget.playlistName)),
-        body: body,
+        backgroundColor: context.ui.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              PhoneHeader(
+                title: widget.playlistName,
+                eyebrow: _loading
+                    ? null
+                    : visible.length < _roms.length
+                    ? FolderStrings.shownSummary(
+                        games,
+                        gameCount([for (final r in _roms) r.filePath]),
+                        size,
+                      )
+                    : FolderStrings.groupSummary(games, size),
+                onBack: () => Navigator.of(context).maybePop(),
+              ),
+              Expanded(child: body),
+            ],
+          ),
+        ),
       );
     }
     return Scaffold(

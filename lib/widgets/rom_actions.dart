@@ -42,7 +42,8 @@ Widget romStatusIcon(RomResult rom) => switch (rom.status) {
     height: 24,
     child: CircularProgressIndicator(strokeWidth: 2),
   ),
-  RomStatus.supported => const Icon(Icons.check_circle, color: Colors.green),
+  // Neutral on purpose: a green check in place of a cover read as "done".
+  RomStatus.supported => const Icon(Icons.image_outlined, color: Colors.grey),
   RomStatus.unsupported => const Icon(Icons.cancel, color: Colors.red),
   RomStatus.unsupportedFormat => const Icon(
     Icons.warning_amber,

@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/services/rom_filter.dart';
 import 'package:rarm/widgets/filter_panel.dart';
 
+import '../support/fixtures.dart';
+
 void main() {
   Widget host({
     RomFilter filter = const RomFilter(),
@@ -24,6 +26,7 @@ void main() {
   testWidgets('offers the five status choices, each adding to the filter', (
     tester,
   ) async {
+    useDesktopViewport(tester);
     RomFilter? got;
     await tester.pumpWidget(
       host(
@@ -46,6 +49,7 @@ void main() {
   });
 
   testWidgets('shows the count beside each option', (tester) async {
+    useDesktopViewport(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -72,6 +76,7 @@ void main() {
   });
 
   testWidgets('tapping a genre chip toggles that genre', (tester) async {
+    useDesktopViewport(tester);
     RomFilter? got;
     await tester.pumpWidget(host(onChanged: (f) => got = f));
     await tester.tap(find.text('Action'));
@@ -81,17 +86,45 @@ void main() {
   testWidgets('progress section hidden when showProgress is false', (
     tester,
   ) async {
+    useDesktopViewport(tester);
     await tester.pumpWidget(host(showProgress: false));
     expect(find.text('Not started'), findsNothing);
   });
 
   testWidgets('selecting playlist "only" adds an include id', (tester) async {
+    useDesktopViewport(tester);
     RomFilter? got;
     await tester.pumpWidget(host(onChanged: (f) => got = f));
     await tester.tap(find.text('Show all'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Only').last);
     await tester.pumpAndSettle();
+    expect(got?.includePlaylistIds, {'fav'});
+  });
+
+  testWidgets('phone rows are thumb sized and a playlist is one tap away', (
+    tester,
+  ) async {
+    usePhoneViewport(tester, textScale: 1);
+    RomFilter? got;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FilterPanel(
+              filter: const RomFilter(),
+              availableGenres: const ['Action'],
+              showProgress: true,
+              playlists: const [(id: 'fav', name: 'Favorites')],
+              onChanged: (f) => got = f,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(FilterCheckRow).first).height, 44);
+    await tester.ensureVisible(find.text('Only'));
+    await tester.tap(find.text('Only'));
     expect(got?.includePlaylistIds, {'fav'});
   });
 

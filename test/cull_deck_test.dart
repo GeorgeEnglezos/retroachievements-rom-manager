@@ -7,6 +7,7 @@ import 'package:rarm/services/cull_store.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/screens/cull_deck.dart';
 import 'package:rarm/widgets/cull_card.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/side_menu_frame.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +33,11 @@ CullCardData _top(WidgetTester tester) => tester
 
 Finder _topIcon(IconData icon) =>
     find.descendant(of: find.byType(Dismissible), matching: find.byIcon(icon));
+
+// The header's; the finished screen has a second one.
+final _startOver = find.descendant(
+    of: find.byType(PhoneHeader),
+    matching: find.widgetWithText(UiButton, 'Start over'));
 
 bool _undoEnabled(WidgetTester tester) =>
     tester
@@ -81,7 +87,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, beta.memberKey);
-      expect(find.text('SNES · 1 / 2'), findsOneWidget);
+      expect(find.text('1/2'), findsOneWidget);
       expect(await CullStore().decided(), {alpha.memberKey});
       expect(await PlaylistStore().playlistsContaining(alpha.memberKey),
           {trashId});
@@ -197,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, alpha.memberKey);
-      expect(find.text('SNES · 0 / 2'), findsOneWidget);
+      expect(find.text('0/2'), findsOneWidget);
       expect(await CullStore().decided(), isEmpty);
       expect(await PlaylistStore().playlistsContaining(alpha.memberKey),
           isEmpty);
@@ -251,13 +257,13 @@ void main() {
       await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
+      await tester.tap(_startOver);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
+      await tester.tap(find.widgetWithText(UiButton, 'Start over').last);
       await tester.pumpAndSettle();
 
       expect(_top(tester).memberKey, alpha.memberKey);
-      expect(find.text('SNES · 0 / 2'), findsOneWidget);
+      expect(find.text('0/2'), findsOneWidget);
       expect(await CullStore().decided(), isEmpty);
       expect(_undoEnabled(tester), false);
     });
@@ -270,7 +276,7 @@ void main() {
       await tester.tap(find.widgetWithText(CullVerdictButton, 'Keep'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
+      await tester.tap(_startOver);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(UiButton, 'Cancel'));
       await tester.pumpAndSettle();
@@ -328,15 +334,15 @@ void main() {
       await tester.pump();
 
       // It never counted as decided, so the total drops instead.
-      expect(find.text('SNES · 0 / 1'), findsOneWidget);
+      expect(find.text('0/1'), findsOneWidget);
 
-      await tester.tap(find.widgetWithIcon(IconButton, Icons.replay));
+      await tester.tap(_startOver);
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
+      await tester.tap(find.widgetWithText(UiButton, 'Start over').last);
       await tester.pumpAndSettle();
 
       expect(find.text('alpha.sfc'), findsNothing);
-      expect(find.text('SNES · 0 / 1'), findsOneWidget);
+      expect(find.text('0/1'), findsOneWidget);
     });
 
     testWidgets('the peeking background card has no onDeleted wired',
@@ -378,9 +384,39 @@ void main() {
 
       expect(find.text('Every console is done.'), findsOneWidget);
       expect(find.textContaining('Next:'), findsNothing);
-      expect(find.widgetWithText(UiButton, 'Start over'), findsOneWidget);
+      // In the header and under the message.
+      expect(find.widgetWithText(UiButton, 'Start over'), findsNWidgets(2));
     });
   });
+
+  // Portrait, and the same phone on its side.
+  for (final size in const [Size(360, 740), Size(740, 360)]) {
+    testWidgets('a ${size.width} x ${size.height} phone gets four equal '
+        'buttons in one row, no key hints', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final card = _card('alpha');
+      card.rom
+        ..achievementCount = 60
+        ..earnedAchievements = 21;
+      await tester.pumpWidget(_deck([card, _card('beta')]));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      final sizes = [
+        for (final e in find.byType(CullVerdictButton).evaluate())
+          (e.size!, tester.getTopLeft(find.byWidget(e.widget)).dy),
+      ];
+      expect(sizes, hasLength(4));
+      expect(sizes.toSet(), hasLength(1));
+      expect(
+          tester
+              .widgetList<CullVerdictButton>(find.byType(CullVerdictButton))
+              .every((b) => b.keyHint == null),
+          isTrue);
+    });
+  }
 
   testWidgets('cards already decided when the deck opens never show up',
       (tester) async {
@@ -390,7 +426,7 @@ void main() {
     await tester.pump();
 
     expect(_top(tester).memberKey, beta.memberKey);
-    expect(find.text('SNES · 1 / 2'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
   });
 
   testWidgets('the first trash explains Trash once; later ones stay quiet',
@@ -470,7 +506,7 @@ void main() {
       await tester.pumpWidget(_deck([_card('alpha')]));
       await tester.pump();
 
-      await tester.tap(find.widgetWithText(UiButton, 'Start over'));
+      await tester.tap(find.widgetWithText(UiButton, 'Start over').last);
       await tester.pumpAndSettle();
       expect(find.text('Start over?'), findsOneWidget);
     });

@@ -12,6 +12,7 @@ import '../services/playlist_store.dart';
 import '../services/settings_bus.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/ui/ui_focusable.dart';
 import '../widgets/ui/ui_progress_bar.dart';
 import 'cull_deck.dart';
@@ -161,7 +162,15 @@ class _CullScreenState extends State<CullScreen> {
     } else {
       body = _list(rows);
     }
-    if (!context.hasSideMenuLayout) return Scaffold(body: body);
+    if (!context.hasSideMenuLayout) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PhoneHeader(title: ShellStrings.navCull),
+          Expanded(child: body),
+        ],
+      );
+    }
     final totals = rows == null
         ? null
         : cullTotals([for (final r in rows) (done: r.done, total: r.cards.length)]);

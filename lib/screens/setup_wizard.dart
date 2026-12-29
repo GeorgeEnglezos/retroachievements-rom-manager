@@ -17,6 +17,7 @@ import '../services/scraper/scraped_store.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/app_mode_toggle.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/pick_library_folder.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/theme_picker.dart';
@@ -132,14 +133,142 @@ class _SetupWizardState extends State<SetupWizard> {
     Navigator.of(context).pop();
   }
 
+  Widget _stepBody() => switch (_step) {
+    0 => const _WelcomeStep(),
+    1 => _CredentialsStep(
+      verify: _verify,
+      verified: _verifiedCredentials,
+      onVerifiedChanged: (v) => setState(() => _verifiedCredentials = v),
+    ),
+    2 => _FolderStep(
+      initialFolder: widget.initialFolder,
+      importScrapedData: widget.importScrapedData ?? _importAndStore,
+      onFolderChanged: (f) => setState(() => _folder = f),
+    ),
+    3 => const _StyleStep(),
+    _ => _FirstScanStep(folder: _folder),
+  };
+
+  // Only the current step: a PageView needs a fixed height, which stretched
+  // every step to the dialog's maximum.
+  Widget _steps(double pad) => AnimatedSwitcher(
+    duration: UiMotion.medium,
+    // Passthrough keeps each step at the frame's full width.
+    layoutBuilder: (current, previous) => Stack(
+      fit: StackFit.passthrough,
+      alignment: Alignment.topCenter,
+      children: [...previous, ?current],
+    ),
+    child: Padding(
+      key: ValueKey(_step),
+      padding: EdgeInsets.symmetric(horizontal: pad),
+      child: _stepBody(),
+    ),
+  );
+
+  // Back on the device goes to the previous step before it leaves setup.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: _step == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _back();
+    },
+    child: context.hasSideMenuLayout ? _modal(context) : _phonePage(context),
+  );
+
+  // A page of its own: the header, the bar, the step, and its buttons pinned
+  // at the bottom within a thumb's reach.
+  Widget _phonePage(BuildContext context) {
+    final ui = context.ui;
+    Widget button(
+      String label,
+      VoidCallback? onPressed, {
+      bool primary = false,
+    }) => UiButton(
+      label: label,
+      height: 48,
+      variant: primary ? UiButtonVariant.primary : UiButtonVariant.secondary,
+      onPressed: onPressed,
+    );
+    return Dialog.fullscreen(
+      backgroundColor: ui.background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhoneHeader(
+            title: WizardStrings.setupTitle,
+            actions: [
+              UiFocusZoom(
+                child: InkWell(
+                  onTap: _finish,
+                  borderRadius: ui.roundSm,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 13,
+                    ),
+                    child: Text(
+                      WizardStrings.skipSetup,
+                      style: ui.body.copyWith(
+                        fontSize: 13,
+                        height: 18 / 13,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: WizardStepBar(current: _step),
+          ),
+          SizedBox(height: context.isLandscapePhone ? 12 : 28),
+          Expanded(child: _steps(16)),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: ui.hairline)),
+              ),
+              child: Row(
+                children: [
+                  if (_step > 0) ...[
+                    button(WizardStrings.backButton, _back),
+                    const SizedBox(width: 8),
+                  ],
+                  if (_step == _lastStep) ...[
+                    button(WizardStrings.laterButton, _finish),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: _step < _lastStep
+                        ? button(
+                            WizardStrings.continueButton,
+                            _canContinue ? _next : null,
+                            primary: true,
+                          )
+                        : button(
+                            WizardStrings.startScanButton,
+                            () => _finish(startScan: true),
+                            primary: true,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modal(BuildContext context) {
     final ui = context.ui;
     final size = MediaQuery.sizeOf(context);
-    // Phones get the whole screen, like the detail modal; the folder list
-    // needs the room.
-    final full = size.width < kBreakWide;
-    final pad = full ? 20.0 : 28.0;
+    const pad = 28.0;
     return Dialog(
       backgroundColor: ui.surface,
       surfaceTintColor: Colors.transparent,
@@ -148,18 +277,18 @@ class _SetupWizardState extends State<SetupWizard> {
         borderRadius: ui.roundLg,
         side: BorderSide(color: ui.hairline, width: ui.borderWidth),
       ),
-      insetPadding: EdgeInsets.all(full ? 8 : 24),
+      insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 720,
-          maxHeight: full ? double.infinity : size.height * 0.85,
+          maxHeight: size.height * 0.85,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(pad, 22, pad, 0),
+              padding: const EdgeInsets.fromLTRB(pad, 22, pad, 0),
               child: Row(
                 children: [
                   Expanded(
@@ -189,50 +318,17 @@ class _SetupWizardState extends State<SetupWizard> {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(pad, 18, pad, 0),
+              padding: const EdgeInsets.fromLTRB(pad, 18, pad, 0),
               child: WizardStepBar(current: _step),
             ),
             const SizedBox(height: 22),
-            // Only the current step, in a Flexible: the dialog hugs a short
-            // step, and a tall one (the folder list) gets the rest and
-            // scrolls. A PageView needs a fixed height, which stretched every
-            // step to the dialog's maximum.
-            Flexible(
-              child: AnimatedSwitcher(
-                duration: UiMotion.medium,
-                // Passthrough keeps each step at the dialog's full width.
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.passthrough,
-                  alignment: Alignment.topCenter,
-                  children: [...previous, ?current],
-                ),
-                child: Padding(
-                  key: ValueKey(_step),
-                  padding: EdgeInsets.symmetric(horizontal: pad),
-                  child: switch (_step) {
-                    0 => const _WelcomeStep(),
-                    1 => _CredentialsStep(
-                      verify: _verify,
-                      verified: _verifiedCredentials,
-                      onVerifiedChanged: (v) =>
-                          setState(() => _verifiedCredentials = v),
-                    ),
-                    2 => _FolderStep(
-                      initialFolder: widget.initialFolder,
-                      importScrapedData:
-                          widget.importScrapedData ?? _importAndStore,
-                      onFolderChanged: (f) => setState(() => _folder = f),
-                    ),
-                    3 => const _StyleStep(),
-                    _ => _FirstScanStep(folder: _folder),
-                  },
-                ),
-              ),
-            ),
+            // Flexible: the dialog hugs a short step, and a tall one (the
+            // folder list) gets the rest and scrolls.
+            Flexible(child: _steps(pad)),
             const SizedBox(height: 16),
             Divider(height: 1, color: ui.hairline),
             Padding(
-              padding: EdgeInsets.fromLTRB(pad, 16, pad, 16),
+              padding: const EdgeInsets.fromLTRB(pad, 16, pad, 16),
               child: Row(
                 children: [
                   // Nothing to go back to on the first step.
@@ -281,7 +377,8 @@ const _stepNames = [
 
 /// The segmented step bar: one block per step, done and current ones filled,
 /// "Step N of 5" at the right, and the step names under the blocks, done ones
-/// with a check and the current one bold.
+/// with a check and the current one bold. A phone has no room for every name,
+/// so it says the current one and the next.
 class WizardStepBar extends StatelessWidget {
   final int current;
 
@@ -298,7 +395,45 @@ class WizardStepBar extends StatelessWidget {
         _stepNames[current],
       ),
       excludeSemantics: true,
-      child: Row(
+      child: !context.hasSideMenuLayout
+          ? Column(
+              children: [
+                UiProgressBar(
+                  value: (current + 1) / total,
+                  segments: total,
+                  height: 8,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _stepNames[current],
+                      style: ui.body.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Flexible(
+                      child: Text(
+                        current + 1 < total
+                            ? WizardStrings.stepOfNext(
+                                current + 1,
+                                total,
+                                _stepNames[current + 1],
+                              )
+                            : WizardStrings.stepOf(current + 1, total),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -363,7 +498,17 @@ class _StepTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
-    child: Text(text, style: context.ui.display),
+    child: Text(
+      text,
+      style: context.hasSideMenuLayout
+          ? context.ui.display
+          : context.ui.display.copyWith(
+              fontSize: 24,
+              height: 30 / 24,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+    ),
   );
 }
 
@@ -428,6 +573,14 @@ class _WelcomeStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
+    final hint = Text(WizardStrings.welcomeRestoreHint, style: ui.body);
+    final restore = UiButton(
+      icon: phone ? Icons.upload : null,
+      label: WizardStrings.restoreFromBackupButton,
+      variant: UiButtonVariant.secondary,
+      onPressed: () => restoreBackup(context),
+    );
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -435,28 +588,28 @@ class _WelcomeStep extends StatelessWidget {
           const _StepTitle(WizardStrings.welcomeTitle),
           const _Para(WizardStrings.welcomeBody),
           const _Para(WizardStrings.welcomeSetupCovers),
-          const SizedBox(height: 40),
+          SizedBox(height: phone ? 18 : 40),
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            padding: phone
+                ? const EdgeInsets.all(16)
+                : const EdgeInsets.fromLTRB(16, 14, 16, 14),
             decoration: BoxDecoration(
-              color: ui.background,
+              color: phone ? ui.surface : ui.background,
               borderRadius: ui.roundLg,
               border: Border.all(color: ui.hairline),
             ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                Text(WizardStrings.welcomeRestoreHint, style: ui.body),
-                UiButton(
-                  label: WizardStrings.restoreFromBackupButton,
-                  variant: UiButtonVariant.secondary,
-                  onPressed: () => restoreBackup(context),
-                ),
-              ],
-            ),
+            child: phone
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [hint, const SizedBox(height: 12), restore],
+                  )
+                : Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [hint, restore],
+                  ),
           ),
         ],
       ),
@@ -472,10 +625,22 @@ class _StyleStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
     final label = ui.body.copyWith(fontWeight: FontWeight.w600);
     Widget row(String name, Widget control, String note) => Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
+      padding: EdgeInsets.only(bottom: phone ? 20 : 14),
+      child: phone
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: label),
+                const SizedBox(height: 6),
+                control,
+                const SizedBox(height: 6),
+                _Note(note),
+              ],
+            )
+          : Row(
         children: [
           SizedBox(width: 86, child: Text(name, style: label)),
           control,
@@ -491,7 +656,7 @@ class _StyleStep extends StatelessWidget {
           const _StepTitle(WizardStrings.styleTitle),
           row(
             WizardStrings.modeLabel,
-            const AppModeToggle(),
+            AppModeToggle(expand: phone),
             WizardStrings.modeNote,
           ),
           row(
@@ -660,6 +825,32 @@ class _CredentialsStepState extends State<_CredentialsStep> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
+    final getKey = UiButton(
+      icon: Icons.open_in_new,
+      label: WizardStrings.getApiKeyButton,
+      variant: UiButtonVariant.secondary,
+      onPressed: _openKeyPage,
+    );
+    final username = _FieldLabel(
+      WizardStrings.usernameLabel,
+      child: UiFocusZoom(
+        child: TextField(
+          key: const Key('setup-username'),
+          controller: _usernameCtrl,
+        ),
+      ),
+    );
+    final apiKey = _FieldLabel(
+      WizardStrings.apiKeyLabel,
+      child: UiFocusZoom(
+        child: TextField(
+          key: const Key('setup-apikey'),
+          controller: _apiKeyCtrl,
+          obscureText: true,
+        ),
+      ),
+    );
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -667,47 +858,31 @@ class _CredentialsStepState extends State<_CredentialsStep> {
           const _StepTitle(WizardStrings.accountTitle),
           const _Para(WizardStrings.accountBody),
           const SizedBox(height: 4),
-          Row(
-            children: [
-              UiButton(
-                icon: Icons.open_in_new,
-                label: WizardStrings.getApiKeyButton,
-                variant: UiButtonVariant.secondary,
-                onPressed: _openKeyPage,
-              ),
-              const SizedBox(width: 14),
-              const Expanded(child: _Note(WizardStrings.getApiKeyNote)),
-            ],
-          ),
+          if (phone) ...[
+            getKey,
+            const SizedBox(height: 8),
+            const _Note(WizardStrings.getApiKeyNote),
+          ] else
+            Row(
+              children: [
+                getKey,
+                const SizedBox(width: 14),
+                const Expanded(child: _Note(WizardStrings.getApiKeyNote)),
+              ],
+            ),
           const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(
-                child: _FieldLabel(
-                  WizardStrings.usernameLabel,
-                  child: UiFocusZoom(
-                    child: TextField(
-                      key: const Key('setup-username'),
-                      controller: _usernameCtrl,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _FieldLabel(
-                  WizardStrings.apiKeyLabel,
-                  child: UiFocusZoom(
-                    child: TextField(
-                      key: const Key('setup-apikey'),
-                      controller: _apiKeyCtrl,
-                      obscureText: true,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          if (phone) ...[
+            username,
+            const SizedBox(height: 14),
+            apiKey,
+          ] else
+            Row(
+              children: [
+                Expanded(child: username),
+                const SizedBox(width: 14),
+                Expanded(child: apiKey),
+              ],
+            ),
           const SizedBox(height: 14),
           Row(
             children: [
@@ -1023,52 +1198,70 @@ class _FolderStepState extends State<_FolderStep> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
     final scanned = _rows.where((r) => !r.excluded).length;
-    return Column(
+    // A phone shows the whole path, however many lines it takes.
+    final path = Container(
+      constraints: BoxConstraints(
+        minHeight: context.controlHeight,
+        maxHeight: phone ? double.infinity : context.controlHeight,
+      ),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: phone ? 10 : 0),
+      decoration: BoxDecoration(
+        color: ui.surfaceAlt,
+        borderRadius: ui.roundMd,
+        border: Border.all(color: ui.hairline),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.folder_outlined, size: 16, color: ui.muted),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              _root ?? WizardStrings.noFolderPicked,
+              maxLines: phone ? null : 1,
+              overflow: phone ? null : TextOverflow.ellipsis,
+              style: ui.body.copyWith(
+                color: _root == null ? ui.muted : ui.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final pick = UiButton(
+      label: _root == null
+          ? WizardStrings.pickFolderButton
+          : WizardStrings.changeFolderButton,
+      variant: UiButtonVariant.secondary,
+      onPressed: _pick,
+    );
+    final folders = _rows.isEmpty
+        ? Text(
+            _root == null
+                ? WizardStrings.noFolderPicked
+                : WizardStrings.noSubfolders,
+            style: ui.body.copyWith(color: ui.muted),
+          )
+        : _folderList(ui);
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _StepTitle(WizardStrings.folderTitle),
         const _Para(WizardStrings.folderBody),
         const SizedBox(height: 4),
-        Row(
-          children: [
-            Expanded(
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: ui.surfaceAlt,
-                  borderRadius: ui.roundMd,
-                  border: Border.all(color: ui.hairline),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.folder_outlined, size: 16, color: ui.muted),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        _root ?? WizardStrings.noFolderPicked,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui.body.copyWith(
-                          color: _root == null ? ui.muted : ui.text,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            UiButton(
-              label: _root == null
-                  ? WizardStrings.pickFolderButton
-                  : WizardStrings.changeFolderButton,
-              variant: UiButtonVariant.secondary,
-              onPressed: _pick,
-            ),
-          ],
-        ),
+        if (phone) ...[
+          path,
+          const SizedBox(height: 8),
+          pick,
+        ] else
+          Row(
+            children: [
+              Expanded(child: path),
+              const SizedBox(width: 8),
+              pick,
+            ],
+          ),
         if (_importing || _imported != null) ...[
           const SizedBox(height: 12),
           _ScrapedSummary(importing: _importing, result: _imported),
@@ -1092,18 +1285,11 @@ class _FolderStepState extends State<_FolderStep> {
           ),
           const SizedBox(height: 8),
         ],
-        Expanded(
-          child: _rows.isEmpty
-              ? Text(
-                  _root == null
-                      ? WizardStrings.noFolderPicked
-                      : WizardStrings.noSubfolders,
-                  style: ui.body.copyWith(color: ui.muted),
-                )
-              : _folderList(ui),
-        ),
+        phone ? folders : Expanded(child: folders),
       ],
     );
+    // On a phone the whole step scrolls; the list alone would get a sliver.
+    return phone ? SingleChildScrollView(child: body) : body;
   }
 
   // The column header scrolls with the rows, so a short window shrinks the
@@ -1119,7 +1305,11 @@ class _FolderStepState extends State<_FolderStep> {
     final rule = BoxDecoration(
       border: Border(top: BorderSide(color: ui.hairline)),
     );
+    final phone = !context.hasSideMenuLayout;
     return ListView.builder(
+      shrinkWrap: phone,
+      physics: phone ? const NeverScrollableScrollPhysics() : null,
+      padding: EdgeInsets.zero,
       itemCount: _rows.length + 1,
       itemBuilder: (_, item) {
         // Stated once, so the checkbox column does not have to be guessed at
@@ -1233,7 +1423,11 @@ class _FirstScanStep extends StatelessWidget {
         children: [
           const _StepTitle(WizardStrings.readyTitle),
           _Para(WizardStrings.readyBody(folder)),
-          const _Para(WizardStrings.readyDuration),
+          _Para(
+            context.hasSideMenuLayout
+                ? WizardStrings.readyDuration
+                : WizardStrings.readyDurationPhone,
+          ),
         ],
       ),
     );

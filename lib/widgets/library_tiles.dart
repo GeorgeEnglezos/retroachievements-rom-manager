@@ -5,12 +5,12 @@ import '../services/console_map.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
+import 'phone_header.dart' show PhoneIconButton;
 import 'ui/ui_card.dart';
 import 'ui/ui_progress_bar.dart';
 
-// The desktop Library's pieces (board Y-04, build A): plain bold section
-// titles, the short shortcut tiles and the big-logo system cards. Phones keep
-// FolderRow and the chips; a phone on its side keeps the flip FolderCard.
+// The Library's pieces: plain bold section titles, the shortcut tiles, the
+// desktop's big-logo system cards (board Y-04, build A) and the phone's rows.
 
 /// A Library section title: the bold name and a grey note on its baseline.
 class LibrarySectionTitle extends StatelessWidget {
@@ -146,6 +146,7 @@ class ShortcutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (!context.hasSideMenuLayout) return _phone(ui);
     final card = UiCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -189,6 +190,185 @@ class ShortcutTile extends StatelessWidget {
               onPressed: onMenu!,
             ),
       child: card,
+    );
+  }
+
+  Widget _phone(UiTokens ui) => UiCard(
+    onTap: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    borderColor: ui.hairline,
+    flourish: FocusFlourish.none,
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: ui.text),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.body.copyWith(
+                    height: 18 / 14, fontWeight: FontWeight.w600),
+              ),
+              Text(
+                count,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.body.copyWith(
+                    fontSize: 12, height: 16 / 12, color: ui.muted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A system's third line: the share of games with achievements as a bar with
+/// its count, or why there is none.
+class _SystemStatus extends StatelessWidget {
+  final FolderStats? stats;
+  final bool supported;
+  final TextStyle style;
+
+  const _SystemStatus(
+      {required this.stats, required this.supported, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = stats;
+    final scanned = s != null && s.lastScanned != null && s.totalGames > 0;
+    if (supported && scanned) {
+      return UiProgressBar.count(
+        earned: s.matchedTitles,
+        total: s.titles,
+        count: '${s.matchedTitles}/${s.titles}',
+      );
+    }
+    return Text(
+      !supported
+          ? LibraryStrings.noAchievementsToEarn
+          : s == null
+              ? CommonStrings.loading
+              : LibraryStrings.notScannedYet,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+}
+
+/// The phone's [SystemCard]: a flat row over a hairline, with the "..." button
+/// always there since touch has no hover.
+class SystemRow extends StatelessWidget {
+  /// The raw folder name, left out when it only repeats [displayName].
+  final String name;
+  final String displayName;
+  final FolderStats? stats;
+  final int? consoleId;
+  final String? subtitle;
+  final bool favorite;
+  final VoidCallback? onTap;
+  final ValueChanged<Offset>? onMenu;
+
+  const SystemRow({
+    super.key,
+    required this.name,
+    required this.displayName,
+    required this.stats,
+    required this.consoleId,
+    this.subtitle,
+    this.favorite = false,
+    required this.onTap,
+    this.onMenu,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final s = stats;
+    final small =
+        ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    final sub = [
+      if (name != displayName) name,
+      ?subtitle,
+      if (s != null) LibraryStrings.gameCount(s.titles),
+      if (s != null) formatBytes(s.totalSizeBytes),
+    ].join(CommonStrings.listSep);
+    return UiFocusZoom(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 76),
+          padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: ui.hairline)),
+          ),
+          child: Row(
+            children: [
+              ConsoleLogoPlate(consoleId: consoleId, width: 72, height: 50),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.body.copyWith(
+                                height: 18 / 14, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (favorite) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.favorite,
+                              size: 14, color: ui.favoriteFill),
+                        ],
+                      ],
+                    ),
+                    if (sub.isNotEmpty)
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: small,
+                      ),
+                    const SizedBox(height: 3),
+                    _SystemStatus(
+                      stats: s,
+                      supported: ConsoleMap.isRaSupported(consoleId),
+                      style: small,
+                    ),
+                  ],
+                ),
+              ),
+              // The menu opens at the button.
+              Builder(
+                builder: (context) => PhoneIconButton(
+                  icon: Icons.more_horiz,
+                  size: 18,
+                  color: ui.muted,
+                  tooltip: LibraryStrings.actionsFor(displayName),
+                  onPressed: onMenu == null
+                      ? null
+                      : () => onMenu!((context.findRenderObject()! as RenderBox)
+                          .localToGlobal(Offset.zero)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -240,28 +420,7 @@ class SystemCard extends StatelessWidget {
       if (!supported && s != null) LibraryStrings.gameCount(s.titles),
       if (s != null) formatBytes(s.totalSizeBytes),
     ].join(', ');
-    final Widget status;
-    if (!supported) {
-      status = Text(
-        LibraryStrings.noAchievementsToEarn,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: small,
-      );
-    } else if (s == null || s.lastScanned == null || s.totalGames == 0) {
-      status = Text(
-        s == null ? CommonStrings.loading : LibraryStrings.notScannedYet,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: small,
-      );
-    } else {
-      status = UiProgressBar.count(
-        earned: s.gamesWithAchievements,
-        total: s.totalGames,
-        count: '${s.gamesWithAchievements}/${s.totalGames}',
-      );
-    }
+    final status = _SystemStatus(stats: s, supported: supported, style: small);
     final card = UiCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 10),

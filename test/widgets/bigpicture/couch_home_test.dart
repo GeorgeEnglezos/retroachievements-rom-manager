@@ -5,7 +5,6 @@ import 'package:rarm/services/home_dashboard.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/widgets/bigpicture/couch_home.dart';
 import 'package:rarm/widgets/bigpicture/couch_hero.dart';
-import 'package:rarm/widgets/bigpicture/cover_row.dart';
 import 'package:rarm/widgets/bigpicture/home_shelf.dart';
 
 RomResult _g(String path, String title) =>
@@ -69,6 +68,31 @@ void main() {
     });
   });
 
+  testWidgets('a long name wraps on a phone card without overflow', (
+    tester,
+  ) async {
+    size(tester, const Size(360, 800));
+    double height() => tester.getSize(find.byType(CouchHero)).height;
+    Widget card(String title) => MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CouchHero(
+            rom: _g('/l.sfc', title),
+            title: 'Closest to beat',
+            onPlay: () {},
+            onDetails: () {},
+            onIgnore: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(card('Alpha'));
+    final short = height();
+    await tester.pumpWidget(card('The Remarkably Long Voyage Of Alpha'));
+    expect(tester.takeException(), isNull);
+    expect(height(), greaterThan(short));
+  });
+
   group('rows', () {
     final games = [for (var i = 0; i < 12; i++) _g('/$i.sfc', 'Game $i')];
 
@@ -79,7 +103,6 @@ void main() {
         await tester.pumpWidget(app(row: games));
         await tester.pump();
 
-        expect(find.byType(CoverRow), findsNothing);
         final shown = find.byType(HomeTile).evaluate().length;
         expect(shown, lessThan(games.length));
         // A full row's tiles stretch to end flush with the row.
@@ -150,13 +173,21 @@ void main() {
       expect(find.byType(HomeShelf), findsNWidgets(3));
     });
 
-    testWidgets('a narrow window keeps the scrolling cover rows', (
+    testWidgets('a phone slides the row sideways, past what fits', (
       tester,
     ) async {
-      size(tester, const Size(700, 800));
+      size(tester, const Size(360, 800));
       await tester.pumpWidget(app(row: games));
-      expect(find.byType(CoverRow), findsOneWidget);
-      expect(find.byType(HomeShelf), findsNothing);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byType(HomeTile).first).width,
+          HomeTile.naturalSize);
+
+      final row = find.descendant(
+          of: find.byType(HomeShelf), matching: find.byType(Scrollable));
+      await tester.scrollUntilVisible(find.text('Game 11'), 300,
+          scrollable: row);
+      expect(find.text('Game 11'), findsOneWidget);
     });
   });
 

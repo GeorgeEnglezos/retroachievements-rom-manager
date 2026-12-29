@@ -249,25 +249,6 @@ void main() {
         findsOneWidget,
       );
     });
-
-    testWidgets('lean tile shows the console and drops the chips', (
-      tester,
-    ) async {
-      final rom = inProgress()..numPlayersCasual = 100000; // would be hot
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: uiTheme(UiTokens.standard),
-          home: Scaffold(
-            body: _cell(
-              RomGridItem(rom: rom, store: PlaylistStore(), lean: true),
-            ),
-          ),
-        ),
-      );
-      expect(find.text('44/120'), findsOneWidget);
-      expect(find.textContaining('SNES'), findsOneWidget); // console shown
-      expect(find.text('HOT'), findsNothing); // no chips in lean mode
-    });
   });
 
   group('games grid tile (listing extras)', () {
@@ -346,9 +327,10 @@ void main() {
       expect(find.byIcon(Icons.more_horiz), findsOneWidget); // game menu
     });
 
-    testWidgets('a touch screen keeps the file line without hover', (
+    testWidgets('a wide touch screen keeps the file line without hover', (
       tester,
     ) async {
+      useDesktopViewport(tester);
       await tester.pumpWidget(host(game(), platform: TargetPlatform.android));
       expect(find.textContaining('Block Stacker (USA).sfc'), findsOneWidget);
     });
@@ -361,6 +343,54 @@ void main() {
       await tester.pumpWidget(host(game(), platform: TargetPlatform.android));
       expect(find.textContaining('Block Stacker (USA).sfc'), findsNothing);
       expect(find.text('Hot'), findsNothing);
+    });
+
+    testWidgets('a phone cover: disc and region on the art, no file name', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, textScale: 1);
+      final toggles = <bool>[];
+      final rom = RomResult(
+        filePath: 'psx/Neon Drift (Europe) (En,Fr) (Disc 1).chd',
+        fileName: 'Neon Drift (Europe) (En,Fr) (Disc 1).chd',
+      )
+        ..status = RomStatus.supported
+        ..gameTitle = 'Neon Drift'
+        ..achievementCount = 40;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: uiTheme(
+            UiTokens.standard,
+          ).copyWith(platform: TargetPlatform.android),
+          home: Scaffold(
+            body: _cell(
+              RomGridItem(
+                rom: rom,
+                store: PlaylistStore(),
+                listingExtras: true,
+                discCount: 2,
+                onSelectToggle: ({required isShift}) => toggles.add(isShift),
+              ),
+            ),
+          ),
+        ),
+      );
+      final art = tester.getRect(find.byType(RomThumb));
+      for (final tag in ['2', 'EUR']) {
+        expect(art.contains(tester.getCenter(find.text(tag))), isTrue);
+      }
+      expect(find.text('ENG'), findsNothing);
+      expect(find.textContaining('.chd'), findsNothing);
+      expect(find.text('0/40'), findsOneWidget);
+      // On the tag too: its tooltip must not swallow the press.
+      await tester.longPressAt(tester.getCenter(find.text('EUR')));
+      expect(toggles, [false]);
+    });
+
+    testWidgets('a phone cover leaves out the USA tag', (tester) async {
+      usePhoneViewport(tester, textScale: 1);
+      await tester.pumpWidget(host(game()));
+      expect(find.text('USA'), findsNothing);
     });
 
     testWidgets('a selected tile wears the check', (tester) async {
@@ -410,6 +440,7 @@ void main() {
             appModeListenable.value = gaming
                 ? AppMode.gaming
                 : AppMode.cleaning;
+            useDesktopViewport(tester);
             await tester.pumpWidget(
               MaterialApp(
                 theme: uiTheme(UiTokens.standard).copyWith(

@@ -6,7 +6,8 @@ import 'ui_focusable.dart';
 /// danger: the filled red of anything that deletes.
 enum UiButtonVariant { primary, secondary, danger }
 
-/// The 36px control button: 6px corners, flat. Primary and danger are filled
+/// The control button, 36px high (44 on a phone, see [UiContext.controlHeight]):
+/// 6px corners, flat. Primary and danger are filled
 /// without an outline; secondary is the surface behind a 1px control border.
 class UiButton extends StatefulWidget {
   final String label;
@@ -18,6 +19,12 @@ class UiButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final UiButtonVariant variant;
 
+  /// Overrides the layout's control height.
+  final double? height;
+
+  /// Space at each end; less where two share a phone's width.
+  final double padding;
+
   const UiButton({
     super.key,
     this.label = '',
@@ -25,6 +32,8 @@ class UiButton extends StatefulWidget {
     this.leading,
     this.onPressed,
     this.variant = UiButtonVariant.primary,
+    this.height,
+    this.padding = 14,
   });
 
   @override
@@ -58,8 +67,8 @@ class _ButtonState extends State<UiButton> {
         onTap: widget.onPressed,
         child: AnimatedContainer(
           duration: UiMotion.fast,
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: widget.height ?? context.controlHeight,
+          padding: EdgeInsets.symmetric(horizontal: widget.padding),
           // A pressed button darkens a touch, the flat stand-in for the old
           // press translate.
           foregroundDecoration: pressed
@@ -77,6 +86,8 @@ class _ButtonState extends State<UiButton> {
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            // Centered when the parent stretches the button.
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (widget.leading != null) ...[
                 widget.leading!,
@@ -86,11 +97,15 @@ class _ButtonState extends State<UiButton> {
                 if (widget.label.isNotEmpty) const SizedBox(width: 8),
               ],
               if (widget.label.isNotEmpty)
-                Text(
-                  widget.label,
-                  style: ui.body.copyWith(
-                    color: fg,
-                    fontWeight: outlined ? FontWeight.w500 : FontWeight.w600,
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ui.body.copyWith(
+                      color: fg,
+                      fontWeight: outlined ? FontWeight.w500 : FontWeight.w600,
+                    ),
                   ),
                 ),
             ],

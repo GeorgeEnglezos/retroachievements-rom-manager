@@ -8,6 +8,7 @@ class FolderStats {
   int titles;
   int totalSizeBytes; // combined size of those ROM files
   int gamesWithAchievements; // ROMs confirmed to have achievements (last scan)
+  int matchedTitles; // the [titles] that have achievements
   int gamesScanned; // ROMs resolved (supported + unsupported) last scan
   DateTime? lastScanned;
 
@@ -17,9 +18,11 @@ class FolderStats {
     int? titles,
     this.totalSizeBytes = 0,
     this.gamesWithAchievements = 0,
+    int? matchedTitles,
     this.gamesScanned = 0,
     this.lastScanned,
-  }) : titles = titles ?? totalGames;
+  }) : titles = titles ?? totalGames,
+       matchedTitles = matchedTitles ?? gamesWithAchievements;
 
   // Percentage of games that have achievements, or null if never scanned.
   double? get achievementPercent => lastScanned == null || totalGames == 0

@@ -67,10 +67,26 @@ class CouchHero extends StatelessWidget {
     ].join(CommonStrings.listSep);
     final art = rom.heroArt;
 
+    // A phone card is too narrow for most names on one line.
+    final phone = !context.hasSideMenuLayout;
     final content = LayoutBuilder(builder: (context, c) {
       final textWidth = textWidthFor(c.maxWidth);
+      final nameStyle = ui.body.copyWith(
+          fontSize: 24,
+          height: 30 / 24,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.24,
+          color: kOnScrim);
+      final wraps = phone &&
+          (TextPainter(
+            text: TextSpan(text: name, style: nameStyle),
+            maxLines: 1,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout(maxWidth: c.maxWidth - _menuRoom))
+              .didExceedMaxLines;
       return SizedBox(
-        height: 164,
+        height: wraps ? 194 : 164,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -81,14 +97,9 @@ class CouchHero extends StatelessWidget {
               child: GestureDetector(
                 onTap: onDetails,
                 child: Text(name,
-                    maxLines: 1,
+                    maxLines: phone ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
-                    style: ui.body.copyWith(
-                        fontSize: 24,
-                        height: 30 / 24,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.24,
-                        color: kOnScrim)),
+                    style: nameStyle),
               ),
             ),
             if (meta.isNotEmpty)
@@ -140,7 +151,10 @@ class CouchHero extends StatelessWidget {
               children: [
                 _PlayButton(onPressed: onPlay),
                 const SizedBox(width: 8),
-                UiButton(label: HomeStrings.details, onPressed: onDetails),
+                UiButton(
+                    label: HomeStrings.details,
+                    height: 36,
+                    onPressed: onDetails),
               ],
             ),
           ],

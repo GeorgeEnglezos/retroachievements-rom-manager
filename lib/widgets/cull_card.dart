@@ -211,84 +211,158 @@ class _CullCardView extends StatelessWidget {
     );
   }
 
-  // Phones: the cover alone over the title block, with icon buttons.
+  // Phones: the cover (or the game's icon) over the achievement count, the
+  // title block and the two buttons. On a phone held sideways the cover stands
+  // beside them.
   Widget _compact(
       BuildContext context, UiTokens ui, RomResult rom, ScrapedGame? scraped) {
     final metaLine = _metaLine(rom, scraped);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: _buildArt(ui, rom, scraped)),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    final total = rom.achievementCount ?? 0;
+    final earned = rom.earnedAchievements ?? 0;
+    final badges = _badges(rom, ui);
+    final small =
+        ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    final info = Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (total > 0) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Text(CullStrings.achievementsLabel,
+                      style: ui.body.copyWith(
+                          fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+                Text.rich(
+                  TextSpan(
+                    text: '$earned',
+                    children: [
+                      TextSpan(
+                        text: '/$total',
+                        style: TextStyle(
+                            color: ui.muted, fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                  style: ui.mono.copyWith(
+                      fontSize: 22,
+                      height: 26 / 22,
+                      fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            UiProgressBar.count(earned: earned, total: total, height: 12),
+            const SizedBox(height: 14),
+            Container(height: 1, color: ui.hairline),
+            const SizedBox(height: 14),
+          ],
+          Text(card.title,
+              style: ui.body.copyWith(
+                  fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 4),
+          // One line however many badges there are: they slide in their part
+          // of it, so they can't starve the art above.
+          if (badges.isNotEmpty || rom.fileName != card.title)
+            LayoutBuilder(
+              builder: (context, c) => Row(
                 children: [
-                  RomThumb(rom: rom, size: 56, raArt: rom.imageIcon),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(card.title,
-                            style: ui.body.copyWith(
-                                fontSize: 18, fontWeight: FontWeight.w600),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis),
-                        if (rom.fileName != card.title)
-                          Text(rom.fileName,
-                              style: ui.body
-                                  .copyWith(fontSize: 11, color: ui.muted),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis),
-                      ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: rom.fileName == card.title
+                            ? c.maxWidth
+                            : c.maxWidth * 0.6),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final b in badges)
+                            Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: b),
+                        ],
+                      ),
                     ),
                   ),
-                  UiFocusZoom(
-                    child: IconButton(
-                      icon: const Icon(Icons.search),
-                      tooltip: CullStrings.searchGoogle,
-                      onPressed: onSearch,
+                  if (rom.fileName != card.title)
+                    Expanded(
+                      child: Text(rom.fileName,
+                          style: small,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
                     ),
-                  ),
-                  UiFocusZoom(
-                    child: IconButton(
-                      icon: const Icon(Icons.info_outline),
-                      tooltip: CullStrings.gameDetails,
-                      onPressed: () => _openDetails(context, rom, scraped),
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 6),
-              // Capped to a single scrollable run: an unbounded Wrap can grow
-              // several lines tall with many tag badges and starve the art
-              // above it (or overflow), so this row never grows past one line.
-              SizedBox(
-                height: 28,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    for (final b in _badges(rom, ui))
-                      Padding(
-                          padding: const EdgeInsets.only(right: 6), child: b),
-                  ],
+            ),
+          if (metaLine.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(metaLine,
+                  style: small, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: UiButton(
+                  padding: 8,
+                  label: CullStrings.searchGoogle,
+                  icon: Icons.search,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: onSearch,
                 ),
               ),
-              if (metaLine.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(metaLine,
-                    style: ui.body.copyWith(fontSize: 11, color: ui.muted),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
-              ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: UiButton(
+                  padding: 8,
+                  label: HomeStrings.details,
+                  icon: Icons.info_outline,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: () => _openDetails(context, rom, scraped),
+                ),
+              ),
             ],
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+    // No cover: the game's icon stands in for it.
+    final art = rom.boxArt != null ||
+            scraped?.thumbPath != null ||
+            rom.thumbArt == null
+        ? _buildArt(ui, rom, scraped)
+        : ColoredBox(
+            color: ui.surfaceAlt,
+            child: LayoutBuilder(
+              builder: (context, c) => Center(
+                child: RomThumb(
+                  rom: rom,
+                  size: (c.biggest.shortestSide - 16).clamp(0.0, 168.0),
+                  raArt: rom.thumbArt,
+                ),
+              ),
+            ),
+          );
+    if (context.isLandscapePhone) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(flex: 2, child: art),
+          Expanded(flex: 3, child: SingleChildScrollView(child: info)),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [Expanded(child: art), info],
     );
   }
 

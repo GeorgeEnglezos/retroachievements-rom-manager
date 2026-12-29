@@ -110,6 +110,25 @@ void main() {
     expect(find.text('Bramble Keep'), findsOneWidget);
   });
 
+  testWidgets('a phone slides the systems over a full-width list', (
+    tester,
+  ) async {
+    await _pump(tester, width: 360);
+
+    expect(tester.takeException(), isNull);
+    // The system row sits above the first game, which spans the screen.
+    final all = tester.getRect(find.text('All consoles').first);
+    final game = find.ancestor(
+        of: find.text('Bramble Keep'), matching: find.byType(InkWell));
+    expect(tester.getRect(game.first).width, 360);
+    expect(tester.getRect(game.first).top, greaterThan(all.bottom));
+
+    await tester.tap(find.text('Console A').first);
+    await tester.pump();
+    expect(find.text('Aster Drift'), findsOneWidget);
+    expect(find.text('Bramble Keep'), findsNothing);
+  });
+
   // Overflow stripes don't show in profile builds, so the test is the guard.
   for (final width in [900.0, 1440.0, 2576.0]) {
     testWidgets('every tile keeps its count on the bottom line at $width wide',

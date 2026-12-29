@@ -7,13 +7,13 @@ import '../strings.dart';
 /// Builds the removable active-filter chips for [filter]. Returned as a list so
 /// callers can interleave them in their own Wrap/Row. Each chip clears exactly
 /// its own criterion on remove.
-List<Widget> activeFilterChips({
+List<UiChip> activeFilterChips({
   required RomFilter filter,
   required List<({String id, String name})> playlists,
   required ValueChanged<RomFilter> onChanged,
 }) {
   final f = filter;
-  final chips = <Widget>[];
+  final chips = <UiChip>[];
   for (final s in f.statuses) {
     chips.add(UiChip(
       key: ValueKey('status-${s.name}'),

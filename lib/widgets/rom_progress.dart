@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
@@ -136,12 +138,15 @@ class RomMiniBar extends StatelessWidget {
   /// Bar and count ink override (a favorite row's favoriteInk).
   final Color? color;
 
+  final double countSize;
+
   const RomMiniBar({
     super.key,
     required this.rom,
     this.showBar = true,
     this.countWidth,
     this.color,
+    this.countSize = 12,
   });
 
   @override
@@ -150,33 +155,49 @@ class RomMiniBar extends StatelessWidget {
     final total = rom.achievementCount ?? 0;
     if (total <= 0 || !playView.achievementCount) return const SizedBox.shrink();
     final earned = rom.earnedAchievements ?? 0;
+    final phone = !context.hasSideMenuLayout;
     final count = Text(
       CommonStrings.fraction(earned, total),
       maxLines: 1,
       textAlign: TextAlign.right,
       style: ui.mono.copyWith(
-        fontSize: 12,
-        height: 16 / 12,
+        fontSize: countSize,
+        height: 16 / countSize,
         fontWeight: FontWeight.w700,
-        color: color ?? (earned == 0 ? ui.muted : ui.text),
+        color: color ?? (earned == 0 && !phone ? ui.muted : ui.text),
       ),
     );
-    return Row(
+    final counter = countWidth == null
+        ? count
+        : SizedBox(width: countWidth, child: count);
+    if (!showBar) return counter;
+    final gap = phone ? 6.0 : 8.0;
+    Widget row(Widget counter) => Row(
       children: [
-        if (showBar) ...[
-          Expanded(
-            child: UiProgressBar.count(
-              earned: earned,
-              total: total,
-              height: 10,
-              color: color,
-            ),
+        Expanded(
+          child: UiProgressBar.count(
+            earned: earned,
+            total: total,
+            height: 10,
+            color: color,
           ),
-          const SizedBox(width: 8),
-        ] else
-          const Spacer(),
-        countWidth == null ? count : SizedBox(width: countWidth, child: count),
+        ),
+        SizedBox(width: gap),
+        counter,
       ],
+    );
+    if (!phone) return row(counter);
+    // On a small cover with large text the count shrinks to leave the bar a
+    // few pixels.
+    return LayoutBuilder(
+      builder: (context, box) => row(
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(0, box.maxWidth - gap - 8),
+          ),
+          child: FittedBox(fit: BoxFit.scaleDown, child: counter),
+        ),
+      ),
     );
   }
 }
