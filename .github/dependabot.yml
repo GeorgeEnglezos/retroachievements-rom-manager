@@ -1,0 +1,16 @@
+# Opens PRs for newer versions of the pinned actions in .github/workflows and
+# of the packages in pubspec.yaml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    # Small updates share one PR. A major version gets its own, as it can break.
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
