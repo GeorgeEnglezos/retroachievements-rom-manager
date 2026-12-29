@@ -33,3 +33,15 @@ void usePhoneViewport(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
+
+/// Pumps until [finder] matches, for a screen that loads with real file IO. A
+/// fixed delay is too short on a busy machine. Gives up after about 10 seconds
+/// and leaves the failure to the caller's expect.
+Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 500 && finder.evaluate().isEmpty; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+}
