@@ -47,6 +47,13 @@ void main() {
     await tester.pump();
   }
 
+  // The default test window gets the phone page; this one gets the modal.
+  void desktop(WidgetTester tester) {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   // Continue is disabled by a null onPressed.
   bool continueEnabled(WidgetTester tester) =>
       tester
@@ -101,6 +108,7 @@ void main() {
   testWidgets('a rejected key blocks the step and saves nothing', (
     tester,
   ) async {
+    desktop(tester);
     await open(
       tester,
       SetupWizard(
@@ -126,6 +134,7 @@ void main() {
   testWidgets('a verified key saves username, key and avatar path', (
     tester,
   ) async {
+    desktop(tester);
     await open(
       tester,
       SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
@@ -156,6 +165,7 @@ void main() {
   });
 
   testWidgets('credentials entered before skipping are kept', (tester) async {
+    desktop(tester);
     await open(
       tester,
       SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
@@ -180,6 +190,7 @@ void main() {
   testWidgets('editing a field after verifying locks Continue again', (
     tester,
   ) async {
+    desktop(tester);
     await open(
       tester,
       SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
@@ -207,6 +218,7 @@ void main() {
   testWidgets('the re-lock survives leaving and returning to the step', (
     tester,
   ) async {
+    desktop(tester);
     await open(
       tester,
       SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
@@ -472,6 +484,7 @@ void main() {
   });
 
   testWidgets('the step bar names every step', (tester) async {
+    desktop(tester);
     await open(tester);
     await tester.pumpAndSettle();
 
@@ -483,6 +496,7 @@ void main() {
   // Done steps are filled and ticked, the current one filled and bold, the
   // rest empty.
   testWidgets('the step bar shows the steps done so far', (tester) async {
+    desktop(tester);
     await open(tester, const SetupWizard(initialStep: 2));
     await tester.pumpAndSettle();
 
@@ -547,7 +561,48 @@ void main() {
     expect(find.byType(SetupWizard), findsOneWidget);
   });
 
-  // Phones get the full-screen modal; the folder table stacks name over
+  testWidgets('a phone gets a full page naming this step and the next', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Step 1 of 5, next: Account'), findsOneWidget);
+    expect(find.text('Style'), findsNothing);
+    final go = tester.getRect(find.widgetWithText(UiButton, 'Continue'));
+    expect((go.left, go.right, go.bottom), (16, 344, 784));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Every step on a small phone, upright and on its side, with no overflow.
+  for (final size in const [Size(360, 640), Size(800, 360)]) {
+    for (var step = 0; step < 5; step++) {
+      testWidgets('step $step fits ${size.width.toInt()} wide', (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await open(tester, SetupWizard(initialStep: step));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('device Back goes one step back, then closes', (tester) async {
+    await open(tester, const SetupWizard(initialStep: 1));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to RARM'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupWizard), findsNothing);
+  });
+
+  // The folder table stacks name over
   // count there, and an excluded row must still fit.
   testWidgets('the folder step lays out on a phone', (tester) async {
     tester.view.physicalSize = const Size(380, 800);

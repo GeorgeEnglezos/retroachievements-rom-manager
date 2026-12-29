@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/rom_group.dart';
+import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/rom_row.dart';
 import 'package:rarm/services/member_key.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/widgets/bulk_action_bar.dart';
+import 'package:rarm/widgets/folder_toolbar.dart';
+import 'package:rarm/widgets/rom_grid_item.dart';
+import 'package:rarm/widgets/rom_row_tile.dart';
 import 'package:rarm/widgets/row_display.dart';
 import 'package:rarm/widgets/rom_list_view.dart';
 import 'package:rarm/widgets/ui/ui_checkbox.dart';
@@ -202,6 +206,15 @@ void main() {
       expect(gridColumns(0, 150, 10), 1);
     });
 
+    test('the default phone tile size gives three covers, its ends 4 and 2', () {
+      int cols(double size, [double width = 360]) =>
+          gridColumns(width - 32, phoneTileTarget(size), 12);
+      expect(cols(FolderToolbar.gridSizeDefault), 3);
+      expect(cols(FolderToolbar.gridSizeDefault, 430), 3);
+      expect(cols(FolderToolbar.gridSizeMin), 4);
+      expect(cols(FolderToolbar.gridSizeMax), 2);
+    });
+
     test('guards against a non-positive target', () {
       expect(gridColumns(800, 0, 10), 1);
     });
@@ -359,5 +372,137 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(BulkActionBar), findsNothing);
+  });
+
+  group('phone', () {
+    RomRow game(int i) => RomRow.fromRom(
+      RomResult(
+        filePath: 'psx/$i.chd',
+        fileName:
+            'Neon Drift and the Endless Cavern $i (Europe) (En,Fr,De) [Hack].chd',
+      )
+        ..status = RomStatus.supported
+        ..gameTitle = 'Neon Drift and the Endless Cavern Under the Hill $i'
+        ..gameId = i
+        ..achievementCount = 144
+        ..earnedAchievements = 101
+        ..numPlayersCasual = 99999
+        ..duplicateGroupId = 1,
+    );
+
+    Future<void> pushList(WidgetTester tester, {bool grid = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    body: RomListView(
+                      rows: [for (var i = 0; i < 4; i++) game(i)],
+                      display: RowDisplay.roms,
+                      store: PlaylistStore(),
+                      enableSelection: true,
+                      bulkFavorites: true,
+                      bulkPlaylist: true,
+                      onRowsExcluded: (_) {},
+                      gridView: grid,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisExtent: 220,
+                          ),
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final size in kPhoneSizes) {
+      testWidgets('a long press selects, Back clears it and then leaves, at '
+          '${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        usePhoneViewport(tester, size: size);
+        await pushList(tester);
+        expect(find.byType(UiCheckbox), findsNothing);
+
+        await tester.longPress(find.byType(RomRowTile).first);
+        await tester.pumpAndSettle();
+        expect(find.byType(UiCheckbox), findsWidgets);
+        expect(find.text('1 selected'), findsOneWidget);
+        // While selecting, a plain tap adds.
+        await tester.tap(find.byType(RomRowTile).at(1));
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected'), findsOneWidget);
+        for (final label in ['Favorites', 'Playlist', 'Exclude', 'Delete']) {
+          expect(find.text(label).hitTestable(), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(BulkActionBar), findsNothing);
+        expect(find.byType(UiCheckbox), findsNothing);
+        expect(find.byType(RomListView), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(RomListView), findsNothing);
+      });
+    }
+
+    testWidgets("a selected cover's own menu is in the bar", (tester) async {
+      usePhoneViewport(tester, textScale: 1);
+      await pushList(tester, grid: true);
+      await tester.longPress(find.byType(RomGridItem).first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BulkActionBar),
+          matching: find.byTooltip('Game actions'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Search Google'), findsOneWidget);
+      await tester.tapAt(const Offset(2, 700));
+      await tester.pumpAndSettle();
+
+      // Two games have no single menu.
+      await tester.tap(find.byType(RomGridItem).at(1));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Game actions'), findsNothing);
+    });
+  });
+
+  testWidgets('a desktop long press still opens the menu', (tester) async {
+    useDesktopViewport(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RomListView(
+            rows: [
+              RomRow.fromRom(
+                RomResult(filePath: 'psx/a.chd', fileName: 'a.chd')
+                  ..status = RomStatus.supported,
+              ),
+            ],
+            display: RowDisplay.roms,
+            store: PlaylistStore(),
+            enableSelection: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(UiCheckbox), findsOneWidget);
+    await tester.longPress(find.byType(RomRowTile));
+    await tester.pumpAndSettle();
+    expect(find.byType(BulkActionBar), findsNothing);
+    expect(find.text('Search Google'), findsOneWidget);
   });
 }

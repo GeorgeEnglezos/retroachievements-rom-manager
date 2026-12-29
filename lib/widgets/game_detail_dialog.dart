@@ -27,6 +27,7 @@ import 'achievement_panel.dart';
 import 'confirm_recycle_dialog.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'image_viewer.dart';
+import 'phone_header.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_progress_bar.dart';
@@ -34,6 +35,7 @@ import 'ui/ui_segmented.dart';
 import 'ra_image.dart';
 import 'rom_actions.dart';
 import 'rom_progress.dart';
+import 'sync_progress.dart';
 
 export 'achievement_panel.dart' show achievementTypeLabel;
 
@@ -200,7 +202,12 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     await store.toggleMember(favoritesId, _memberKey);
     if (!mounted) return;
     widget.onPlaylistChanged?.call();
-    Navigator.pop(context);
+    // A phone's page stays open and shows the new state.
+    if (_isPhone(context)) {
+      setState(() => _isFavorite = store.isFavorite(_memberKey));
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   Future<void> _loadAchievements() async {
@@ -266,7 +273,15 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         } else {
           widget.onFetch?.call();
         }
-        if (mounted) Navigator.pop(context);
+        if (!mounted) return;
+        final navigator = Navigator.of(context);
+        final syncHere = _syncsItself;
+        navigator.pop();
+        // The page is gone, so the sync reports from the screen under it.
+        if (syncHere) {
+          await syncRomProgress(navigator.context, rom,
+              library: Library.instance);
+        }
       case 'delete':
         // Multi-disc aware, so it can't go through RomActions.
         await _confirmDelete(ScaffoldMessenger.of(context));
@@ -316,7 +331,15 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       !gamingMode &&
       !rom.isLocalOnly &&
       rom.status != RomStatus.checking &&
-      (widget.onFetch != null || widget.onFetchDisc != null);
+      (widget.onFetch != null || widget.onFetchDisc != null || _syncsItself);
+
+  // A phone's page always offers the sync, also from screens that have no
+  // fetch of their own (Home, Play next, playlists).
+  bool get _syncsItself =>
+      !context.hasSideMenuLayout &&
+      widget.onFetch == null &&
+      widget.onFetchDisc == null &&
+      rom.gameId != null;
 
   String get _fetchLabel => rom.status == RomStatus.supported
       ? GameActionStrings.syncProgress
@@ -335,24 +358,158 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   static bool _isFullBleed(BuildContext context) =>
       MediaQuery.sizeOf(context).width < kBreakWide;
 
-  // Two columns need a landscape phone's width at least; held upright there is
-  // no room to halve, so everything folds back into the one column.
+  // Two columns need a landscape phone's width at least; held upright a phone
+  // gets a page of its own.
   @override
-  Widget build(BuildContext context) =>
-      _hasAchievementPanel && !_isPhone(context)
+  Widget build(BuildContext context) => _isPhone(context)
+      ? _phonePage(context)
+      : _hasAchievementPanel
       ? _splitLayout(context)
       : _singleLayout(context);
 
+  // The whole screen under a back arrow: art, title, Play, then your progress
+  // and the achievements, with the facts, the file and the actions last.
+  Widget _phonePage(BuildContext context) {
+    final ui = context.ui;
+    final facts = _metaRows();
+    return Dialog.fullscreen(
+      backgroundColor: ui.background,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PhoneHeader(
+            title: GameStrings.gameDetails,
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _phoneArt(),
+                    const SizedBox(height: 16),
+                    ..._titleBlock(),
+                    if (rom.status == RomStatus.supported) ...[
+                      _rule(16),
+                      ..._progressColumn(sidePanel: false),
+                    ],
+                    if (facts.isNotEmpty) ...[
+                      const SizedBox(height: 22),
+                      Text(GameStrings.aboutThisGame, style: _heading(ui)),
+                      const SizedBox(height: 8),
+                      _factsTable(facts),
+                    ],
+                    _rule(16),
+                    Text(rom.fileName, style: ui.body),
+                    const SizedBox(height: 4),
+                    Text(
+                      _fileLocation,
+                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    ),
+                    const SizedBox(height: 14),
+                    for (final (choice, icon, label) in _actions(
+                      // The progress block carries Sync for a matched game.
+                      withFetch: rom.status != RomStatus.supported,
+                    ))
+                      _ActionRow(
+                        icon: icon,
+                        label: label,
+                        tall: true,
+                        onTap: () => _handle(choice),
+                      ),
+                    if (!gamingMode) _deleteAction(tall: true),
+                    Container(height: 1, color: ui.hairline),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rule(double gap) => Padding(
+    padding: EdgeInsets.symmetric(vertical: gap),
+    child: Container(height: 1, color: context.ui.hairline),
+  );
+
+  static TextStyle _heading(UiTokens ui) => ui.body.copyWith(
+    fontSize: 18,
+    height: 24 / 18,
+    fontWeight: FontWeight.w600,
+  );
+
+  // The box art at its own shape beside the first two shots; any further
+  // imported pictures slide along underneath.
+  Widget _phoneArt() {
+    const height = 196.0;
+    final shots = _thumbTiles(
+      width: double.infinity,
+      height: double.infinity,
+      fit: BoxFit.cover,
+    );
+    final hasBox = _boxArtProvider() != null;
+    if (!hasBox && shots.isEmpty) return _buildBoxArt(height: height);
+    Widget framed(Widget child) =>
+        ClipRRect(borderRadius: BorderRadius.circular(3), child: child);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: height,
+          child: LayoutBuilder(
+            builder: (context, c) => Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (hasBox)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: shots.isEmpty ? c.maxWidth : c.maxWidth * 0.5,
+                    ),
+                    child: framed(_buildBoxArt(height: height)),
+                  ),
+                if (hasBox && shots.isNotEmpty) const SizedBox(width: 8),
+                if (shots.isNotEmpty)
+                  Expanded(
+                    child: Column(
+                      children: [
+                        for (final (i, shot) in shots.take(2).indexed) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          Expanded(child: framed(shot)),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (shots.length > 2)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SizedBox(
+              height: 72,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: shots.length - 2,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) =>
+                    SizedBox(width: 96, child: framed(shots[i + 2])),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _singleLayout(BuildContext context) {
-    // A phone has no width to spare: Dialog's default 40dp side inset eats a
-    // fifth of the screen, leaving the meta rows cramped.
-    final phone = _isPhone(context);
     final ui = context.ui;
     return Dialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: phone ? 8 : 40,
-        vertical: phone ? 16 : 24,
-      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       backgroundColor: ui.surface,
       shape: RoundedRectangleBorder(
         borderRadius: ui.roundLg,
@@ -397,7 +554,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Under the board's 900px dialog the art and the gaps tighten, so every
   // action stays on screen instead of sliding under the pinned delete.
   bool get _short => MediaQuery.sizeOf(context).height < 948;
-  double _gap(double board) => _short ? board * 0.6 : board;
+  double _gap(double board) =>
+      _short && !_isPhone(context) ? board * 0.6 : board;
 
   // A matched game: the game column at the left, your progress and the
   // achievements at the right, each scrolling on its own. A desktop window
@@ -499,7 +657,17 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   // Title, console, disc switcher, Play and Favorite, the facts, the file and
   // the actions: the left column, or the top of the single one.
-  List<Widget> _gameColumn({required bool withFetch}) {
+  List<Widget> _gameColumn({required bool withFetch}) => [
+    ..._titleBlock(),
+    if (rom.status == RomStatus.supported || widget.scraped != null)
+      _buildMetaRows(),
+    _fileBlock(),
+    SizedBox(height: _gap(12)),
+    _actionGrid(withFetch: withFetch),
+  ];
+
+  // Title, console, disc switcher, Play and Favorite.
+  List<Widget> _titleBlock() {
     final ui = context.ui;
     final s = widget.scraped;
     final year = releaseYear(raOrScraped(rom.released, s?.releaseDate));
@@ -546,10 +714,6 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           style: ui.body.copyWith(fontSize: 12, color: ui.muted),
         ),
       ),
-      if (rom.status == RomStatus.supported || s != null) _buildMetaRows(),
-      _fileBlock(),
-      SizedBox(height: _gap(12)),
-      _actionGrid(withFetch: withFetch),
     ];
   }
 
@@ -597,8 +761,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  Widget _buildMetaRows() {
-    final ui = context.ui;
+  // What is known about the game, label and value.
+  List<(String, String)> _metaRows() {
     final s = widget.scraped;
     final released = raOrScraped(rom.released, s?.releaseDate);
     final rows = <(String, String?)>[
@@ -623,23 +787,36 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         rom.setUpdated != null ? GameStrings.shortDate(rom.setUpdated!) : null,
       ),
     ];
-    final labelStyle = ui.body.copyWith(color: ui.muted);
-    // A 104px label gutter leaves nothing for the value in a column that is
-    // half a phone wide, so below that the label moves above its value.
+    return [
+      for (final (label, value) in rows)
+        if (value != null && value.isNotEmpty) (label, value),
+    ];
+  }
+
+  Widget _buildMetaRows() {
+    final ui = context.ui;
     return Container(
       margin: EdgeInsets.only(top: _gap(20)),
       padding: EdgeInsets.only(top: _gap(16)),
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: ui.hairline)),
       ),
-      child: LayoutBuilder(
+      child: _factsTable(_metaRows()),
+    );
+  }
+
+  Widget _factsTable(List<(String, String)> rows) {
+    final ui = context.ui;
+    final labelStyle = ui.body.copyWith(color: ui.muted);
+    // A 104px label gutter leaves nothing for the value in a column that is
+    // half a phone wide, so below that the label moves above its value.
+    return LayoutBuilder(
         builder: (context, c) {
           final stacked = c.maxWidth < 240;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final (label, value) in rows)
-                if (value != null && value.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3.5),
                     child: stacked
@@ -664,15 +841,18 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
             ],
           );
         },
-      ),
     );
   }
 
   // The file name, then its size and folder.
-  Widget _fileBlock() {
-    final ui = context.ui;
+  String get _fileLocation {
     final dir = p.dirname(rom.filePath);
     final size = rom.fileSizeLabel;
+    return size == null ? dir : GameStrings.fileLocation(size, dir);
+  }
+
+  Widget _fileBlock() {
+    final ui = context.ui;
     return Container(
       margin: EdgeInsets.only(top: _gap(16)),
       padding: EdgeInsets.only(top: _gap(14)),
@@ -688,7 +868,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           ),
           const SizedBox(height: 3),
           Text(
-            size == null ? dir : GameStrings.fileLocation(size, dir),
+            _fileLocation,
             style: ui.body.copyWith(
               fontSize: 13,
               height: 18 / 13,
@@ -700,15 +880,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  // The actions, two to a row. [withFetch] adds Fetch/Sync, which the two
-  // column layout keeps in the progress header instead.
-  Widget _actionGrid({required bool withFetch}) {
+  // [withFetch] adds Fetch/Sync, which the two column layout keeps in the
+  // progress header instead.
+  List<(String, IconData, String)> _actions({required bool withFetch}) {
     final canOpenRa = rom.status == RomStatus.supported && rom.gameId != null;
-    final items = <(String, IconData, String)>[
+    return [
       ('google', Icons.search, GameActionStrings.searchGoogle),
       if (canOpenRa) ('ra', Icons.open_in_new, GameActionStrings.openRaPage),
       if (!gamingMode) ...[
-        ('reveal', Icons.folder_open_outlined, GameActionStrings.reveal),
+        if (!Platform.isAndroid)
+          ('reveal', Icons.folder_open_outlined, GameActionStrings.reveal),
         ('copy', Icons.copy, GameActionStrings.copyPath),
       ],
       if (Platform.isWindows)
@@ -734,6 +915,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           _fetchLabel,
         ),
     ];
+  }
+
+  // The actions, two to a row.
+  Widget _actionGrid({required bool withFetch}) {
+    final items = _actions(withFetch: withFetch);
     return LayoutBuilder(
       builder: (context, c) {
         final half = (c.maxWidth - 8) / 2;
@@ -757,7 +943,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  Widget _deleteAction() => _ActionRow(
+  Widget _deleteAction({bool tall = false}) => _ActionRow(
+    tall: tall,
     icon: Icons.delete_outline,
     label: Platform.isAndroid
         ? GameActionStrings.delete
@@ -1099,18 +1286,12 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final effort = list == null ? 0 : masteryEffort(list);
     final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
     final soft = ui.body.copyWith(color: ui.muted);
+    final phone = _isPhone(context);
     return [
       if (!sidePanel)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            GameStrings.yourProgress,
-            style: ui.body.copyWith(
-              fontSize: 18,
-              height: 24 / 18,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: Text(GameStrings.yourProgress, style: _heading(ui)),
         ),
       if (RomProgress.hasProgress(rom)) ...[
         _MasteryPulse(
@@ -1123,10 +1304,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 child: UiProgressBar.count(
                   earned: rom.earnedAchievements!,
                   total: rom.achievementCount!,
-                  height: 22,
+                  height: phone ? 16 : 22,
                 ),
               ),
-              const SizedBox(width: 16),
+              SizedBox(width: phone ? 12 : 16),
               Text.rich(
                 TextSpan(
                   children: [
@@ -1141,8 +1322,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                   ],
                 ),
                 style: ui.body.copyWith(
-                  fontSize: 34,
-                  height: 38 / 34,
+                  fontSize: phone ? 28 : 34,
+                  height: phone ? 34 / 28 : 38 / 34,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.6,
                 ),
@@ -1188,10 +1369,19 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               ),
           ],
         ),
-        const SizedBox(height: 22),
+        SizedBox(height: phone ? 12 : 22),
+      ],
+      if (phone && _showFetch) ...[
+        UiButton(
+          variant: UiButtonVariant.secondary,
+          icon: Icons.sync,
+          label: _fetchLabel,
+          onPressed: () => _handle('fetch'),
+        ),
+        const SizedBox(height: 16),
       ],
       _statsStrip(),
-      const SizedBox(height: 22),
+      SizedBox(height: phone ? 18 : 22),
       _achievementsSection(sidePanel: sidePanel),
     ];
   }
@@ -1199,6 +1389,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Achievements, points earned and players, between two hairlines.
   Widget _statsStrip() {
     final ui = context.ui;
+    final phone = _isPhone(context);
     final list = _achievements;
     final points = list == null || list.isEmpty ? null : pointsEarned(list);
     // Only the figures RA has sent; an unknown one is left out, not shown as 0.
@@ -1221,45 +1412,57 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       else if ((rom.points ?? 0) > 0)
         (TextSpan(text: groupedCount(rom.points!)), GameStrings.points),
       if (rom.numPlayersCasual case final n?)
-        (TextSpan(text: groupedCount(n)), GameStrings.playersOnRa),
+        (
+          TextSpan(text: groupedCount(n)),
+          phone ? GameStrings.playersOnRaShort : GameStrings.playersOnRa,
+        ),
     ];
     if (cells.isEmpty) return const SizedBox.shrink();
+    Widget cell(int i) => Container(
+      padding: EdgeInsets.only(left: i == 0 ? 0 : (phone ? 14 : 20)),
+      decoration: i == 0
+          ? null
+          : BoxDecoration(
+              border: Border(left: BorderSide(color: ui.hairline)),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            cells[i].$1,
+            style: ui.body.copyWith(
+              fontSize: phone ? 20 : 22,
+              height: phone ? 26 / 20 : 28 / 22,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          Text(
+            cells[i].$2,
+            style: ui.body.copyWith(
+              fontSize: phone ? 12 : 13,
+              color: ui.muted,
+            ),
+          ),
+        ],
+      ),
+    );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: EdgeInsets.symmetric(vertical: phone ? 14 : 16),
       decoration: BoxDecoration(
         border: Border.symmetric(horizontal: BorderSide(color: ui.hairline)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          for (final (i, (value, label)) in cells.indexed)
-            Expanded(
-              child: Container(
-                padding: EdgeInsets.only(left: i == 0 ? 0 : 20),
-                decoration: i == 0
-                    ? null
-                    : BoxDecoration(
-                        border: Border(left: BorderSide(color: ui.hairline)),
-                      ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text.rich(
-                      value,
-                      style: ui.body.copyWith(
-                        fontSize: 22,
-                        height: 28 / 22,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      label,
-                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          for (var i = 0; i < cells.length; i++)
+            // On a phone each figure takes its own width and stays on one
+            // line, shrinking before it would break.
+            phone
+                ? Flexible(
+                    child: FittedBox(fit: BoxFit.scaleDown, child: cell(i)),
+                  )
+                : Expanded(child: cell(i)),
         ],
       ),
     );
@@ -1291,7 +1494,6 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       key: ValueKey(rom.filePath),
       achievements: list,
       players: rom.numPlayersCasual,
-      startAsList: _isPhone(context),
     );
   }
 }
@@ -1303,11 +1505,15 @@ class _ActionRow extends StatelessWidget {
   final VoidCallback onTap;
   final bool danger;
 
+  /// The phone form: 48px under a hairline, icon and text larger.
+  final bool tall;
+
   const _ActionRow({
     required this.icon,
     required this.label,
     required this.onTap,
     this.danger = false,
+    this.tall = false,
   });
 
   @override
@@ -1319,12 +1525,21 @@ class _ActionRow extends StatelessWidget {
         onTap: onTap,
         borderRadius: ui.roundMd,
         child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          height: tall ? 48 : 34,
+          padding: EdgeInsets.symmetric(horizontal: tall ? 0 : 8),
+          decoration: tall
+              ? BoxDecoration(
+                  border: Border(top: BorderSide(color: ui.hairline)),
+                )
+              : null,
           child: Row(
             children: [
-              Icon(icon, size: 16, color: danger ? color : ui.muted),
-              const SizedBox(width: 9),
+              Icon(
+                icon,
+                size: tall ? 20 : 16,
+                color: danger ? color : ui.muted,
+              ),
+              SizedBox(width: tall ? 14 : 9),
               Flexible(
                 child: Text(
                   label,

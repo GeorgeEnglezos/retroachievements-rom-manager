@@ -9,6 +9,8 @@ class SystemSummary {
   final int titles;
   final int gamesScanned;
   final int gamesWithAchievements;
+  // The [titles] that have achievements.
+  final int matchedTitles;
   final int totalSizeBytes;
   final DateTime? lastScanned;
 
@@ -21,9 +23,11 @@ class SystemSummary {
     int? titles,
     required this.gamesScanned,
     required this.gamesWithAchievements,
+    int? matchedTitles,
     required this.totalSizeBytes,
     required this.lastScanned,
-  }) : titles = titles ?? totalGames;
+  }) : titles = titles ?? totalGames,
+       matchedTitles = matchedTitles ?? gamesWithAchievements;
 }
 
 /// One lean row per ROM, enough to render a search result and group it by

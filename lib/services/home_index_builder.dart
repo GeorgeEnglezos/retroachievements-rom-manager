@@ -35,6 +35,10 @@ SystemSummary buildSummary(
     titles: gameCount([for (final g in games) g.filePath]),
     gamesScanned: scanned,
     gamesWithAchievements: withAch,
+    matchedTitles: gameCount([
+      for (final g in games)
+        if (g.matched) g.filePath,
+    ]),
     totalSizeBytes: bytes,
     lastScanned: games.isEmpty ? null : last,
   );

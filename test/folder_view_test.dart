@@ -5,12 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rarm/screens/folder_view.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/services/pref_keys.dart';
 import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/widgets/fetch_fab.dart';
 import 'package:rarm/services/filter_panel_pref.dart';
 import 'package:rarm/widgets/filter_panel.dart';
 import 'package:rarm/widgets/folder_toolbar.dart';
+import 'package:rarm/widgets/phone_header.dart';
+import 'package:rarm/widgets/rom_grid_item.dart';
+import 'package:rarm/widgets/rom_row_tile.dart';
 import 'package:rarm/widgets/side_menu.dart';
+import 'package:rarm/widgets/ui/ui_checkbox.dart';
 
 import 'support/fixtures.dart';
 
@@ -240,5 +245,80 @@ void main() {
         dataDir.deleteSync(recursive: true);
       });
     });
+  }
+
+  // Large system text and long names, covers and list, upright and sideways.
+  for (final size in kPhoneSizes) {
+    for (final grid in const [true, false]) {
+      testWidgets('a phone shows ${grid ? 'covers' : 'the list'} at '
+          '${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        final upright = size.height > size.width;
+        usePhoneViewport(tester, size: size);
+        SharedPreferences.setMockInitialValues({PrefKeys.folderGridView: grid});
+        final root = Directory.systemTemp.createTempSync('fv_phone');
+        final a = Directory('${root.path}/psx')..createSync();
+        for (var i = 0; i < 8; i++) {
+          File(
+            '${a.path}/Neon Drift and the Endless Cavern $i (Europe) '
+            '(En,Fr,De) [Hack].chd',
+          ).writeAsStringSync('x');
+        }
+        final dataDir = Directory.systemTemp.createTempSync('fv_phone_data');
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(platform: TargetPlatform.android),
+              home: FolderView(
+                folderPaths: [a.path],
+                title: 'PlayStation',
+                consoleId: 12,
+                enabledExtensions: const {'chd'},
+                library: Library(baseDir: dataDir),
+              ),
+            ),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('ra_system_games')), findsOneWidget);
+        expect(find.byType(FetchFab), findsOneWidget);
+        expect(find.byType(UiCheckbox), findsNothing);
+        // Sideways the rail has Back and the header would only cost height.
+        expect(
+          find.byType(PhoneHeader),
+          upright ? findsOneWidget : findsNothing,
+        );
+        if (upright) expect(find.text('8 games, 8 B'), findsOneWidget);
+        if (grid) {
+          final tiles = find.byType(RomGridItem);
+          final top = tester.getRect(tiles.first).top;
+          final columns = tiles.evaluate().where(
+            (e) => tester.getRect(find.byWidget(e.widget)).top == top,
+          );
+          expect(columns.length, upright ? 3 : 5);
+        }
+
+        await tester.tap(find.text('Sort and filter'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Matched'));
+        await tester.tap(find.text('Matched'));
+        await tester.pumpAndSettle();
+        expect(find.text('0 of 8 games shown'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(find.byType(RomGridItem), findsNothing);
+        expect(find.byType(RomRowTile), findsNothing);
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(const SizedBox());
+          root.deleteSync(recursive: true);
+          dataDir.deleteSync(recursive: true);
+        });
+      });
+    }
   }
 }

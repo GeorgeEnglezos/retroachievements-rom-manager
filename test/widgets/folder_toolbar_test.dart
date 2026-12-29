@@ -6,6 +6,7 @@ import 'package:rarm/services/rom_filter.dart';
 import 'package:rarm/services/filter_panel_pref.dart';
 import 'package:rarm/widgets/filter_panel.dart';
 import 'package:rarm/widgets/folder_toolbar.dart';
+import 'package:rarm/widgets/ui/ui_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fixtures.dart';
@@ -17,6 +18,8 @@ void main() {
     bool anyDuplicates = true,
     bool showViewToggle = true,
     bool gridView = false,
+    bool showHot = false,
+    int shown = 96,
     void Function(RomFilter)? onFilterChanged,
     void Function(FolderSort)? onSortChanged,
     void Function(bool)? onDuplicatesToggle,
@@ -41,6 +44,9 @@ void main() {
             gridSize: FolderToolbar.gridSizeDefault,
             onGridSizeChanged: onGridSizeChanged,
             playlists: const [(id: 'fav', name: 'Favorites')],
+            showHot: showHot,
+            shown: shown,
+            total: 96,
             onFilterChanged: onFilterChanged ?? (_) {},
             onSortChanged: onSortChanged ?? (_) {},
             onDirectionToggle: () {},
@@ -62,44 +68,135 @@ void main() {
     expect(got?.text, 'delta');
   });
 
-  testWidgets('Duplicates toggle fires onDuplicatesToggle(true)', (
-    tester,
-  ) async {
-    bool? got;
-    await tester.pumpWidget(host(onDuplicatesToggle: (v) => got = v));
-    await tester.tap(find.text('Duplicates'));
-    expect(got, isTrue);
-  });
-
-  testWidgets('Duplicates toggle hidden when no duplicates', (tester) async {
-    await tester.pumpWidget(host(anyDuplicates: false));
-    expect(find.text('Duplicates'), findsNothing);
-  });
-
-  testWidgets('sort dropdown disabled while duplicates active', (tester) async {
-    await tester.pumpWidget(
-      host(
-        filter: const RomFilter(onlyDuplicates: true),
-        onSortChanged: (_) => fail('sort should be disabled'),
-      ),
-    );
-    await tester.tap(find.text('Name'));
+  Future<void> openSheet(WidgetTester tester) async {
+    await tester.tap(find.text('Sort and filter'));
     await tester.pumpAndSettle();
-    expect(find.text('Least played'), findsNothing); // menu did not open
-  });
+  }
 
-  testWidgets('opening Filters reveals the Status section', (tester) async {
-    await tester.pumpWidget(host());
-    await tester.tap(find.text('Filters'));
-    await tester.pump();
-    expect(find.text('Matched'), findsOneWidget);
-  });
+  group('sort and filter sheet', () {
+    testWidgets('Duplicates fires onDuplicatesToggle(true)', (tester) async {
+      usePhoneViewport(tester);
+      bool? got;
+      await tester.pumpWidget(host(onDuplicatesToggle: (v) => got = v));
+      expect(find.text('Duplicates'), findsNothing);
+      await openSheet(tester);
+      await tester.tap(find.text('Duplicates'));
+      expect(got, isTrue);
+    });
 
-  testWidgets('Least played is offered as a sort option', (tester) async {
-    await tester.pumpWidget(host());
-    await tester.tap(find.text('Name'));
-    await tester.pumpAndSettle();
-    expect(find.text('Least played'), findsOneWidget);
+    testWidgets('no Duplicates row without duplicates', (tester) async {
+      usePhoneViewport(tester);
+      await tester.pumpWidget(host(anyDuplicates: false));
+      await openSheet(tester);
+      expect(find.text('Duplicates'), findsNothing);
+    });
+
+    testWidgets('sort is locked while duplicates show', (tester) async {
+      usePhoneViewport(tester);
+      await tester.pumpWidget(
+        host(
+          filter: const RomFilter(onlyDuplicates: true),
+          onSortChanged: (_) => fail('sort should be disabled'),
+        ),
+      );
+      await openSheet(tester);
+      await tester.tap(find.text('Name'));
+      await tester.pumpAndSettle();
+      expect(find.text('Least played'), findsNothing); // menu did not open
+    });
+
+    testWidgets('sorting by name reads A to Z, by count Low first', (
+      tester,
+    ) async {
+      usePhoneViewport(tester);
+      FolderSort? got;
+      await tester.pumpWidget(host(onSortChanged: (s) => got = s));
+      await openSheet(tester);
+      expect(find.text('A to Z'), findsOneWidget);
+      await tester.tap(find.text('Name'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Least played'));
+      expect(got, FolderSort.leastPlayed);
+
+      // The open sheet follows the page's new sort.
+      await tester.pumpWidget(host(sort: FolderSort.leastPlayed));
+      await tester.pumpAndSettle();
+      expect(find.text('A to Z'), findsNothing);
+      expect(find.text('Low first'), findsOneWidget);
+    });
+
+    testWidgets('tile size shows for covers only and reports drags', (
+      tester,
+    ) async {
+      usePhoneViewport(tester);
+      double? got;
+      await tester.pumpWidget(host(onGridSizeChanged: (v) => got = v));
+      await openSheet(tester);
+      expect(find.byType(Slider), findsNothing);
+
+      await tester.pumpWidget(
+        host(gridView: true, onGridSizeChanged: (v) => got = v),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Tile size'), findsOneWidget);
+      await tester.drag(find.byType(Slider), const Offset(-40, 0));
+      expect(got, lessThan(FolderToolbar.gridSizeDefault));
+    });
+
+    for (final size in kPhoneSizes) {
+      testWidgets('a filter updates the count, Clear all undoes it and Done '
+          'closes, at ${size.width.toInt()}x${size.height.toInt()}', (
+        tester,
+      ) async {
+        usePhoneViewport(tester, size: size);
+        var filter = const RomFilter(text: 'neon');
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, setState) => host(
+              filter: filter,
+              showHot: true,
+              gridView: true,
+              onGridSizeChanged: (_) {},
+              shown: filter.activeCount == 0 ? 96 : 92,
+              onFilterChanged: (f) => setState(() => filter = f),
+            ),
+          ),
+        );
+        await openSheet(tester);
+        expect(find.text('96 of 96 games shown'), findsOneWidget);
+        if (size.height > size.width) {
+          expect(tester.getRect(find.byType(UiSheet)).top, 52);
+        }
+
+        await tester.ensureVisible(find.text('Matched'));
+        await tester.tap(find.text('Matched'));
+        await tester.pumpAndSettle();
+        expect(find.text('92 of 96 games shown'), findsOneWidget);
+
+        await tester.tap(find.text('Clear all'));
+        await tester.pumpAndSettle();
+        expect(filter.activeCount, 0);
+        expect(filter.text, 'neon');
+
+        await tester.tap(find.text('Matched'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(find.byType(UiSheet), findsNothing);
+        // The button carries the count and a chip names the filter.
+        expect(
+          find.descendant(
+            of: find.byType(FilterSheetButton),
+            matching: find.text('1'),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Matched'));
+        await tester.pumpAndSettle();
+        expect(filter.activeCount, 0);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   testWidgets('least-played sort adds no extra controls (pure score sort)', (
@@ -122,25 +219,6 @@ void main() {
     expect(got?.statuses.contains(StatusChoice.matched), isFalse);
   });
 
-  testWidgets(
-    'the grid-size slider shows only in grid view and reports drags',
-    (tester) async {
-      double? got;
-      // List view: no slider.
-      await tester.pumpWidget(host(onGridSizeChanged: (v) => got = v));
-      expect(find.byType(Slider), findsNothing);
-
-      // Grid view: the slider appears and a drag fires onGridSizeChanged.
-      await tester.pumpWidget(
-        host(gridView: true, onGridSizeChanged: (v) => got = v),
-      );
-      expect(find.byType(Slider), findsOneWidget);
-      await tester.drag(find.byType(Slider), const Offset(-40, 0));
-      expect(got, isNotNull);
-      expect(got, lessThan(FolderToolbar.gridSizeDefault)); // dragged smaller
-    },
-  );
-
   testWidgets('a pinned play layout hides the list/grid toggle', (
     tester,
   ) async {
@@ -150,7 +228,7 @@ void main() {
     await tester.pumpWidget(host(showViewToggle: false));
     expect(find.byIcon(Icons.grid_view), findsNothing);
     // The rest of the toolbar is untouched.
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    expect(find.text('Sort and filter'), findsOneWidget);
   });
 
   group('desktop row', () {

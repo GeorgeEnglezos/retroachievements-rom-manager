@@ -7,6 +7,7 @@ import '../services/member_key.dart';
 import '../services/app_mode.dart';
 import '../services/play_view.dart';
 import '../services/playlist_store.dart';
+import '../services/rom_name.dart';
 import '../services/rom_tap.dart';
 import '../theme/ui_tokens.dart';
 import 'game_cover.dart';
@@ -16,6 +17,7 @@ import 'ui/ui_focusable.dart';
 import 'rom_actions.dart';
 import 'rom_badges.dart';
 import 'rom_progress.dart';
+import 'rom_tag_badge.dart';
 import 'rom_thumb.dart';
 import '../strings.dart';
 
@@ -54,14 +56,11 @@ bool isTouchPlatform(BuildContext context) =>
       _ => false,
     };
 
-/// The one game tile, shared by Home and the library grid.
-///
-/// The library grid ([lean] false, the default) is the full-featured tile: a
+/// The one game tile. The games grid asks for [listingExtras], its own tile;
+/// the default is a
 /// [UiCard] with the achievement numbers + chips, a muted status/size line, and
 /// the accent favorite fill, plus tap, the context menu, and multi-select.
-/// Home passes [lean] true for the bare, framed cover with just the numbers and
-/// console (its clean shelf), keeping the same behavior. Progress reads the way
-/// Home shows it either way: a trophy or a strip on the art.
+/// Progress is a trophy or a strip on the art.
 class RomGridItem extends StatelessWidget {
   final RomResult rom;
   final PlaylistStore store;
@@ -78,14 +77,9 @@ class RomGridItem extends StatelessWidget {
   final VoidCallback? onOpen;
   final int? discCount;
   final List<String>? groupPaths;
-  // Home's lean shelf: bare framed art, numbers + console, no card/chips/status.
-  final bool lean;
   // The games grid's own tile (see _listingTile): bar, tags, status, hover
-  // menu and file line. Home leaves this off for its clean shelf.
+  // menu and file line.
   final bool listingExtras;
-  // Fixed cell size (Home's square shelf). Null lets the art fill the grid cell.
-  final double? height;
-  final double? width;
 
   const RomGridItem({
     super.key,
@@ -102,10 +96,7 @@ class RomGridItem extends StatelessWidget {
     this.onOpen,
     this.discCount,
     this.groupPaths,
-    this.lean = false,
     this.listingExtras = false,
-    this.height,
-    this.width,
   });
 
   RomActions get _actions => RomActions(
@@ -128,36 +119,6 @@ class RomGridItem extends StatelessWidget {
     final fileName = !gamingMode && displayTitle != rom.fileName
         ? rom.fileName
         : null;
-
-    if (lean) {
-      return UiFocusable(
-        onPressed: () => _onTap(context),
-        borderRadius: ui.roundMd, // matches GameCover's framed-art corners
-        focusScale: uiTilePop, // square tile: zoom + tilt
-        flourish: FocusFlourish.tilt,
-        showShadow: false, // blurred lift shadow reads as a muddy halo here
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _onTap(context),
-          onSecondaryTapDown: (d) =>
-              _actions.showContextMenu(context, d.globalPosition),
-          onLongPressStart: (d) =>
-              _actions.showContextMenu(context, d.globalPosition),
-          child: GameCover(
-            rom: rom,
-            height: height,
-            width: width,
-            fileName: fileName,
-            artOverlays: [
-              ?discBadge(discCount, ui, fileName: rom.fileName),
-              ?dupBadge(rom, ui),
-            ],
-            corner: isSelectMode ? _selectionDot(ui) : null,
-            meta: _leanMeta(ui),
-          ),
-        ),
-      );
-    }
 
     final isFavorite = store.isFavorite(
       memberKeyFor(gameId: rom.gameId, filePath: rom.filePath),
@@ -240,19 +201,33 @@ class RomGridItem extends StatelessWidget {
   /// there is no set). A check marks a selected tile. Hover or focus brings up
   /// the "..." game menu and, over the art's foot, the file name and size;
   /// touch screens have no hover, so they keep that line under the name.
+  ///
+  /// On a phone only the name and the bar sit under the art; the disc count
+  /// and the region go on it, and a long press starts the selection.
   Widget _listingTile(BuildContext context, UiTokens ui) {
+    final phone = !context.hasSideMenuLayout;
     final touch = isTouchPlatform(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(double size, double height) =>
+        phone ? scaler.scale(size) * height / size : height;
+    final select = phone ? onSelectToggle : null;
+    final tag = phone ? coverTag(rom.fileName) : null;
     final showFile = !gamingMode;
-    final title = listingTitle(rom.gameTitle, rom.fileName);
+    final listed = listingTitle(rom.gameTitle, rom.fileName);
+    final title = phone ? phoneTitle(listed, rom.fileName) : listed;
     final status = gamingMode ? null : romStatusText(rom);
     final total = rom.achievementCount ?? 0;
     final noAch = noAchBadge(rom);
-    final chips = [?noAch, ...tagBadges(rom.fileName)];
+    final chips = phone
+        ? const <Widget>[]
+        : [?noAch, ...tagBadges(rom.fileName)];
     final mastered = total > 0 && (rom.earnedAchievements ?? 0) >= total;
     // After the tags: the bar, or the status where there is no set. The NO
     // ACH tag already says what "No achievements" would.
     final Widget? trailing = total > 0 && playView.achievementCount
         ? RomMiniBar(rom: rom)
+        : phone && noAch != null
+        ? Align(alignment: Alignment.centerLeft, child: noAch)
         : status == null || noAch != null
         ? null
         : Text(
@@ -276,8 +251,10 @@ class RomGridItem extends StatelessWidget {
         onTap: () => _onTap(context),
         onSecondaryTapDown: (d) =>
             _actions.showContextMenu(context, d.globalPosition),
-        onLongPressStart: (d) =>
-            _actions.showContextMenu(context, d.globalPosition),
+        onLongPress: select == null ? null : () => select(isShift: false),
+        onLongPressStart: select != null
+            ? null
+            : (d) => _actions.showContextMenu(context, d.globalPosition),
         child: Builder(
           builder: (context) {
             final lit = UiFocusable.litOf(context);
@@ -318,17 +295,28 @@ class RomGridItem extends StatelessWidget {
                           ),
                         ),
                       Positioned(
-                        top: 6,
-                        left: 6,
+                        top: phone ? 4 : 6,
+                        left: phone ? 4 : 6,
                         right: 36,
-                        child: Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
-                          children: [
-                            ?_hotTag(ui),
-                            ?discBadge(discCount, ui, fileName: rom.fileName),
-                            ?dupBadge(rom, ui),
-                          ],
+                        child: IgnorePointer(
+                          // Tooltips open on a long press, which selects on a
+                          // phone.
+                          ignoring: phone,
+                          child: Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              if (!phone) ?_hotTag(ui),
+                              ?_onArt(
+                                context,
+                                discBadge(discCount, ui, fileName: rom.fileName),
+                              ),
+                              if (tag != null)
+                                ?_onArt(context, RomTagBadge(tag: tag)),
+                              ?_onArt(context, dupBadge(rom, ui)),
+                              if (phone) ?_hotTag(ui),
+                            ],
+                          ),
                         ),
                       ),
                       if (isSelected)
@@ -355,9 +343,9 @@ class RomGridItem extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: phone ? 7 : 8),
                 SizedBox(
-                  height: 34,
+                  height: line(13, 34),
                   child: Text(
                     title,
                     maxLines: 2,
@@ -370,9 +358,9 @@ class RomGridItem extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: phone ? 4 : 3),
                 SizedBox(
-                  height: 16,
+                  height: line(12, 16),
                   child: Row(
                     children: [
                       // Tags take at most a third of the line (all of it when
@@ -392,7 +380,7 @@ class RomGridItem extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (touch && showFile)
+                if (touch && showFile && !phone)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
@@ -413,6 +401,18 @@ class RomGridItem extends StatelessWidget {
       ),
     );
   }
+
+  /// A phone cover's tag, on a dark plate so it reads over any art.
+  Widget? _onArt(BuildContext context, Widget? badge) =>
+      badge == null || context.hasSideMenuLayout
+      ? badge
+      : DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.ui.background.withValues(alpha: 0.85),
+            borderRadius: context.ui.roundSm,
+          ),
+          child: badge,
+        );
 
   /// "16.8 MB, USA": the size and the regions in the file name.
   String get _detailLine =>
@@ -456,7 +456,6 @@ class RomGridItem extends StatelessWidget {
       : Tooltip(
           message: GameStrings.hotTooltip(rom.numPlayersCasual),
           child: Container(
-            height: 20,
             padding: const EdgeInsets.symmetric(horizontal: 7),
             decoration: BoxDecoration(
               color: ui.primary,
@@ -490,34 +489,6 @@ class RomGridItem extends StatelessWidget {
     ),
     child: Icon(Icons.emoji_events, size: 16, color: ui.background),
   );
-
-  /// Home's meta line: `earned/total` in the mono/olive, then the console name.
-  /// The numbers drop when the set has none, so an unmatched tile shows just its
-  /// console.
-  Widget _leanMeta(UiTokens ui) {
-    final total = rom.achievementCount ?? 0;
-    final earned = rom.earnedAchievements ?? 0;
-    final console = rom.consoleName ?? '';
-    return Row(
-      children: [
-        if (total > 0 && playView.achievementCount)
-          Text(
-            CommonStrings.fraction(earned, total),
-            style: ui.mono.copyWith(fontSize: 11, color: ui.accentGames),
-          ),
-        Expanded(
-          child: Text(
-            total > 0 && playView.achievementCount
-                ? FolderStrings.consoleAfterCount(console)
-                : console,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: ui.muted),
-          ),
-        ),
-      ],
-    );
-  }
 
   /// The muted line under the meta row: the fetch status (only where there is
   /// one to report) then the file size. Cleaning only, like the list tile's.

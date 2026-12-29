@@ -20,6 +20,7 @@ import '../theme/ui_tokens.dart';
 import 'side_menu.dart';
 import 'update_banner.dart';
 import 'ui/ui_focusable.dart';
+import 'ui/ui_sheet.dart';
 import '../strings.dart';
 
 /// The shell's nav destinations (label, icon), indexed by the ints in
@@ -48,6 +49,17 @@ List<int> shellNavFor(AppMode mode) =>
 /// FolderView's landscape rail) calls this to pop back to the shell and switch
 /// to [destIndex]. Null when no shell is mounted (isolated widget tests).
 void Function(int destIndex)? shellNavigate;
+
+/// A tab's own answer to Android's Back, by dest index: close whatever is open
+/// inside the tab and return true, or false when there is nothing to close.
+/// Tabs live in an IndexedStack, not on the navigator, so a PopScope of their
+/// own would fire for hidden tabs too. Screens register in initState and remove
+/// themselves in dispose.
+final Map<int, bool Function()> shellTabBack = {};
+
+/// The dest indices of the tabs that register in [shellTabBack].
+const int kLibraryDest = 1;
+const int kStorageDest = 4;
 
 /// Top-level responsive navigation shell. Holds the destinations in an
 /// IndexedStack so each keeps its state across nav switches.
@@ -183,6 +195,35 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         SettingsScreen(),
       ];
 
+  // Back on a phone: close what is open inside the tab, then go to Home; only
+  // Home leaves the app.
+  void _onBack(int active) {
+    if (shellTabBack[active]?.call() ?? false) return;
+    _select(0);
+  }
+
+  // The destinations the bottom bar has no room for, in a sheet.
+  Future<void> _openMore(List<int> rest, int active) async {
+    final picked = await showUiSheet<int>(
+      context,
+      (context) => UiSheet(
+        child: Column(
+          children: [
+            for (final i in rest)
+              UiActionRow(
+                icon: kShellDests[i].$2,
+                label: kShellDests[i].$1,
+                selected: i == active,
+                onTap: () => Navigator.of(context).pop(i),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) _select(picked);
+  }
+
   void _select(int i) {
     setState(() => _index = i);
     // A folder can be deleted while the app runs, and every tab counts systems.
@@ -201,20 +242,39 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           valueListenable: playViewListenable,
           builder: (context, _, _) => ValueListenableBuilder<bool>(
             valueListenable: sideMenuHiddenListenable,
-            builder: (context, menuHidden, _) =>
-                _buildShell(context, mode, menuHidden),
+            builder: (context, menuHidden, _) => _withBack(
+              context,
+              mode,
+              _buildShell(context, mode, menuHidden),
+            ),
           ),
         ),
       );
 
+  // Switching to gaming while sitting on a maintenance tab would otherwise
+  // strand _index on a destination the nav no longer draws. Derive the shown
+  // one instead of writing state during build; _index survives, so flipping
+  // back lands you where you were.
+  int _active(AppMode mode) {
+    final nav = shellNavFor(mode);
+    return nav.contains(_index) ? _index : nav.first;
+  }
+
+  Widget _withBack(BuildContext context, AppMode mode, Widget child) {
+    final active = _active(mode);
+    return PopScope(
+      canPop: context.hasSideMenuLayout || active == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack(active);
+      },
+      child: child,
+    );
+  }
+
   Widget _buildShell(BuildContext context, AppMode mode, bool menuHidden) {
     final ui = context.ui;
     final nav = shellNavFor(mode);
-    // Switching to gaming while sitting on a maintenance tab would otherwise
-    // strand _index on a destination the nav no longer draws. Derive the shown
-    // one instead of writing state during build; _index survives, so flipping
-    // back lands you where you were.
-    final active = nav.contains(_index) ? _index : nav.first;
+    final active = _active(mode);
     final dests = [for (final i in nav) kShellDests[i]];
     final pos = nav.indexOf(active);
     // Deliberately MediaQuery, not a LayoutBuilder: the shell's body is the
@@ -226,7 +286,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final wide = context.hasSideMenuLayout;
     // A phone held sideways: short-and-wide, on Android (desktop/tablet keep
     // their layouts). Landscape gets its own shell: nav stood up on a left
-    // rail, and the portrait layout's top title strip dropped entirely.
+    // rail, and the portrait layout's page headers dropped.
     final landscapePhone = context.isLandscapePhone;
     final stack = IndexedStack(index: active, children: _bodies);
     final update = _update;
@@ -277,24 +337,30 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 Expanded(child: stack),
               ],
             )
-          // Mobile: the bottom nav is icon-only, so name the current tab up top.
-          : Column(
-              children: [
-                _TopTitle(key: const Key('top_title'), label: dests[pos].$1),
-                ?banner,
-                Expanded(child: stack),
-                _BottomNav(
-                    dests: dests,
-                    index: pos,
-                    onSelect: (p) => _select(nav[p])),
-              ],
+          // Mobile: each screen draws its own PhoneHeader under the notice.
+          : SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  ?banner,
+                  Expanded(child: stack),
+                  // Typing needs the room more than the bar does.
+                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                    _BottomNav(
+                      nav: nav,
+                      active: active,
+                      onSelect: _select,
+                      onMore: (rest) => _openMore(rest, active),
+                    ),
+                ],
+              ),
             ),
     );
   }
 }
 
-/// Shared surface for the shell's three nav bars (top title, bottom nav,
-/// landscape rail): a border on one edge, no background fill, so the bar
+/// Shared surface for the shell's two phone nav bars (bottom nav, landscape
+/// rail): a border on one edge, no background fill, so the bar
 /// blends with the body behind it instead of sitting on a solid panel.
 class _NavSurface extends StatelessWidget {
   final Border border;
@@ -310,78 +376,117 @@ class _NavSurface extends StatelessWidget {
       );
 }
 
-/// Mobile-only bar naming the active tab (the bottom nav shows icons only).
-class _TopTitle extends StatelessWidget {
-  final String label;
-  const _TopTitle({super.key, required this.label});
+/// The phone's bottom bar: every destination by icon and name while they fit
+/// (Kiosk's four), else the first four and More for the rest.
+class _BottomNav extends StatelessWidget {
+  final List<int> nav;
+  final int active;
+  final ValueChanged<int> onSelect;
+  final void Function(List<int> rest) onMore;
+  const _BottomNav({
+    required this.nav,
+    required this.active,
+    required this.onSelect,
+    required this.onMore,
+  });
+
+  static const _slots = 5;
 
   @override
   Widget build(BuildContext context) {
-    final ui = context.ui;
+    final fits = nav.length <= _slots;
+    final shown = fits ? nav : nav.sublist(0, _slots - 1);
+    final rest = fits ? const <int>[] : nav.sublist(_slots - 1);
     return _NavSurface(
-      width: double.infinity,
-      border: Border(bottom: BorderSide(color: ui.border, width: ui.borderWidth)),
+      border: Border(top: BorderSide(color: context.ui.hairline)),
+      // Keep the bar's border but inset the tappable icons above the system
+      // navigation bar (gesture pill / 3-button nav) on Android/iOS.
       child: SafeArea(
-        bottom: false,
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Text(label, style: ui.display.copyWith(fontSize: 18)),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              for (final i in shown)
+                Expanded(
+                  child: _BottomNavItem(
+                    label: kShellDests[i].$1,
+                    icon: kShellDests[i].$2,
+                    selected: i == active,
+                    onTap: () => onSelect(i),
+                  ),
+                ),
+              if (rest.isNotEmpty)
+                Expanded(
+                  child: _BottomNavItem(
+                    label: ShellStrings.navMore,
+                    icon: Icons.menu,
+                    selected: rest.contains(active),
+                    onTap: () => onMore(rest),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _BottomNav extends StatelessWidget {
-  final List<(String, IconData)> dests;
-  final int index;
-  final ValueChanged<int> onSelect;
-  const _BottomNav(
-      {required this.dests, required this.index, required this.onSelect});
+class _BottomNavItem extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  const _BottomNavItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return _NavSurface(
-      border: Border(top: BorderSide(color: ui.border, width: ui.borderWidth)),
-      // Keep the bar's border but inset the tappable icons above the system
-      // navigation bar (gesture pill / 3-button nav) on Android/iOS.
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            for (int i = 0; i < dests.length; i++)
-              Expanded(
-                // The bar is icon-only, so the destination name exists nowhere
-                // a screen reader can reach it. Carry it in the semantics.
-                child: Semantics(
-                  container: true,
-                  button: true,
-                  selected: i == index,
-                  label: dests[i].$1,
-                  child: UiFocusZoom(
-                    child: InkWell(
-                      onTap: () => onSelect(i),
-                      borderRadius: ui.roundMd,
-                      child: Container(
-                        margin:
-                            const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: i == index ? ui.navSelectedBg : Colors.transparent,
-                          borderRadius: ui.roundMd,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Icon(
-                          dests[i].$2,
-                          color: i == index ? ui.navSelectedFg : ui.muted,
-                          size: 22,
-                        ),
-                      ),
-                    ),
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      child: UiFocusZoom(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: ui.roundMd,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 48,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: selected ? ui.navSelectedBg : null,
+                    borderRadius: ui.roundMd,
+                  ),
+                  child: Icon(icon,
+                      size: 22, color: selected ? ui.navSelectedFg : ui.muted),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                    fontSize: 12,
+                    height: 16 / 12,
+                    fontWeight: selected ? FontWeight.w600 : null,
+                    color: selected ? ui.text : ui.muted,
                   ),
                 ),
-              ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -62,8 +62,8 @@ void main() {
 
   test('sends configured default headers', () async {
     final client = _FakeClient([http.Response('ok', 200)]);
-    await _throttle(client, headers: {'User-Agent': 'RAROMManager/1.0'}).get(uri);
-    expect(client.requests.single.headers['User-Agent'], 'RAROMManager/1.0');
+    await _throttle(client, headers: {'User-Agent': 'TestAgent/1.0'}).get(uri);
+    expect(client.requests.single.headers['User-Agent'], 'TestAgent/1.0');
   });
 
   test('retries after 429 then returns the success', () async {

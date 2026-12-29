@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:device_preview/device_preview.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/app_mode.dart';
 import 'services/play_view.dart';
@@ -13,12 +14,14 @@ import 'services/library.dart';
 import 'services/library_folder.dart';
 import 'services/log_service.dart';
 import 'services/pref_keys.dart';
+import 'services/ra_service.dart';
 import 'services/ui_scale.dart';
 import 'services/side_menu.dart';
 import 'services/single_instance.dart';
 import 'theme/ui_theme.dart';
 import 'widgets/app_shell.dart';
 import 'widgets/gamepad_navigator.dart';
+import 'widgets/phone_header.dart';
 import 'widgets/scan_progress_bar.dart';
 
 void main() {
@@ -30,6 +33,7 @@ void main() {
       exit(0);
     }
     await LogService.init();
+    setRaUserAgentVersion((await PackageInfo.fromPlatform()).version);
     await nameModeListenable.init();
     await initCombineSystems();
     await appThemeListenable.init();
@@ -146,7 +150,9 @@ class MyApp extends StatelessWidget {
               scale: scale,
               child: Stack(
                 children: [
-                  DevicePreview.appBuilder(context, child),
+                  PhoneFormTheme(
+                    child: DevicePreview.appBuilder(context, child),
+                  ),
                   const Positioned(
                     left: 0,
                     right: 0,

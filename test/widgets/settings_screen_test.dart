@@ -5,6 +5,7 @@ import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/system_settings_section.dart';
 import 'package:rarm/widgets/ui/ui_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,7 +14,12 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Widget host(Widget child) =>
-      MaterialApp(theme: uiTheme(UiTokens.standard), home: child);
+      MaterialApp(
+        theme: uiTheme(UiTokens.standard),
+        // The app root's own wrapper.
+        builder: (_, child) => PhoneFormTheme(child: child!),
+        home: child,
+      );
 
   Future<void> pumpWide(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1600, 2400);
@@ -151,18 +157,49 @@ void main() {
     });
   }
 
-  // A phone keeps one column and no desktop header, and must not overflow.
-  testWidgets('a phone gets one column without the page header', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(380, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(host(const SettingsScreen()));
-    await tester.pump();
+  for (final size in const [Size(360, 800), Size(800, 360), Size(700, 900)]) {
+    testWidgets('a phone gets thumb-sized full-width controls and phone words '
+        'at ${size.width.toInt()}px', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(host(const SettingsScreen()));
+      await tester.pump();
 
-    expect(find.text(SettingsStrings.changesSave), findsNothing);
-    expect(find.text(SettingsStrings.generalTab), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text(SettingsStrings.changesSave), findsNothing);
+      // The switch sits in the header beside the title.
+      expect(
+        find.descendant(
+          of: find.byType(PhoneHeader),
+          matching: find.text(SettingsStrings.generalTab),
+        ),
+        findsOneWidget,
+      );
+      // One field per row, each tall enough for a thumb.
+      final fields = find.byType(TextField);
+      expect(
+        tester.getRect(fields.at(1)).top,
+        greaterThan(tester.getRect(fields.at(0)).bottom),
+      );
+      expect(tester.getSize(fields.first).height, 44);
+      expect(find.text(SettingsStrings.romTapTitlePhone), findsOneWidget);
+      expect(find.text(SettingsStrings.romTapTitle), findsNothing);
+      // Delete comes last of the Data buttons.
+      double top(String label) => tester.getTopLeft(find.text(label)).dy;
+      expect(
+        top(SettingsStrings.deleteDataButton),
+        greaterThan(top(SettingsStrings.setupWizardButton)),
+      );
+      final button = find.widgetWithText(
+        OutlinedButton,
+        SettingsStrings.backupButton,
+      );
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+
+      await tester.tap(find.text(SettingsStrings.systems));
+      await tester.pump();
+      expect(find.byType(SystemSettingsSection), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

@@ -21,6 +21,7 @@ import '../strings.dart';
 import '../widgets/clear_data_dialog.dart';
 import '../widgets/app_mode_toggle.dart';
 import '../widgets/page_header.dart';
+import '../widgets/phone_header.dart';
 import '../widgets/pick_library_folder.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/theme_picker.dart';
@@ -193,47 +194,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ScanSettings.setEnabledExtensions(defaults);
   }
 
+  // The phone form: one column, full-width controls, thumb-sized rows.
+  bool get _phone => !context.hasSideMenuLayout;
+
   Widget _accountSection() {
+    final username = _Field(
+      label: SettingsStrings.usernameLabel,
+      child: UiFocusZoom(
+        child: TextField(
+          controller: _usernameCtrl,
+          onChanged: (v) => _setStringPref(PrefKeys.raUsername, v.trim()),
+        ),
+      ),
+    );
+    final apiKey = _Field(
+      label: SettingsStrings.apiKeyLabel,
+      child: UiFocusZoom(
+        child: TextField(
+          key: const Key('settings-apikey'),
+          controller: _apiKeyCtrl,
+          focusNode: _apiKeyFocus,
+          obscureText: true,
+          onEditingComplete: () => saveApiKey(
+            _apiKeyCtrl.text.trim(),
+          ).then((_) => publishSettingsChange()),
+        ),
+      ),
+    );
     return _Section(
       title: SettingsStrings.accountTitle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _Field(
-                  label: SettingsStrings.usernameLabel,
-                  child: UiFocusZoom(
-                    child: TextField(
-                      controller: _usernameCtrl,
-                      onChanged: (v) =>
-                          _setStringPref(PrefKeys.raUsername, v.trim()),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _Field(
-                  label: SettingsStrings.apiKeyLabel,
-                  child: UiFocusZoom(
-                    child: TextField(
-                      key: const Key('settings-apikey'),
-                      controller: _apiKeyCtrl,
-                      focusNode: _apiKeyFocus,
-                      obscureText: true,
-                      onEditingComplete: () => saveApiKey(
-                        _apiKeyCtrl.text.trim(),
-                      ).then((_) => publishSettingsChange()),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const _Help(SettingsStrings.accountHelp, top: 8),
+          if (_phone) ...[
+            username,
+            const SizedBox(height: 14),
+            apiKey,
+            const _Help(SettingsStrings.accountHelpPhone, top: 6),
+          ] else ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: username),
+                const SizedBox(width: 14),
+                Expanded(child: apiKey),
+              ],
+            ),
+            const _Help(SettingsStrings.accountHelp, top: 8),
+          ],
         ],
       ),
     );
@@ -241,62 +249,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _libraryFolderSection() {
     final ui = context.ui;
+    final phone = _phone;
     return ValueListenableBuilder<String?>(
       valueListenable: libraryFolderListenable,
       builder: (context, folder, _) {
         final counts = _counts;
+        // A phone shows the whole path, however many lines it takes.
+        final path = Container(
+          constraints: BoxConstraints(
+            minHeight: context.controlHeight,
+            maxHeight: phone ? double.infinity : context.controlHeight,
+          ),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: phone ? 10 : 0,
+          ),
+          decoration: BoxDecoration(
+            color: phone ? ui.surface : ui.background,
+            borderRadius: ui.roundMd,
+            border: Border.all(color: phone ? ui.border : ui.hairline),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.folder_outlined,
+                size: phone ? 18 : 16,
+                color: ui.muted,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  folder ?? WizardStrings.noFolderPicked,
+                  maxLines: phone ? null : 1,
+                  overflow: phone ? null : TextOverflow.ellipsis,
+                  style: ui.body.copyWith(
+                    fontWeight: phone ? FontWeight.w400 : FontWeight.w500,
+                    color: folder == null ? ui.muted : ui.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        final change = UiFocusZoom(
+          child: OutlinedButton(
+            onPressed: () => pickLibraryFolder(context),
+            child: Text(
+              folder == null
+                  ? SettingsStrings.pickFolderButton
+                  : SettingsStrings.changeFolderButton,
+            ),
+          ),
+        );
         return _Section(
           title: SettingsStrings.libraryFolderTitle,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: ui.background,
-                        borderRadius: ui.roundMd,
-                        border: Border.all(color: ui.hairline),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.folder_outlined,
-                            size: 16,
-                            color: ui.muted,
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              folder ?? WizardStrings.noFolderPicked,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.body.copyWith(
-                                fontWeight: FontWeight.w500,
-                                color: folder == null ? ui.muted : ui.text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  UiFocusZoom(
-                    child: OutlinedButton(
-                      onPressed: () => pickLibraryFolder(context),
-                      child: Text(
-                        folder == null
-                            ? SettingsStrings.pickFolderButton
-                            : SettingsStrings.changeFolderButton,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              if (phone) ...[
+                path,
+                const SizedBox(height: 8),
+                change,
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: path),
+                    const SizedBox(width: 8),
+                    change,
+                  ],
+                ),
               _Help(
                 counts == null || folder == null
                     ? SettingsStrings.libraryFolderHelp
@@ -333,11 +354,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const _Label(SettingsStrings.extensionsLabel),
-                    const SizedBox(width: 6),
-                    Tooltip(
-                      message: SettingsStrings.scanFiltersHelp,
-                      child: Icon(Icons.info_outline, size: 16, color: ui.muted),
-                    ),
+                    if (!_phone) ...[
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: SettingsStrings.scanFiltersHelp,
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: ui.muted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 Tooltip(
@@ -345,12 +372,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: UiFocusZoom(
                     child: InkWell(
                       onTap: _resetExtensions,
-                      child: Text(
-                        SettingsStrings.resetExtensionsButton,
-                        style: ui.body.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.underline,
+                      // Padded to a thumb's height on a phone.
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: _phone ? 13 : 0,
+                        ),
+                        child: Text(
+                          SettingsStrings.resetExtensionsButton,
+                          style: ui.body.copyWith(
+                            fontSize: 13,
+                            fontWeight: _phone
+                                ? FontWeight.w400
+                                : FontWeight.w600,
+                            decoration: TextDecoration.underline,
+                          ),
                         ),
                       ),
                     ),
@@ -359,14 +394,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: _phone ? 0 : 6),
           UiFocusZoom(
             child: TextField(
               controller: _extensionsCtrl,
               decoration: const InputDecoration(
                 hintText: SettingsStrings.extensionsHint,
               ),
-              style: const TextStyle(fontSize: 13),
+              style: TextStyle(fontSize: _phone ? 14 : 13),
               minLines: 3,
               maxLines: 5,
               onChanged: (v) => ScanSettings.setEnabledExtensions(v),
@@ -394,11 +429,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: UiFocusZoom(
               child: TextField(
                 controller: _excludedCtrl,
-                decoration: const InputDecoration(
-                  hintText: SettingsStrings.excludedFilesHint,
+                decoration: InputDecoration(
+                  hintText: _phone
+                      ? SettingsStrings.excludedFilesHintPhone
+                      : SettingsStrings.excludedFilesHint,
                 ),
-                style: const TextStyle(fontSize: 13),
-                minLines: 3,
+                style: TextStyle(fontSize: _phone ? 14 : 13),
+                minLines: _phone ? 2 : 3,
                 maxLines: 6,
                 onChanged: (v) => ScanSettings.setExcludedFilesFromText(v),
               ),
@@ -419,7 +456,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             valueListenable: nameModeListenable,
             builder: (context, mode, _) => _SettingRow(
               title: SettingsStrings.fullSystemNamesSwitch,
-              subtitle: SettingsStrings.displayHelp,
+              subtitle: _phone
+                  ? SettingsStrings.displayHelpPhone
+                  : SettingsStrings.displayHelp,
               first: true,
               trailing: UiSwitch(
                 value: mode == NameMode.systemName,
@@ -433,14 +472,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             valueListenable: combineSystemsListenable,
             builder: (context, on, _) => _SettingRow(
               title: SettingsStrings.combineSystemsSwitch,
-              subtitle: SettingsStrings.combineSystemsHelp,
+              subtitle: _phone
+                  ? SettingsStrings.combineSystemsHelpPhone
+                  : SettingsStrings.combineSystemsHelp,
               trailing: UiSwitch(value: on, onChanged: saveCombineSystems),
             ),
           ),
-          const _SettingRow(
+          _SettingRow(
             title: SettingsStrings.uiScaleTitle,
-            subtitle: SettingsStrings.uiScaleHelp,
-            trailing: UiScaleControl(),
+            subtitle: _phone
+                ? SettingsStrings.uiScaleHelpPhone
+                : SettingsStrings.uiScaleHelp,
+            trailing: const UiScaleControl(),
           ),
         ],
       ),
@@ -455,9 +498,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context, mode, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppModeToggle(),
-            const _Help(AppearanceStrings.modeHelp, top: 8),
-            const SizedBox(height: 14),
+            AppModeToggle(expand: _phone),
+            _Help(
+              _phone
+                  ? AppearanceStrings.modeHelpPhone
+                  : AppearanceStrings.modeHelp,
+              top: 8,
+            ),
+            SizedBox(height: _phone ? 12 : 14),
             // Always on show, so Cleaning users know the options exist; the
             // switches only take effect, and only move, in Kiosk.
             SizedBox(
@@ -472,13 +520,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _romTapSection() {
     return _Section(
-      title: SettingsStrings.romTapTitle,
+      title: _phone
+          ? SettingsStrings.romTapTitlePhone
+          : SettingsStrings.romTapTitle,
       child: ValueListenableBuilder<RomTapAction>(
         valueListenable: romTapListenable,
         builder: (context, action, _) => _Beside(
           children: [
             UiSegmented<RomTapAction>(
               value: action,
+              expand: _phone,
               segments: const [
                 (
                   value: RomTapAction.detail,
@@ -493,7 +544,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               onChanged: romTapListenable.save,
             ),
-            const _Help(SettingsStrings.romTapHelp),
+            _Help(
+              _phone
+                  ? SettingsStrings.romTapHelpPhone
+                  : SettingsStrings.romTapHelp,
+            ),
           ],
         ),
       ),
@@ -502,6 +557,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _kioskListings({required bool enabled}) {
     final ui = context.ui;
+    final phone = _phone;
     return ValueListenableBuilder<PlayView>(
       valueListenable: playViewListenable,
       builder: (context, v, _) {
@@ -519,11 +575,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: enabled ? (on) => savePlayView(update(on)) : null,
           ),
         );
+        final layout = UiSegmented<PlayLayout>(
+          value: v.layout,
+          enabled: enabled,
+          expand: phone,
+          segments: [
+            (
+              value: PlayLayout.follow,
+              label: phone
+                  ? SettingsStrings.layoutFollowPhone
+                  : SettingsStrings.layoutFollow,
+              icon: null,
+            ),
+            (
+              value: PlayLayout.list,
+              label: SettingsStrings.layoutList,
+              icon: null,
+            ),
+            (
+              value: PlayLayout.grid,
+              label: SettingsStrings.layoutGrid,
+              icon: null,
+            ),
+          ],
+          onChanged: (l) => savePlayView(v.copyWith(layout: l)),
+        );
         // Full width, rows stretched, so every switch lines up at the right.
         return CustomPaint(
           painter: _DashedBorder(color: ui.border, radius: ui.radius),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            padding: phone
+                ? const EdgeInsets.all(12)
+                : const EdgeInsets.fromLTRB(14, 12, 14, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -536,7 +619,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const TextSpan(text: '   '),
                       TextSpan(
-                        text: SettingsStrings.kioskListingsHelp,
+                        text: phone
+                            ? SettingsStrings.kioskListingsHelpPhone
+                            : SettingsStrings.kioskListingsHelp,
                         style: TextStyle(color: ui.muted),
                       ),
                     ],
@@ -566,31 +651,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   (on) => v.copyWith(fileTags: on),
                   help: SettingsStrings.fileTagsHelp,
                 ),
-                _KioskRow(
-                  title: SettingsStrings.layoutLabel,
-                  trailing: UiSegmented<PlayLayout>(
-                    value: v.layout,
-                    enabled: enabled,
-                    segments: const [
-                      (
-                        value: PlayLayout.follow,
-                        label: SettingsStrings.layoutFollow,
-                        icon: null,
-                      ),
-                      (
-                        value: PlayLayout.list,
-                        label: SettingsStrings.layoutList,
-                        icon: null,
-                      ),
-                      (
-                        value: PlayLayout.grid,
-                        label: SettingsStrings.layoutGrid,
-                        icon: null,
-                      ),
-                    ],
-                    onChanged: (l) => savePlayView(v.copyWith(layout: l)),
+                if (phone) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 6),
+                    child: Text(SettingsStrings.layoutLabel, style: ui.body),
                   ),
-                ),
+                  layout,
+                ] else
+                  _KioskRow(
+                    title: SettingsStrings.layoutLabel,
+                    trailing: layout,
+                  ),
               ],
             ),
           ),
@@ -603,10 +674,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _Section(
       title: SettingsStrings.themeTitle,
       // Dreamcast is appThemeListenable's fallback in app_theme.dart.
-      note: SettingsStrings.themeNote(
-        AppTheme.values.length,
-        AppTheme.dreamcast.label,
-      ),
+      note: _phone
+          ? SettingsStrings.themeCount(AppTheme.values.length)
+          : SettingsStrings.themeNote(
+              AppTheme.values.length,
+              AppTheme.dreamcast.label,
+            ),
       child: const ThemePicker(),
     );
   }
@@ -644,6 +717,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: SettingsStrings.dataTitle,
       child: LayoutBuilder(
         builder: (context, c) {
+          if (_phone) {
+            // Delete last, away from the ones that are safe to tap.
+            final [backup, restore, delete, wizard] = items;
+            return Column(children: [backup, restore, wizard, delete]);
+          }
           if (c.maxWidth < 700) return Column(children: items);
           return Column(
             children: [
@@ -666,23 +744,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Version + author. Shown only on mobile; the desktop side menu already
   // carries the same label in its bottom-left corner.
   Widget _aboutSection() {
+    final ui = context.ui;
     return _Section(
       title: SettingsStrings.aboutTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          const _Help(SettingsStrings.aboutHelp),
-          if (_version.isNotEmpty) _Help(_version, top: 4),
+          Expanded(
+            child: Text(
+              SettingsStrings.versionLabel,
+              style: ui.body.copyWith(color: ui.muted),
+            ),
+          ),
+          Text(
+            _version,
+            style: ui.body.copyWith(fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
   }
 
-  static Widget _stack(List<Widget> cards) => Column(
+  Widget _stack(List<Widget> cards) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (var i = 0; i < cards.length; i++) ...[
-        if (i > 0) const SizedBox(height: 20),
+        if (i > 0) SizedBox(height: _phone ? 12 : 20),
         cards[i],
       ],
     ],
@@ -691,7 +777,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Scroll body shared by both tabs. The scroll view spans the whole pane, so
   // the wheel works over the margins too; [maxWidth] caps the centred content.
   Widget _scroll(double maxWidth, Widget child) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(29, 24, 29, 40),
+    padding: _phone
+        ? const EdgeInsets.all(12)
+        : const EdgeInsets.fromLTRB(29, 24, 29, 40),
     child: Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -744,6 +832,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final sideMenu = context.hasSideMenuLayout;
     final tabs = UiSegmented<int>(
       value: _tab,
+      height: sideMenu ? null : 36,
       segments: const [
         (value: 0, label: SettingsStrings.generalTab, icon: null),
         (value: 1, label: SettingsStrings.systems, icon: null),
@@ -755,8 +844,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // The shell shows the title on mobile; there the switch sits alone
-          // at the top of the page.
           if (sideMenu)
             PageHeader(
               title: SettingsStrings.title,
@@ -764,10 +851,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               titleTrailing: tabs,
             )
           else
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
-              child: Align(alignment: Alignment.centerLeft, child: tabs),
-            ),
+            PhoneHeader(title: SettingsStrings.title, actions: [tabs]),
           Expanded(
             child: _tab == 0
                 ? _general(sideMenu)
@@ -797,7 +881,9 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return UiCard(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      padding: context.hasSideMenuLayout
+          ? const EdgeInsets.fromLTRB(20, 18, 20, 20)
+          : const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -943,7 +1029,23 @@ class _KioskRow extends StatelessWidget {
       title,
       style: ui.body.copyWith(fontWeight: FontWeight.w500),
     );
-    // A Wrap, so a phone drops the Layout switch under its label.
+    if (!context.hasSideMenuLayout) {
+      return MergeSemantics(
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              Expanded(
+                child: help == null
+                    ? label
+                    : Tooltip(message: help!, child: label),
+              ),
+              trailing,
+            ],
+          ),
+        ),
+      );
+    }
     return MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
@@ -954,7 +1056,7 @@ class _KioskRow extends StatelessWidget {
           runSpacing: 6,
           children: [
             help == null ? label : Tooltip(message: help!, child: label),
-            // Shrinks rather than overflows on a phone at a large UI scale.
+            // Shrinks rather than overflows at a large UI scale.
             FittedBox(fit: BoxFit.scaleDown, child: trailing),
           ],
         ),
@@ -964,7 +1066,8 @@ class _KioskRow extends StatelessWidget {
 }
 
 /// One Data action: a 210px outlined button and what it does beside it, on a
-/// light rule.
+/// light rule. A phone gets the full-width button alone, the description on
+/// long press.
 class _DataAction extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -983,6 +1086,26 @@ class _DataAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final button = UiFocusZoom(
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+        style: OutlinedButton.styleFrom(
+          alignment: Alignment.centerLeft,
+          foregroundColor: color,
+        ),
+      ),
+    );
+    if (!context.hasSideMenuLayout) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Tooltip(
+          message: description,
+          child: SizedBox(width: double.infinity, child: button),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
@@ -993,20 +1116,7 @@ class _DataAction extends StatelessWidget {
       child: _Beside(
         top: true,
         children: [
-          SizedBox(
-            width: 210,
-            child: UiFocusZoom(
-              child: OutlinedButton.icon(
-                onPressed: onPressed,
-                icon: Icon(icon, size: 16),
-                label: Text(label),
-                style: OutlinedButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  foregroundColor: color,
-                ),
-              ),
-            ),
-          ),
+          SizedBox(width: 210, child: button),
           _Help(description),
         ],
       ),
@@ -1014,7 +1124,8 @@ class _DataAction extends StatelessWidget {
   }
 }
 
-/// The first child with the second beside it, or under it on a narrow card.
+/// The first child with the second beside it, or under it on a phone or a
+/// narrow card.
 /// Centred beside each other, or [top] aligned.
 class _Beside extends StatelessWidget {
   final List<Widget> children;
@@ -1023,7 +1134,7 @@ class _Beside extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => c.maxWidth < 480
+    builder: (context, c) => c.maxWidth < 480 || !context.hasSideMenuLayout
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [children[0], const SizedBox(height: 8), children[1]],

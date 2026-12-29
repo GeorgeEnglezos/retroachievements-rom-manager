@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
@@ -8,6 +9,7 @@ import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +20,10 @@ RomResult _disc(String name) =>
       ..status = RomStatus.notFetched;
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
 
   group('achievementTypeLabel', () {
     test('the marked RA types are labelled', () {
@@ -165,6 +170,119 @@ void main() {
     expect(find.byKey(const Key('gameDetailPanel')), findsNothing);
     expect(find.byKey(const Key('gameAchievementsPanel')), findsNothing);
   });
+
+  testWidgets('a phone gets a full page: progress before the facts, whole '
+      'labels, Back closes it', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final rom = RomResult(filePath: 'psp/zeta.chd', fileName: 'zeta.chd')
+      ..status = RomStatus.supported
+      ..gameId = 123
+      ..gameTitle = 'Zeta Trek'
+      ..developer = 'Some Studio'
+      ..achievementCount = 39
+      ..earnedAchievements = 26
+      ..points = 515
+      ..numPlayersCasual = 12605;
+    // Pumped by hand: the achievements spinner never settles without a network.
+    var synced = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => GameDetailDialog(
+                rom: rom,
+                store: PlaylistStore(),
+                onFetch: () => synced++,
+              ),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(PhoneHeader, 'Game details'), findsOneWidget);
+    expect(tester.getSize(find.byType(PhoneHeader)).width, 360);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('Play'), lessThan(top('Your progress')));
+    expect(top('Your progress'), lessThan(top('About this game')));
+    expect(top('About this game'), lessThan(top('Search Google')));
+    // Figures and labels stay on one line.
+    expect(tester.getSize(find.text('Players on RA')).height, lessThan(24));
+
+    // Favoriting keeps the page open and shows the new state.
+    await tester.tap(find.text('Favorite'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Favorited'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(GameDetailDialog), findsNothing);
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.ensureVisible(find.text('Sync progress'));
+    await tester.tap(find.text('Sync progress'));
+    expect(synced, 1);
+  });
+
+  for (final (name, size, offered) in [
+    ('a phone', const Size(360, 800), true),
+    ('a desktop window', const Size(1600, 1000), false),
+  ]) {
+    testWidgets('$name without a fetch from its caller '
+        '${offered ? 'syncs by itself' : 'offers no sync'}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final rom = RomResult(filePath: 'psp/zeta.chd', fileName: 'zeta.chd')
+        ..status = RomStatus.supported
+        ..gameId = 123
+        ..gameTitle = 'Zeta Trek';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => GameDetailDialog(rom: rom),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final sync = find.text('Sync progress');
+      expect(sync, offered ? findsOneWidget : findsNothing);
+      if (!offered) return;
+
+      // It closes the page and, signed out, asks for the account.
+      await tester.ensureVisible(sync);
+      await tester.tap(sync);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(GameDetailDialog), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+  }
 
   testWidgets('a landscape phone keeps both panels and fills the screen', (
     tester,

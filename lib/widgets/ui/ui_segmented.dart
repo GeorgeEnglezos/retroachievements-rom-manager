@@ -4,14 +4,19 @@ import 'ui_focusable.dart';
 
 typedef UiSegment<T> = ({T value, String label, IconData? icon});
 
-/// Segmented control: a 36px box behind the control border, the selected
-/// segment a raised-surface pill in bold ink inside it. When [enabled] is
+/// Segmented control: a control-height box behind the control border, the
+/// selected segment a raised-surface pill in bold ink inside it. [expand]
+/// fills the width with equal segments. When [enabled] is
 /// false the whole control is dimmed and ignores taps.
 class UiSegmented<T> extends StatelessWidget {
   final T value;
   final List<UiSegment<T>> segments;
   final ValueChanged<T> onChanged;
   final bool enabled;
+  final bool expand;
+
+  /// Overrides the layout's control height.
+  final double? height;
 
   const UiSegmented({
     super.key,
@@ -19,6 +24,8 @@ class UiSegmented<T> extends StatelessWidget {
     required this.segments,
     required this.onChanged,
     this.enabled = true,
+    this.expand = false,
+    this.height,
   });
 
   @override
@@ -27,7 +34,7 @@ class UiSegmented<T> extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.4,
       child: Container(
-        height: 36,
+        height: height ?? context.controlHeight,
         padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           color: ui.surface,
@@ -35,10 +42,10 @@ class UiSegmented<T> extends StatelessWidget {
           border: Border.all(color: ui.border, width: ui.borderWidth),
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
           children: [
             for (final s in segments)
-              UiFocusable(
+              _slot(UiFocusable(
                 onPressed: enabled ? () => onChanged(s.value) : null,
                 borderRadius: ui.roundSm,
                 flourish: FocusFlourish.none,
@@ -46,12 +53,14 @@ class UiSegmented<T> extends StatelessWidget {
                   onTap: enabled ? () => onChanged(s.value) : null,
                   child: _Segment(segment: s, selected: s.value == value),
                 ),
-              ),
+              )),
           ],
         ),
       ),
     );
   }
+
+  Widget _slot(Widget child) => expand ? Expanded(child: child) : child;
 }
 
 class _Segment<T> extends StatelessWidget {
@@ -76,10 +85,14 @@ class _Segment<T> extends StatelessWidget {
           if (segment.icon != null && segment.label.isNotEmpty)
             const SizedBox(width: 6),
           if (segment.label.isNotEmpty)
-            Text(
-              segment.label,
-              style: ui.body.copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            Flexible(
+              child: Text(
+                segment.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.body.copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
             ),
         ],

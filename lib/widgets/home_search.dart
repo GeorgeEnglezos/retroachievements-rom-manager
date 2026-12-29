@@ -9,9 +9,7 @@ import '../services/app_mode.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
-import '../services/log_service.dart';
 import '../services/playlist_store.dart';
-import '../services/ra_service.dart';
 import '../services/scan_settings.dart';
 import '../models/rom_result.dart';
 import '../services/disc_grouping.dart';
@@ -19,29 +17,34 @@ import '../services/scraper/scraped_store.dart';
 import '../services/search_service.dart';
 import '../theme/ui_tokens.dart';
 import '../models/folder_stats.dart' show formatBytes;
+import 'app_shell.dart' show kLibraryDest, shellTabBack;
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'game_detail_dialog.dart';
-import 'require_credentials.dart';
+import 'phone_header.dart' show PhoneIconButton;
 import 'rom_list_view.dart';
 import 'row_display.dart';
+import 'sync_progress.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_chip.dart';
 import 'ui/ui_progress_bar.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_search_field.dart';
 import 'ui/ui_segmented.dart';
+import 'ui/ui_sheet.dart';
 import '../strings.dart';
 
-/// Global search over the home index. With no query it renders [child] and
-/// shows [idleActions] beside the bar.
+/// Global search over the home index. With no query it renders [idle].
 class HomeSearch extends StatefulWidget {
   final PlaylistStore store;
   final Future<void> Function() onPlaylistChanged;
-  final List<Widget> idleActions;
 
-  /// Idle actions pinned to the right edge, past the scrolling [idleActions].
+  /// The desktop toolbar's tools, right of the search field.
   final List<Widget> idleTrailing;
-  final Widget child;
+
+  /// The page without a query. A phone's page lays the search field out itself
+  /// so it scrolls away with the rest; null on desktop, where it is in the
+  /// toolbar.
+  final Widget Function(Widget? searchField) idle;
 
   /// Injectable for tests; the app always searches the shared library.
   final Library? library;
@@ -60,9 +63,8 @@ class HomeSearch extends StatefulWidget {
     super.key,
     required this.store,
     required this.onPlaylistChanged,
-    required this.idleActions,
     this.idleTrailing = const [],
-    required this.child,
+    required this.idle,
     this.library,
     this.onOpenFolder,
     this.header,
@@ -84,8 +86,31 @@ class _HomeSearchState extends State<HomeSearch> {
   bool _searchPending = false;
   Timer? _debounceTimer;
 
+  // A phone's exclude field, opened from its button.
+  bool _excludeOpen = false;
+  // The phone field moves from the page to the top bar with the first letter;
+  // the key keeps its state, so the keyboard stays up.
+  final GlobalKey _fieldKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    shellTabBack[kLibraryDest] = _clearSearch;
+  }
+
+  // Android Back leaves the search first; false with nothing to leave.
+  bool _clearSearch() {
+    if (_searchQuery.isEmpty) return false;
+    _searchController.clear();
+    _onSearchChanged('');
+    return true;
+  }
+
   @override
   void dispose() {
+    if (shellTabBack[kLibraryDest] == _clearSearch) {
+      shellTabBack.remove(kLibraryDest);
+    }
     _debounceTimer?.cancel();
     _searchController.dispose();
     _excludeController.dispose();
@@ -99,6 +124,7 @@ class _HomeSearchState extends State<HomeSearch> {
       if (value.isEmpty) {
         _excludeTerms.clear();
         _excludeController.clear();
+        _excludeOpen = false;
         _searchHits = [];
         _folderHits = [];
         _searchPending = false;
@@ -153,151 +179,127 @@ class _HomeSearchState extends State<HomeSearch> {
     }
   }
 
-  Widget _buildSearchBar() {
-    final searchField = TextField(
-      controller: _searchController,
-      decoration: InputDecoration(
+  Widget _phoneField() => UiSearchField(
+        key: _fieldKey,
+        controller: _searchController,
         hintText: LibraryStrings.searchHint,
-        prefixIcon: const Icon(Icons.search),
-        isDense: true,
-        suffixIcon: _searchQuery.isEmpty
-            ? null
-            : UiFocusZoom(
-                child: IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    _searchController.clear();
-                    _onSearchChanged('');
-                  },
-                ),
-              ),
-      ),
-      onChanged: _onSearchChanged,
-    );
-    final excludeField = UiFocusZoom(
-      child: TextField(
-        controller: _excludeController,
-        decoration: const InputDecoration(
-          hintText: LibraryStrings.excludeHint,
-          prefixIcon: Icon(Icons.search_off),
-          isDense: true,
-        ),
-        onSubmitted: _addExcludeTerm,
-      ),
-    );
-    final excludeChips = Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: [
-        for (final term in _excludeTerms)
-          UiFocusZoom(
-            child: Chip(
-              label: Text(term),
-              visualDensity: VisualDensity.compact,
-              onDeleted: () => _removeExcludeTerm(term),
-            ),
-          ),
-      ],
-    );
-    final searchColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        searchField,
-        if (_searchQuery.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          excludeField,
-          if (_excludeTerms.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            excludeChips,
-          ],
-        ],
-      ],
-    );
-    // 40px square so icon buttons don't balloon the row.
-    final compactIconButton = IconButton.styleFrom(
-      minimumSize: const Size(40, 40),
-      padding: EdgeInsets.zero,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
-    // During a search only options that change the result list stay visible.
-    final actions = _searchQuery.isNotEmpty
-        ? <Widget>[
-            UiFocusZoom(
-              child: IconButton(
-                style: compactIconButton,
-                icon: Icon(
-                  _searchSectioned
-                      ? Icons.format_list_bulleted
-                      : Icons.view_agenda_outlined,
-                ),
-                tooltip: _searchSectioned
-                    ? LibraryStrings.flatListTooltip
-                    : LibraryStrings.groupedListTooltip,
-                onPressed: () =>
-                    setState(() => _searchSectioned = !_searchSectioned),
-              ),
-            ),
-            UiFocusZoom(
-              child: IconButton(
-                style: compactIconButton,
-                icon: const Icon(Icons.refresh),
-                tooltip: LibraryStrings.refreshResultsTooltip,
-                onPressed: _searchPending
-                    ? null
-                    : () => _runSearch(_searchQuery),
-              ),
-            ),
-          ]
-        : widget.idleActions;
-    final trailing = _searchQuery.isNotEmpty
-        ? const <Widget>[]
-        : widget.idleTrailing;
-    // Narrow: full-width field, actions below. Wide: centered 60% row.
-    final wide = MediaQuery.sizeOf(context).width >= kBreakCompact;
+        onChanged: _onSearchChanged,
+      );
+
+  // The phone's top bar during a search: the field, then the result count
+  // with the exclude button and the list options.
+  Widget _phoneBar() {
+    final ui = context.ui;
+    final exclude = _excludeOpen || _excludeTerms.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      child: wide
-          ? Align(
-              alignment: Alignment.center,
-              child: FractionallySizedBox(
-                widthFactor: 0.6,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: searchColumn),
-                    const SizedBox(width: 8),
-                    ...actions,
-                    ...trailing,
-                  ],
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _phoneField(),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _searchPending
+                      ? ''
+                      : LibraryStrings.gamesFound(gameCount(
+                          [for (final h in _searchHits) h.rom.filePath])),
+                  style: ui.body.copyWith(fontSize: 13, color: ui.muted),
                 ),
               ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                searchColumn,
-                const SizedBox(height: 4),
-                // Actions scroll if they outgrow the width; trailing stays
-                // pinned to the right edge.
-                Row(
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: actions,
-                        ),
+              UiButton(
+                variant: UiButtonVariant.secondary,
+                icon: Icons.block,
+                label: LibraryStrings.excludeWords,
+                height: 36,
+                onPressed: () => setState(() => _excludeOpen = !_excludeOpen),
+              ),
+              const SizedBox(width: 4),
+              PhoneIconButton(
+                icon: Icons.more_horiz,
+                size: 20,
+                tooltip: LibraryStrings.searchOptions,
+                onPressed: _openOptions,
+              ),
+            ],
+          ),
+          if (exclude) ...[
+            const SizedBox(height: 8),
+            UiFocusZoom(
+              child: TextField(
+                controller: _excludeController,
+                autofocus: _excludeOpen,
+                style: ui.body,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  hintText: LibraryStrings.excludeHintPhone,
+                  hintStyle: ui.body.copyWith(color: ui.muted),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  constraints:
+                      const BoxConstraints(minHeight: 44, maxHeight: 44),
+                ),
+                onSubmitted: _addExcludeTerm,
+              ),
+            ),
+          ],
+          if (_excludeTerms.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final term in _excludeTerms)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: UiChip(
+                        label: LibraryStrings.excludeTag(term),
+                        selected: true,
+                        onRemove: () => _removeExcludeTerm(term),
                       ),
                     ),
-                    ...trailing,
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
+          ],
+        ],
+      ),
     );
   }
+
+  void _openOptions() => showUiSheet<void>(context, (context) {
+        void pick(VoidCallback act) {
+          Navigator.of(context).pop();
+          act();
+        }
+
+        return UiSheet(
+          child: Column(
+            children: [
+              UiActionRow(
+                icon: Icons.view_agenda_outlined,
+                label: LibraryStrings.groupedListTooltip,
+                selected: _searchSectioned,
+                onTap: () => pick(() => setState(() => _searchSectioned = true)),
+              ),
+              UiActionRow(
+                icon: Icons.format_list_bulleted,
+                label: LibraryStrings.flatListTooltip,
+                selected: !_searchSectioned,
+                onTap: () =>
+                    pick(() => setState(() => _searchSectioned = false)),
+              ),
+              UiActionRow(
+                icon: Icons.refresh,
+                label: LibraryStrings.refreshResultsTooltip,
+                onTap: () => pick(() => _runSearch(_searchQuery)),
+              ),
+            ],
+          ),
+        );
+      });
 
   // "10 results for "pokemon": 1 system, 9 games", once results are in.
   String? get _summary => _searchQuery.isEmpty || _searchPending
@@ -440,10 +442,12 @@ class _HomeSearchState extends State<HomeSearch> {
         if (header != null) ...[
           header(_summary),
           _desktopBar(),
-        ] else
-          _buildSearchBar(),
+        ] else if (_searchQuery.isNotEmpty)
+          _phoneBar(),
         Expanded(
-          child: _searchQuery.isEmpty ? widget.child : _buildSearchResults(),
+          child: _searchQuery.isEmpty
+              ? widget.idle(header == null ? _phoneField() : null)
+              : _buildSearchResults(),
         ),
       ],
     );
@@ -523,7 +527,7 @@ class _HomeSearchState extends State<HomeSearch> {
       onRowsExcluded: _onRowsExcluded,
       onRowExcluded: (r) => _removeFromSearch(r.paths),
       onPlaylistChanged: widget.onPlaylistChanged,
-      clearFab: widget.header != null && !gamingMode,
+      clearFab: !gamingMode,
     );
     // Desktop: the results card keeps the page's 29px side margins (board
     // Y-05) instead of running into the menu and the window edge.
@@ -552,24 +556,65 @@ class _HomeSearchState extends State<HomeSearch> {
       );
 
   // One tappable tile per matched system folder: the console (long) name over
-  // the folder (short) name, opening the folder on tap. ponytail: a plain
-  // (unscrolled) list; a query rarely matches more than a handful of systems.
+  // the folder (short) name, opening the folder on tap.
   List<Widget> _folderResultTiles() {
     if (widget.header != null) return [_desktopFolderResults()];
     return [
-      for (final s in _folderHits)
-        UiFocusZoom(
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.folder_open),
-            title: Text(_systemLabel(s)),
-            subtitle: Text(
-              LibraryStrings.searchSystemSubtitle(s.name, s.totalGames),
-            ),
-            onTap: () => widget.onOpenFolder?.call(s.systemPath),
+      ConstrainedBox(
+        // A few rows; more than that slide, so the games keep their room.
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.25),
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [for (final s in _folderHits) _phoneFolderResult(s)],
+        ),
+      ),
+    ];
+  }
+
+  Widget _phoneFolderResult(SystemSummary s) {
+    final ui = context.ui;
+    return UiFocusZoom(
+      child: InkWell(
+        onTap: () => widget.onOpenFolder?.call(s.systemPath),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: ui.hairline)),
+          ),
+          child: Row(
+            children: [
+              ConsoleLogoPlate(consoleId: s.consoleId, width: 48, height: 34),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _systemLabel(s),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      LibraryStrings.searchSystemSubtitle(
+                          s.name, s.totalGames),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, size: 18, color: ui.muted),
+            ],
           ),
         ),
-    ];
+      ),
+    );
   }
 
   // Desktop: the matched systems in a box of their own, "Systems  N results"
@@ -736,49 +781,13 @@ class _HomeSearchState extends State<HomeSearch> {
     );
   }
 
-  // The matched half of the folder view's fetch: re-pull one game's info and
-  // progress and write it back to its system file.
   Future<void> _syncProgress(SearchHit hit) async {
-    final gameId = hit.rom.gameId;
-    if (gameId == null) return;
-    final credentials = await requireCredentials(context);
-    if (credentials == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final (info, progress) = await RaService(
-        username: credentials.$1,
-        apiKey: credentials.$2,
-      ).getGameInfoAndUserProgress(gameId);
-      final data = await _lib.load(hit.systemPath);
-      await _lib.save(
-        data.copyWith(
-          games: [
-            for (final g in data.games)
-              g.filePath == hit.rom.filePath
-                  ? g.copyWith(
-                      gameInfo: info,
-                      progress: progress,
-                      lastScanned: DateTime.now(),
-                    )
-                  : g,
-          ],
-        ),
-      );
-      if (!mounted) return;
-      setState(() {
-        applyGameInfo(hit.rom, info);
-        applyProgress(hit.rom, progress);
-      });
-      messenger.showSnackBar(
-        const SnackBar(content: Text(LibraryStrings.progressSynced)),
-      );
-    } catch (e) {
-      LogService.error('HomeSearch/syncProgress', 'game $gameId: $e');
-      if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(LibraryStrings.syncProgressFailed(e))),
-        );
-      }
-    }
+    final synced = await syncRomProgress(
+      context,
+      hit.rom,
+      systemPath: hit.systemPath,
+      library: _lib,
+    );
+    if (synced && mounted) setState(() {});
   }
 }

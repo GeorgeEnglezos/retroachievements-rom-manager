@@ -264,7 +264,11 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [emulators, const SizedBox(height: 20), systems],
+          children: [
+            emulators,
+            SizedBox(height: context.hasSideMenuLayout ? 20 : 12),
+            systems,
+          ],
         );
       },
     );
@@ -493,7 +497,8 @@ class _LogoTile extends StatelessWidget {
 
 /// A grey label column at the left and its control filling the rest, so the
 /// rows of a card line up as a form. With no [label] the child just sits in
-/// the control column (a note under the controls).
+/// the control column (a note under the controls). A phone puts the label over
+/// its control, so long console names fit.
 class _LabelledField extends StatelessWidget {
   final String? label;
   final Widget child;
@@ -503,6 +508,27 @@ class _LabelledField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (!context.hasSideMenuLayout) {
+      return Padding(
+        padding: EdgeInsets.only(top: label == null ? 8 : 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (label != null) ...[
+              Text(
+                label!,
+                style: ui.body.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            child,
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.only(top: label == null ? 8 : 0),
       child: Row(
@@ -521,7 +547,7 @@ class _LabelledField extends StatelessWidget {
   }
 }
 
-/// The 36px control box a bare [DropdownButton] sits in. Dimmed when
+/// The control-height box a bare [DropdownButton] sits in. Dimmed when
 /// [enabled] is false.
 class _Box extends StatelessWidget {
   final Widget child;
@@ -533,7 +559,7 @@ class _Box extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     return Container(
-      height: 36,
+      height: context.controlHeight,
       padding: const EdgeInsets.only(left: 12, right: 6),
       decoration: BoxDecoration(
         color: ui.surface,
@@ -541,7 +567,10 @@ class _Box extends StatelessWidget {
         border: Border.all(
             color: enabled ? ui.border : ui.hairline, width: ui.borderWidth),
       ),
-      child: DropdownButtonHideUnderline(child: child),
+      child: DefaultTextStyle.merge(
+        style: ui.body,
+        child: DropdownButtonHideUnderline(child: child),
+      ),
     );
   }
 }

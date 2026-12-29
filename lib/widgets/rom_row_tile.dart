@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/rom_result.dart';
@@ -7,6 +9,7 @@ import '../services/member_key.dart';
 import '../services/app_mode.dart';
 import '../services/play_view.dart';
 import '../services/playlist_store.dart';
+import '../services/rom_name.dart';
 import '../services/rom_tap.dart';
 import '../theme/ui_tokens.dart';
 import 'game_detail_dialog.dart';
@@ -26,7 +29,8 @@ import '../strings.dart';
 /// A game row is one flat 52px line: the select box, the 40px icon, the name
 /// with its tags over the file name, the size, the segmented bar with its
 /// count, and the "..." game menu. Storage rows are 44px with their share of
-/// the level as a bar behind them.
+/// the level as a bar behind them. On a phone a game row is 64px with the tags
+/// and the file name on one line, and a long press starts the selection.
 class RomRowTile extends StatelessWidget {
   /// Side of a game row's icon.
   static const _rowArt = 40.0;
@@ -93,11 +97,15 @@ class RomRowTile extends StatelessWidget {
   Widget _withMenu(BuildContext context, Widget body) {
     if (row.rom == null) return body;
     final actions = _actions;
+    // On a phone a long press selects; the menu is on the "..." button.
+    final select = context.hasSideMenuLayout ? null : onSelectToggle;
     return GestureDetector(
       onSecondaryTapDown: (d) =>
           actions.showContextMenu(context, d.globalPosition),
-      onLongPressStart: (d) =>
-          actions.showContextMenu(context, d.globalPosition),
+      onLongPress: select == null ? null : () => select(isShift: false),
+      onLongPressStart: select != null
+          ? null
+          : (d) => actions.showContextMenu(context, d.globalPosition),
       child: body,
     );
   }
@@ -107,14 +115,17 @@ class RomRowTile extends StatelessWidget {
 
   Widget _gameRow(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
     final rom = row.rom;
     final isFavorite = _isFavorite;
     // Favorite rows are accent-filled, so their labels flip to ui.favoriteInk
     // (the ground colour) to read against the fill.
     final fg = isFavorite ? ui.favoriteInk : null;
-    final chips = _chips(ui);
+    final chips = phone ? const <Widget>[] : _chips(ui);
     final title = Text(
-      row.title,
+      phone && rom != null
+          ? phoneTitle(row.title, rom.fileName)
+          : row.title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: ui.body.copyWith(
@@ -123,19 +134,22 @@ class RomRowTile extends StatelessWidget {
         color: fg,
       ),
     );
-    final select = onSelectToggle;
+    final select = phone && !isSelectMode ? null : onSelectToggle;
     // A narrow row (a phone, or a desktop list squeezed by the menu and the
     // filter panel) drops the size and the bar; the count stays.
     final body = LayoutBuilder(
       builder: (context, box) {
         final compact = box.maxWidth < _compactRowWidth;
+        final gap = phone ? 12.0 : 14.0;
         final sizeLabel = gamingMode || compact ? null : row.sizeLabel;
         // The row doesn't zoom (it would spill past the list's card), so a
         // focused or hovered row takes the raised fill instead.
         final lit = UiFocusable.litOf(context);
         return Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          constraints: BoxConstraints(minHeight: phone ? 64 : 52),
+          padding: phone
+              ? const EdgeInsets.fromLTRB(16, 8, 4, 8)
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           // Never null: a Container without a colour drops its ColoredBox, so
           // lighting the row would rebuild everything in it, mid-click included.
           color: isSelected
@@ -159,8 +173,8 @@ class RomRowTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
               ],
-              _buildLeading(ui, size: _rowArt, showDot: false),
-              const SizedBox(width: 14),
+              _buildLeading(ui, size: phone ? 44 : _rowArt, showDot: false),
+              SizedBox(width: gap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,19 +191,19 @@ class RomRowTile extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [title, ...chips],
                       ),
-                    ?_secondLine(ui, fg),
+                    if (phone) ?_phoneLine(ui, fg) else ?_secondLine(ui, fg),
                   ],
                 ),
               ),
               if (row.scoreLabel != null) ...[
-                const SizedBox(width: 14),
+                SizedBox(width: gap),
                 Text(
                   row.scoreLabel!,
                   style: ui.mono.copyWith(fontSize: 13, color: fg),
                 ),
               ],
               if (sizeLabel != null) ...[
-                const SizedBox(width: 14),
+                SizedBox(width: gap),
                 SizedBox(
                   width: 80,
                   child: Text(
@@ -200,18 +214,40 @@ class RomRowTile extends StatelessWidget {
                   ),
                 ),
               ],
-              if (rom != null) ...[
-                const SizedBox(width: 14),
+              if (rom != null && phone && compact) ...[
+                SizedBox(width: gap),
+                if (rom.status == RomStatus.notFetched && !gamingMode)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.35),
+                    child: Text(
+                      romStatusText(rom)!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body.copyWith(
+                        fontSize: 13,
+                        height: 18 / 13,
+                        color: fg ?? ui.muted,
+                      ),
+                    ),
+                  )
+                else
+                  RomMiniBar(rom: rom, showBar: false, countSize: 13, color: fg),
+              ] else if (rom != null) ...[
+                SizedBox(width: gap),
                 SizedBox(
                   width: compact ? 48 : 190,
                   child: RomMiniBar(
                     rom: rom,
                     showBar: !compact,
-                    countWidth: 48,
+                    countWidth: phone
+                        ? MediaQuery.textScalerOf(context).scale(48)
+                        : 48,
                     color: fg,
                   ),
                 ),
-                const SizedBox(width: 8),
+              ],
+              if (rom != null) ...[
+                SizedBox(width: phone ? gap : 8),
                 RomMoreButton(
                   onOpen: (pos) => _actions.showContextMenu(context, pos),
                 ),
@@ -235,6 +271,80 @@ class RomRowTile extends StatelessWidget {
       ),
     );
   }
+
+  /// The phone row's one line under the name: the tags that fit whole, then
+  /// the file name (or why the game isn't matched) in what is left.
+  Widget? _phoneLine(UiTokens ui, Color? fg) {
+    final rom = row.rom;
+    if (rom == null) return _secondLine(ui, fg);
+    // "Not fetched" stands where the count would, so the line keeps the name.
+    final Widget? text;
+    if (rom.status == RomStatus.supported ||
+        rom.isLocalOnly ||
+        rom.status == RomStatus.notFetched) {
+      text = gamingMode || rom.fileName == phoneTitle(row.title, rom.fileName)
+          ? null
+          : _greyLine(ui, rom.fileName, fg);
+    } else {
+      text = _secondLine(ui, fg);
+    }
+    final badges = [
+      ?hotBadge(rom),
+      ?discBadge(row.discCount, ui, fileName: rom.fileName),
+      if (display.showDupBadge) ?dupBadge(rom, ui),
+      ?noAchBadge(rom),
+      ...phoneTagBadges(rom.fileName, ui),
+    ];
+    if (badges.isEmpty) return text;
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: LayoutBuilder(
+        builder: (context, box) => SizedBox(
+          height: math.max(
+            18,
+            MediaQuery.textScalerOf(context).scale(11) * 14 / 11 + 4,
+          ),
+          child: Row(
+            children: [
+              // One line high: a tag with no room wraps out of sight instead
+              // of being cut.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth),
+                // Their tooltips open on a long press, which selects here.
+                child: IgnorePointer(
+                  child: Wrap(
+                    clipBehavior: Clip.hardEdge,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: badges,
+                  ),
+                ),
+              ),
+              if (text != null)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: text,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _greyLine(UiTokens ui, String text, Color? fg, {bool warn = false}) =>
+      Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: ui.body.copyWith(
+          fontSize: 13,
+          height: 17 / 13,
+          color: fg ?? (warn ? ui.warning : ui.muted),
+        ),
+      );
 
   /// The grey line under the name: the file name, or for a game that isn't
   /// matched the reason (in the warning colour for an error). Play mode hides
@@ -261,16 +371,7 @@ class RomRowTile extends StatelessWidget {
           rom.status == RomStatus.unsupportedFormat;
     }
     if (text == null || text.isEmpty) return null;
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: ui.body.copyWith(
-        fontSize: 13,
-        height: 17 / 13,
-        color: fg ?? (warn ? ui.warning : ui.muted),
-      ),
-    );
+    return _greyLine(ui, text, fg, warn: warn);
   }
 
   /// A storage row: 44px, the item's share of the level drawn as a bar behind

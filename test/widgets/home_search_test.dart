@@ -9,6 +9,7 @@ import 'package:rarm/services/console_map.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/services/ra_service.dart';
+import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/home_search.dart';
 import 'package:rarm/widgets/rom_list_view.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
@@ -65,9 +66,8 @@ void main() {
             body: HomeSearch(
               store: PlaylistStore(),
               onPlaylistChanged: () async {},
-              idleActions: const [],
+              idle: (field) => field ?? const SizedBox.shrink(),
               library: lib,
-              child: const SizedBox.shrink(),
             ),
           ),
         ),
@@ -124,13 +124,12 @@ void main() {
             body: HomeSearch(
               store: PlaylistStore(),
               onPlaylistChanged: () async {},
-              idleActions: const [],
+              idle: (field) => field ?? const SizedBox.shrink(),
               library: lib,
               header: (s) {
                 summary = s;
                 return const SizedBox.shrink();
               },
-              child: const SizedBox.shrink(),
             ),
           ),
         ),
@@ -183,14 +182,13 @@ void main() {
               body: HomeSearch(
                 store: PlaylistStore(),
                 onPlaylistChanged: () async {},
-                idleActions: const [],
+                idle: (field) => field ?? const SizedBox.shrink(),
                 idleTrailing: const [
                   SizedBox(key: tool, width: 300, height: 36),
                 ],
                 library: Library(baseDir: dataDir),
                 header: (_) => const SizedBox.shrink(),
-                child: const SizedBox.shrink(),
-              ),
+                ),
             ),
           ),
         );
@@ -208,4 +206,83 @@ void main() {
       expect(find.textContaining(ConsoleMap.nameFor(3)!), findsOneWidget);
     });
   }
+
+  testWidgets('phone: one field, then the exclude box, options and Back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dataDir = Directory.systemTemp.createTempSync('hs_phone');
+    addTearDown(() => dataDir.deleteSync(recursive: true));
+    Directory('${dataDir.path}/data/systems').createSync(recursive: true);
+    File('${dataDir.path}/data/systems/snes.json').writeAsStringSync(
+      jsonEncode(
+        SystemData(
+          systemId: 'snes',
+          systemPath: '${dataDir.path}/SNES',
+          games: [_matched('${dataDir.path}/SNES')],
+          dismissedDuplicatePairs: const {},
+          consoleId: 3,
+        ).toJson(),
+      ),
+    );
+
+    Future<void> settle([int ms = 400]) async {
+      await Future<void>.delayed(Duration(milliseconds: ms));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeSearch(
+              store: PlaylistStore(),
+              onPlaylistChanged: () async {},
+              library: Library(baseDir: dataDir),
+              idle: (field) =>
+                  ListView(children: [const Text('idle page'), field!]),
+            ),
+          ),
+        ),
+      );
+      final back = shellTabBack[kLibraryDest]!;
+      expect(back(), isFalse);
+
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      tester.testTextInput.enterText('Blahblah');
+      await settle(600);
+      // The field moved to the top bar and kept the keyboard.
+      expect(find.text('idle page'), findsNothing);
+      expect(find.byType(TextField), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(find.text('1 game found'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Exclude words'));
+      await settle(0);
+      expect(find.byType(TextField), findsNWidgets(2));
+      await tester.enterText(find.byType(TextField).at(1), 'usa');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle();
+      expect(find.text('Not "usa"'), findsOneWidget);
+      expect(find.text('Nothing found for "Blahblah"'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Search options'));
+      await settle(0);
+      expect(find.text('Grouped list'), findsOneWidget);
+      await tester.tap(find.text('Flat list'));
+      await settle(0);
+      expect(find.text('Flat list'), findsNothing);
+
+      expect(back(), isTrue);
+      await settle(0);
+      expect(find.text('idle page'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+  });
 }

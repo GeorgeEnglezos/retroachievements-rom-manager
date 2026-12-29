@@ -64,11 +64,13 @@ class RomThumb extends StatelessWidget {
   }
 
   /// The status icon. Full-bleed callers get it on a filled panel, since a bare
-  /// icon on a transparent box would leave a hole in the tile.
+  /// icon on a transparent box would leave a hole in the tile; so does a phone,
+  /// whose rows line up on the thumbnail.
   Widget _fallback(BuildContext context) {
     final icon = romStatusIcon(rom);
-    if (size != null) return icon;
-    return ColoredBox(
+    if (size != null && context.hasSideMenuLayout) return icon;
+    final panel = ColoredBox(
         color: context.ui.surfaceAlt, child: Center(child: icon));
+    return size == null ? panel : SizedBox.square(dimension: size, child: panel);
   }
 }

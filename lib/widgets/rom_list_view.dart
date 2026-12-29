@@ -14,6 +14,7 @@ import 'bulk_action_bar.dart';
 import 'confirm_recycle_dialog.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'playlist_picker.dart';
+import 'rom_actions.dart';
 import 'rom_grid_item.dart';
 import 'rom_row_tile.dart';
 import 'row_display.dart';
@@ -26,6 +27,17 @@ import '../strings.dart';
 /// ponytail: fixed line heights plus a 4px margin; ignores text scaling. The
 /// cell-fit test in rom_grid_item_test catches an overflow if a line changes.
 double gridTextBlock(bool touch) => 65 + (touch && !gamingMode ? 17 : 0);
+
+/// The same block under a phone's cover: 7 gap, the two-line name, 4 gap and
+/// the bar line, all growing with the text size.
+double phoneGridTextBlock(BuildContext context) {
+  final scaler = MediaQuery.textScalerOf(context);
+  return 11 + scaler.scale(13) * 34 / 13 + scaler.scale(12) * 16 / 12;
+}
+
+/// A phone's tile target for the shared tile size setting: its default gives
+/// three covers across 360px, its ends two and four.
+double phoneTileTarget(double gridSize) => gridSize * 0.75;
 
 /// How many columns fit across [width] when each tile is at most [target] px
 /// wide with [spacing] between them. Matches Flutter's
@@ -316,6 +328,7 @@ class _RomListViewState extends State<RomListView> {
       list = _buildFlat();
     }
 
+    final single = _selected.length == 1 ? _selectedRows.firstOrNull : null;
     final barBody = BulkActionBar(
       selectedCount: _selected.length,
       deleting: _deleting,
@@ -326,6 +339,9 @@ class _RomListViewState extends State<RomListView> {
       onDelete: _runDelete,
       onExclude: widget.onRowsExcluded == null ? null : _bulkExclude,
       onClose: _clearSelection,
+      onMore: single?.rom == null
+          ? null
+          : (pos) => _actionsFor(single!).showContextMenu(context, pos),
     );
     Widget bar(Widget body) => AnimatedSwitcher(
       duration: UiMotion.medium,
@@ -363,7 +379,7 @@ class _RomListViewState extends State<RomListView> {
           );
 
     if (!_selectionEnabled) return column;
-    return CallbackShortcuts(
+    final body = CallbackShortcuts(
       bindings: {
         // Esc clears the selection; Delete sends it to the Recycle Bin (which
         // still asks for confirmation). Both no-op when nothing is selected.
@@ -373,6 +389,18 @@ class _RomListViewState extends State<RomListView> {
         },
       },
       child: Focus(focusNode: _focus, child: column),
+    );
+    // On a phone Back clears the selection before it leaves a pushed page. A
+    // list in a shell tab stays out of it: hidden tabs share the shell's route,
+    // which has its own Back handling.
+    if (ModalRoute.of(context)?.isFirst ?? true) return body;
+    final held = !_floatingBar && _selected.isNotEmpty;
+    return PopScope(
+      canPop: !held,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && held) _clearSelection();
+      },
+      child: body,
     );
   }
 
@@ -386,7 +414,7 @@ class _RomListViewState extends State<RomListView> {
         (_selected.isNotEmpty || _deleting);
     if (!barShown && !widget.clearFab) return widget.padding;
     return (widget.padding ?? EdgeInsets.zero).add(
-      const EdgeInsets.only(bottom: 76),
+      EdgeInsets.only(bottom: _floatingBar ? 76 : 88),
     );
   }
 
@@ -413,9 +441,18 @@ class _RomListViewState extends State<RomListView> {
   }
 
   /// Game rows sit in one bordered box, as drawn: [sliver] behind a hairline
-  /// with rounded corners.
+  /// with rounded corners. On a phone they run edge to edge without it.
   Widget _framed(Widget sliver) {
     final ui = context.ui;
+    if (!_floatingBar) {
+      return CustomScrollView(
+        shrinkWrap: widget.shrinkWrap,
+        physics: widget.physics,
+        slivers: [
+          SliverPadding(padding: _padding ?? EdgeInsets.zero, sliver: sliver),
+        ],
+      );
+    }
     return CustomScrollView(
       shrinkWrap: widget.shrinkWrap,
       physics: widget.physics,
@@ -438,9 +475,10 @@ class _RomListViewState extends State<RomListView> {
     );
   }
 
-  /// A row with the light rule under it, except the box's last one.
+  /// A row with the light rule under it, except the box's last one (a phone
+  /// has no box to close).
   Widget _ruled(Widget row, {required bool last}) {
-    if (last) return row;
+    if (last && _floatingBar) return row;
     final ui = context.ui;
     return DecoratedBox(
       position: DecorationPosition.foreground,
@@ -518,9 +556,6 @@ class _RomListViewState extends State<RomListView> {
       return RomGridItem(
         rom: r.rom!,
         store: widget.store,
-        // The Library grid wears Home's framed-cover design; listingExtras
-        // layers the play-view fields (size, hot/no-ach/tag chips) back on.
-        lean: true,
         listingExtras: true,
         isSelected: _isSelected(r),
         isSelectMode: _selected.isNotEmpty,
@@ -534,6 +569,19 @@ class _RomListViewState extends State<RomListView> {
         groupPaths: r.groupPaths,
       );
     },
+  );
+
+  /// The game menu for the bulk bar's "...", the way into it for a cover on a
+  /// phone, where a long press selects.
+  RomActions _actionsFor(RomRow r) => RomActions(
+    rom: r.rom!,
+    store: widget.store,
+    onDeleted: () => widget.onRowsRemoved?.call([r]),
+    onExcluded: _excludedCb(r),
+    onFetch: _fetchCb(r),
+    onDismissDuplicate: _dismissDupCb(r),
+    onPlaylistChanged: widget.onPlaylistChanged,
+    groupPaths: r.groupPaths,
   );
 
   Widget _tile(RomRow r, {Widget? leading}) => RomRowTile(
@@ -554,7 +602,8 @@ class _RomListViewState extends State<RomListView> {
 
 /// Tappable section header for a grouped listing, as drawn: a 40px band with
 /// the chevron, the accent stripe, the console logo, the name and "3 games,
-/// 21.0 MB". Tapping folds the section away.
+/// 21.0 MB". Tapping folds the section away. A phone draws it 48px high with
+/// the chevron at the end.
 class _GroupHeader extends StatelessWidget {
   final RomGroup group;
   final bool showLogo;
@@ -578,6 +627,12 @@ class _GroupHeader extends StatelessWidget {
     final consoleId = group.rows.firstOrNull?.rom?.consoleId;
     final logo = showLogo ? ConsoleImage.assetFor(consoleId) : null;
     final size = group.rows.fold(0, (sum, r) => sum + (r.sizeBytes ?? 0));
+    final summary =
+        group.summary ??
+        FolderStrings.groupSummary(group.rows.length, formatBytes(size));
+    if (!context.hasSideMenuLayout) {
+      return _phone(ui, logo == null ? null : consoleId, summary);
+    }
     // No zoom: the band spans the list's card and would spill past it, so
     // hover and focus tint it, as on the rows.
     return Material(
@@ -647,11 +702,7 @@ class _GroupHeader extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                group.summary ??
-                    FolderStrings.groupSummary(
-                      group.rows.length,
-                      formatBytes(size),
-                    ),
+                summary,
                 style: ui.body.copyWith(color: ui.muted),
               ),
             ],
@@ -660,4 +711,75 @@ class _GroupHeader extends StatelessWidget {
       ),
     );
   }
+
+  Widget _phone(UiTokens ui, int? consoleId, String summary) => Semantics(
+    expanded: !collapsed,
+    child: Material(
+      color: ui.surface,
+      child: InkWell(
+        onTap: onTap,
+        focusColor: ui.surfaceAlt,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            border: Border(
+              // The row above already rules the line between them.
+              top: first ? BorderSide(color: ui.hairline) : BorderSide.none,
+              bottom: BorderSide(color: ui.hairline),
+            ),
+          ),
+          child: Row(
+            children: [
+              if (group.color != null)
+                Container(
+                  width: 4,
+                  height: 18,
+                  color: group.color,
+                  margin: const EdgeInsets.only(right: 10),
+                ),
+              if (consoleId != null) ...[
+                ConsoleLogoPlate(consoleId: consoleId, width: 48, height: 28),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        group.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: box.maxWidth * 0.55,
+                      ),
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                      ),
+                    ),
+                  ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Icon(
+                collapsed ? Icons.chevron_right : Icons.expand_more,
+                size: 18,
+                color: ui.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }

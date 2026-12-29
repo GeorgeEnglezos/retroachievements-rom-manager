@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/rom_filter.dart';
 import '../theme/ui_tokens.dart';
-import 'ui/ui_chip.dart';
 import 'ui/ui_search_field.dart';
 import 'ui/ui_segmented.dart';
 import 'active_filter_chips.dart';
@@ -12,8 +11,8 @@ import '../strings.dart';
 
 /// The playlist toolbar: search, the List / By system toggle and the active
 /// filter chips. On a wide window one row ending in [note] and the filter side
-/// bar toggle; narrower, two rows with an inline filter panel. No sort /
-/// actions / duplicates / grid.
+/// bar toggle; on a phone, search and one row whose button opens the
+/// [FilterSheet]. No sort / actions / duplicates / grid.
 class PlaylistToolbar extends StatefulWidget {
   final RomFilter filter;
   final List<String> availableGenres;
@@ -21,6 +20,10 @@ class PlaylistToolbar extends StatefulWidget {
   final bool showProgress;
   final List<({String id, String name})> playlists;
   final FilterCounts counts;
+
+  /// Games left by the filter and in all, for the phone sheet's footer.
+  final int shown;
+  final int total;
   final bool grouped;
 
   /// A grey line at the right of the wide row (the Trash playlist's).
@@ -36,6 +39,8 @@ class PlaylistToolbar extends StatefulWidget {
     required this.showProgress,
     required this.playlists,
     this.counts = noFilterCounts,
+    required this.shown,
+    required this.total,
     required this.grouped,
     this.note,
     required this.onFilterChanged,
@@ -46,8 +51,8 @@ class PlaylistToolbar extends StatefulWidget {
   State<PlaylistToolbar> createState() => _PlaylistToolbarState();
 }
 
-class _PlaylistToolbarState extends State<PlaylistToolbar> {
-  bool _expanded = false;
+class _PlaylistToolbarState extends State<PlaylistToolbar>
+    with FilterSheetHost<PlaylistToolbar> {
   final _textController = TextEditingController();
 
   @override
@@ -57,9 +62,9 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
   }
 
   @override
-  void didUpdateWidget(PlaylistToolbar old) {
-    super.didUpdateWidget(old);
-    if (old.filter.text != widget.filter.text &&
+  void didUpdateWidget(PlaylistToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.filter.text != widget.filter.text &&
         _textController.text != widget.filter.text) {
       _textController.text = widget.filter.text;
     }
@@ -78,7 +83,8 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
             widget.onFilterChanged(widget.filter.copyWith(text: v)),
       );
 
-  Widget get _layoutToggle => UiSegmented<bool>(
+  Widget _layoutToggle({bool expand = false}) => UiSegmented<bool>(
+        expand: expand,
         value: widget.grouped,
         segments: const [
           (value: false, label: PlaylistStrings.listLayout, icon: null),
@@ -104,7 +110,7 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
             // 300px as drawn, less on a narrow window so the rest still fits.
             SizedBox(width: math.min(300, c.maxWidth * 0.3), child: _search),
             const SizedBox(width: 8),
-            _layoutToggle,
+            _layoutToggle(),
             const SizedBox(width: 8),
             Expanded(
               child: SingleChildScrollView(
@@ -145,72 +151,71 @@ class _PlaylistToolbarState extends State<PlaylistToolbar> {
   Widget build(BuildContext context) {
     final ui = context.ui;
     if (context.hasSideMenuLayout) return _wideRow(ui);
+    final sheetButton = FilterSheetButton(
+      label: FolderStrings.filtersButton,
+      activeCount: widget.filter.activeCount,
+      onPressed: openFilterSheet,
+    );
     return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: ui.background,
-        border:
-            Border(bottom: BorderSide(color: ui.border, width: ui.borderWidth)),
+        border: Border(bottom: BorderSide(color: ui.hairline)),
       ),
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: UiSearchField(
-                  controller: _textController,
-                  hintText: FolderStrings.searchHint,
-                  onChanged: (v) =>
-                      widget.onFilterChanged(widget.filter.copyWith(text: v)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              UiSegmented<bool>(
-                value: widget.grouped,
-                segments: const [
-                  (value: false, label: PlaylistStrings.listLayout, icon: Icons.view_list),
-                  (value: true, label: PlaylistStrings.bySystemLayout, icon: Icons.category),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (box.maxWidth >= kPhoneOneRowToolbar)
+              Row(
+                children: [
+                  Expanded(child: _search),
+                  const SizedBox(width: 8),
+                  sheetButton,
+                  const SizedBox(width: 8),
+                  _layoutToggle(),
                 ],
-                onChanged: (v) {
-                  if (v != widget.grouped) widget.onGroupedToggle();
-                },
+              )
+            else ...[
+              _search,
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(child: sheetButton),
+                  const SizedBox(width: 8),
+                  // As wide as its labels, but large text can't push the
+                  // button out.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.62),
+                    child: IntrinsicWidth(child: _layoutToggle(expand: true)),
+                  ),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ...activeFilterChips(
+            PhoneFilterChips(
+              activeFilterChips(
                 filter: widget.filter,
                 playlists: widget.playlists,
                 onChanged: widget.onFilterChanged,
               ),
-              UiChip(
-                label: FolderStrings.filtersButton,
-                icon: _expanded ? Icons.expand_less : Icons.tune,
-                selected: _expanded,
-                onTap: () => setState(() => _expanded = !_expanded),
-              ),
-            ],
-          ),
-          if (_expanded) ...[
-            const SizedBox(height: 8),
-            FilterPanel(
-              filter: widget.filter,
-              availableGenres: widget.availableGenres,
-              availableTags: widget.availableTags,
-              showProgress: widget.showProgress,
-              playlists: widget.playlists,
-              counts: widget.counts,
-              onChanged: widget.onFilterChanged,
             ),
           ],
-        ],
+        ),
       ),
     );
   }
+
+  @override
+  Widget buildFilterSheet(BuildContext context) => FilterSheet(
+    title: FilterStrings.panelTitle,
+    filter: widget.filter,
+    availableGenres: widget.availableGenres,
+    availableTags: widget.availableTags,
+    showProgress: widget.showProgress,
+    playlists: widget.playlists,
+    counts: widget.counts,
+    shown: widget.shown,
+    total: widget.total,
+    onChanged: widget.onFilterChanged,
+  );
 }

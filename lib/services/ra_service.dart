@@ -354,6 +354,19 @@ class RaGameListEntry {
   };
 }
 
+/// The name every RetroAchievements request carries. RA's rules ask unofficial
+/// apps for a unique, descriptive one. `main` adds the app version at startup.
+String raUserAgent = _userAgent('');
+
+Map<String, String> get raHeaders => {'User-Agent': raUserAgent};
+
+void setRaUserAgentVersion(String version) =>
+    raUserAgent = _userAgent('/$version');
+
+String _userAgent(String version) =>
+    'RARM$version '
+    '(+https://github.com/GeorgeEnglezos/retroachievements-rom-manager)';
+
 class RaService {
   final String username;
   final String apiKey;
@@ -368,7 +381,7 @@ class RaService {
     HttpThrottle? throttle,
   }) : _throttle =
            throttle ??
-           HttpThrottle(headers: const {'User-Agent': 'RAROMManager/1.0'});
+           HttpThrottle(headers: raHeaders);
 
   Future<http.Response> _get(Uri uri, {Duration? timeout}) =>
       _throttle.get(uri, timeout: timeout);

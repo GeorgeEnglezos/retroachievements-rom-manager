@@ -13,3 +13,11 @@ String cleanRomName(String fileName) {
   name = name.replaceAll(RegExp(r'[._]'), ' '); // separators
   return name.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
+
+/// [title] for a phone's narrow row or cover: one that is just the file name
+/// loses its extension and tags, which the row shows on its own line.
+String phoneTitle(String title, String fileName) {
+  if (title != fileName) return title;
+  final clean = cleanRomName(fileName);
+  return clean.isEmpty ? fileName : clean;
+}

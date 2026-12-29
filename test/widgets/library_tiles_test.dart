@@ -148,4 +148,81 @@ void main() {
     expect(tapped, isTrue);
     expect(find.text('1,307 games'), findsOneWidget);
   });
+
+  group('phone', () {
+    Future<void> phone(WidgetTester tester, Widget child) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: ListView(children: [child]))),
+      );
+    }
+
+    testWidgets('a system row carries the counts, the heart and its menu', (
+      tester,
+    ) async {
+      var opened = 0;
+      Offset? menuAt;
+      await phone(
+        tester,
+        SystemRow(
+          name: 'gba',
+          displayName: 'Pocket Advance With A Name Far Too Long For One Line',
+          stats: scanned,
+          consoleId: 5,
+          favorite: true,
+          onTap: () => opened++,
+          onMenu: (at) => menuAt = at,
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('gba, 219 games, 3.0 GB'), findsOneWidget);
+      expect(find.text('202/219'), findsOneWidget);
+      expect(find.byIcon(Icons.favorite), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.more_horiz));
+      expect(menuAt!.dx, greaterThan(300));
+      expect(opened, 0);
+      await tester.tap(find.text('gba, 219 games, 3.0 GB'));
+      expect(opened, 1);
+    });
+
+    testWidgets('the folder name is left out when it repeats the label', (
+      tester,
+    ) async {
+      await phone(
+        tester,
+        SystemRow(
+          name: 'switch',
+          displayName: 'switch',
+          stats: scanned,
+          consoleId: null,
+          onTap: () {},
+        ),
+      );
+      expect(find.text('219 games, 3.0 GB'), findsOneWidget);
+      expect(find.text('No achievements to earn'), findsOneWidget);
+    });
+
+    testWidgets('a shortcut names itself with its count', (tester) async {
+      await phone(
+        tester,
+        SizedBox(
+          height: 58,
+          width: 142,
+          child: ShortcutTile(
+            icon: Icons.bookmark_border,
+            label: 'Want to Play',
+            count: '64 games',
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Want to Play'), findsOneWidget);
+      expect(find.text('64 games'), findsOneWidget);
+    });
+  });
 }

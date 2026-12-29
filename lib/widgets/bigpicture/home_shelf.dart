@@ -11,14 +11,15 @@ import '../ui/ui_progress_bar.dart';
 import '../ui/ui_section_title.dart';
 import '../../strings.dart';
 
-/// One of desktop Home's rows: a section title, then as many [HomeTile]s as
-/// fit the width. Nothing scrolls sideways; the rest of the bucket simply
-/// isn't shown. Renders nothing when [games] is empty.
+/// One of Home's rows: a section title, then [HomeTile]s. On the desktop as
+/// many as fit the width, and the rest of the bucket simply isn't shown;
+/// [scrolls] (phones) slides them sideways instead, out to the screen edge. Renders nothing when [games] is empty.
 class HomeShelf extends StatelessWidget {
   final String title;
   final List<RomResult> games;
   final PlaylistStore store;
   final void Function(RomResult rom) onOpen;
+  final bool scrolls;
 
   const HomeShelf({
     super.key,
@@ -26,6 +27,7 @@ class HomeShelf extends StatelessWidget {
     required this.games,
     required this.store,
     required this.onOpen,
+    this.scrolls = false,
   });
 
   static const double gap = 16;
@@ -37,6 +39,7 @@ class HomeShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (games.isEmpty) return const SizedBox.shrink();
+    if (scrolls) return _scrolling(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -70,6 +73,34 @@ class HomeShelf extends StatelessWidget {
       ],
     );
   }
+
+  Widget _scrolling(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: UiSectionTitle(title),
+      ),
+      const SizedBox(height: 10),
+      SizedBox(
+        // The art, the tile's fixed gaps and bar, and its two lines of text.
+        height: HomeTile.naturalSize +
+            28 +
+            MediaQuery.textScalerOf(context).scale(33),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: games.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 12),
+          itemBuilder: (_, i) => HomeTile(
+            rom: games[i],
+            store: store,
+            onOpen: () => onOpen(games[i]),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// A [size] wide Home tile (104 unless its row stretches it): the RA icon (a trophy on a mastered set), the name, the

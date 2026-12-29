@@ -42,18 +42,18 @@ void main() {
   });
 
   // Five across on the wide Settings card, fewer in the narrower wizard, and
-  // still two on a phone rather than one long column.
+  // three small ones on a phone.
   testWidgets('columns follow the width', (tester) async {
     double cardWidth() =>
         tester.getSize(find.byKey(ValueKey(AppTheme.indigo))).width;
     await pump(tester, 1112);
     final wide = cardWidth();
-    await pump(tester, 664);
+    await pump(tester, 920);
     final mid = cardWidth();
     await pump(tester, 340);
     final phone = cardWidth();
     expect(1112 / wide, greaterThanOrEqualTo(4.5));
-    expect(664 / mid, inInclusiveRange(2.5, 3.5));
-    expect(340 / phone, inInclusiveRange(1.5, 2.5));
+    expect(920 / mid, inInclusiveRange(3.5, 4.5));
+    expect(340 / phone, inInclusiveRange(2.9, 3.5));
   });
 }

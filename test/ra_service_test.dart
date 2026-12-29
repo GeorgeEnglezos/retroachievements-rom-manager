@@ -8,6 +8,11 @@ import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/models/user_progress.dart';
 
 void main() {
+  test('requests name RARM, its version and where to find it', () {
+    setRaUserAgentVersion('1.2.3');
+    expect(raUserAgent, startsWith('RARM/1.2.3 (+https://github.com/'));
+  });
+
   group('GameInfo.fromJson consoleId', () {
     test('parses ConsoleID when present', () {
       final info = GameInfo.fromJson({

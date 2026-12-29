@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../models/folder_stats.dart' show formatBytes, groupedCount;
 import '../../models/rom_result.dart';
 import '../../services/home_dashboard.dart';
 import '../../services/playlist_store.dart';
@@ -9,12 +10,8 @@ import '../../theme/ui_tokens.dart';
 import '../unlock_history.dart';
 import 'couch_hero.dart';
 import 'couch_shelves.dart' show CouchEmpty;
-import 'cover_row.dart';
 import 'home_shelf.dart';
 import '../../strings.dart';
-
-// Cover size on the phone layout's horizontally scrolling rows.
-const double _compactTileSize = 118;
 
 /// Home: the two featured games (closest to beat + closest to mastery) across
 /// the top, then the "jump back in / closest to mastery / popular and
@@ -116,28 +113,49 @@ class CouchHome extends StatelessWidget {
     );
   }
 
-  /// The phone/narrow layout: the featured games side by side (stacked on a
-  /// phone-width screen), each row a fixed height that scrolls horizontally,
-  /// the unlocks below. The whole thing scrolls vertically.
+  /// The phone/narrow layout: the library totals, the featured games side by
+  /// side (stacked on a phone-width screen), rows that slide sideways, the
+  /// unlocks below. The whole thing scrolls vertically.
   Widget _compact({required bool phone}) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: const EdgeInsets.only(top: 12, bottom: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_heroes(stacked: phone) case final heroes?) ...[
-            heroes,
-            const SizedBox(height: 12),
-          ],
-          for (final r in _rows())
-            CoverRow(
-              title: r.title,
-              games: r.games,
-              onOpen: onOpen,
-              tileSize: _compactTileSize,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Builder(
+              builder: (context) => Text(
+                HomeStrings.phoneSummary(
+                  games: groupedCount(dashboard.stats.totalGames),
+                  systems: dashboard.stats.systems,
+                  size: formatBytes(dashboard.stats.totalSizeBytes),
+                ),
+                style: context.ui.body.copyWith(
+                    fontSize: 13, height: 18 / 13, color: context.ui.muted),
+              ),
             ),
-          const SizedBox(height: 16),
-          const SizedBox(height: 300, child: UnlockHistory(fillHeight: true)),
+          ),
+          if (_heroes(stacked: phone) case final heroes?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: heroes,
+            ),
+          for (final r in _rows())
+            Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: HomeShelf(
+                title: r.title,
+                games: r.games,
+                store: store,
+                onOpen: onOpen,
+                scrolls: true,
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 22, 16, 0),
+            child: UnlockHistory(),
+          ),
         ],
       ),
     );
@@ -176,7 +194,7 @@ class CouchHome extends StatelessWidget {
     if (stacked) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [beatHero, const SizedBox(height: 12), mastery],
+        children: [beatHero, const SizedBox(height: 20), mastery],
       );
     }
     return Row(

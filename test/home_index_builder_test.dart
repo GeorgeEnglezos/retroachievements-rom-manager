@@ -55,6 +55,7 @@ void main() {
     final s = buildSummary(sw, systemId: 'id', name: 'Switch', consoleId: null);
     expect(s.titles, 2);
     expect(s.totalGames, 3); // fetch progress still compares against files
+    expect(s.matchedTitles, s.titles); // never more than the games shown
   });
 
   test('search rows carry title, system name, icon and earned count', () {

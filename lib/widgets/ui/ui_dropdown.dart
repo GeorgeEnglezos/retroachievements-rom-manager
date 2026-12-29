@@ -4,13 +4,14 @@ import 'ui_focusable.dart';
 
 typedef UiDropdownItem<T> = ({T value, String label});
 
-/// Dropdown: a 36px control-styled trigger (current label + chevron) that
-/// opens a PopupMenu of [items]. Dimmed and inert when [enabled] is false.
+/// Dropdown: a control-height trigger (current label + chevron) that opens a
+/// PopupMenu of [items]. [expand] fills the width, chevron at the far end. Dimmed and inert when [enabled] is false.
 class UiDropdown<T> extends StatelessWidget {
   final T value;
   final List<UiDropdownItem<T>> items;
   final ValueChanged<T> onChanged;
   final bool enabled;
+  final bool expand;
 
   const UiDropdown({
     super.key,
@@ -18,6 +19,7 @@ class UiDropdown<T> extends StatelessWidget {
     required this.items,
     required this.onChanged,
     this.enabled = true,
+    this.expand = false,
   });
 
   String get _currentLabel =>
@@ -41,7 +43,7 @@ class UiDropdown<T> extends StatelessWidget {
               ),
           ],
           child: Container(
-            height: 36,
+            height: context.controlHeight,
             padding: const EdgeInsets.only(left: 12, right: 8),
             decoration: BoxDecoration(
               color: ui.surface,
@@ -49,9 +51,15 @@ class UiDropdown<T> extends StatelessWidget {
               border: Border.all(color: ui.border, width: ui.borderWidth),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                Text(_currentLabel, style: ui.body),
+                Flexible(
+                  fit: expand ? FlexFit.tight : FlexFit.loose,
+                  child: Text(_currentLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body),
+                ),
                 const SizedBox(width: 6),
                 Icon(Icons.keyboard_arrow_down, size: 18, color: ui.text),
               ],

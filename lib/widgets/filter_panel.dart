@@ -4,15 +4,19 @@ import '../services/filter_panel_pref.dart';
 import '../services/rom_filter.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_checkbox.dart';
+import 'ui/ui_chip.dart';
+import 'ui/ui_button.dart';
 import 'ui/ui_focusable.dart';
+import 'ui/ui_segmented.dart';
+import 'ui/ui_sheet.dart';
 import 'filter_helpers.dart';
 import '../strings.dart';
 
 /// The filter sections: Status (checkboxes), Progress, Genre and Tags (chips)
 /// and Playlists (a Show all / Only / Exclude pick each), every option with
 /// its [counts] beside it. Stateless, driven by [filter] + [onChanged]. The
-/// desktop side bar ([FilterSidePanel]) and the narrow toolbars' inline panel
-/// both use it.
+/// desktop side bar ([FilterSidePanel]) and the phone's [FilterSheet] both use
+/// it; off the desktop layout every option is thumb sized.
 class FilterPanel extends StatelessWidget {
   final RomFilter filter;
   final List<String> availableGenres;
@@ -48,17 +52,20 @@ class FilterPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = filter;
     Key? key(int i) => sectionKeys?[i];
+    final phone = !context.hasSideMenuLayout;
+    final gap = phone ? 8.0 : 6.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Section(
           key: key(0),
           title: FilterStrings.statusSection,
+          icon: _statusIcon,
           first: true,
           child: Column(
             children: [
               for (final c in StatusChoice.values)
-                _CheckRow(
+                FilterCheckRow(
                   label: statusChoiceLabel(c),
                   count: counts.statuses[c] ?? 0,
                   checked: f.statuses.contains(c),
@@ -72,12 +79,13 @@ class FilterPanel extends StatelessWidget {
           _Section(
             key: key(1),
             title: FilterStrings.progressSection,
+            icon: Icons.emoji_events,
             child: LayoutBuilder(
               builder: (context, c) {
-                final w = (c.maxWidth - 6) / 2;
+                final w = (c.maxWidth - gap) / 2;
                 return Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: gap,
+                  runSpacing: gap,
                   children: [
                     for (final ps in ProgressState.values)
                       SizedBox(
@@ -101,7 +109,8 @@ class FilterPanel extends StatelessWidget {
           _Section(
             key: key(2),
             title: FilterStrings.genreSection,
-            child: _chips([
+            icon: _genreIcon,
+            child: _chips(gap, [
               for (final g in availableGenres)
                 _CountChip(
                   label: g,
@@ -116,7 +125,8 @@ class FilterPanel extends StatelessWidget {
           _Section(
             key: key(3),
             title: FilterStrings.tagsSection,
-            child: _chips([
+            icon: _tagsIcon,
+            child: _chips(gap, [
               for (final t in availableTags)
                 _CountChip(
                   label: t,
@@ -130,6 +140,7 @@ class FilterPanel extends StatelessWidget {
           _Section(
             key: key(4),
             title: FilterStrings.playlistsSection,
+            icon: Icons.view_list,
             child: Column(
               children: [
                 for (final pl in playlists)
@@ -153,19 +164,26 @@ class FilterPanel extends StatelessWidget {
     );
   }
 
-  Widget _chips(List<Widget> chips) =>
-      Wrap(spacing: 6, runSpacing: 6, children: chips);
+  Widget _chips(double gap, List<Widget> chips) =>
+      Wrap(spacing: gap, runSpacing: gap, children: chips);
 }
 
-/// A titled section, a light rule above all but the first.
+const _statusIcon = Icons.check_circle_outline;
+const _genreIcon = Icons.category_outlined;
+const _tagsIcon = Icons.sell_outlined;
+
+/// A titled section, a light rule above all but the first. The phone sheet
+/// adds the section's [icon].
 class _Section extends StatelessWidget {
   final String title;
+  final IconData icon;
   final Widget child;
   final bool first;
 
   const _Section({
     super.key,
     required this.title,
+    required this.icon,
     required this.child,
     this.first = false,
   });
@@ -173,6 +191,16 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (!context.hasSideMenuLayout) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetHeading(icon, title, rule: !first),
+          child,
+          if (!first) const SizedBox(height: 14),
+        ],
+      );
+    }
     return Container(
       margin: EdgeInsets.only(top: first ? 12 : 6),
       padding: EdgeInsets.only(top: first ? 0 : 6),
@@ -197,16 +225,18 @@ class _Section extends StatelessWidget {
 TextStyle _countStyle(UiTokens ui, {Color? color}) =>
     ui.body.copyWith(fontSize: 13, color: color ?? ui.muted);
 
-/// A 24px checkbox row: box, label, the count at the right.
-class _CheckRow extends StatelessWidget {
+/// A checkbox row: box, label, the [count] at the right. 24px in the side
+/// bar, 44 in the phone sheet.
+class FilterCheckRow extends StatelessWidget {
   final String label;
-  final int count;
+  final int? count;
   final bool checked;
   final VoidCallback onTap;
 
-  const _CheckRow({
+  const FilterCheckRow({
+    super.key,
     required this.label,
-    required this.count,
+    this.count,
     required this.checked,
     required this.onTap,
   });
@@ -214,6 +244,7 @@ class _CheckRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
     return Semantics(
       checked: checked,
       child: UiFocusable(
@@ -224,18 +255,25 @@ class _CheckRow extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: SizedBox(
-            height: 24,
+            height: phone ? 44 : 24,
             child: Row(
               children: [
-                UiCheckbox(checked: checked),
-                const SizedBox(width: 9),
+                SizedBox.square(
+                  dimension: phone ? 18 : 16,
+                  child: FittedBox(child: UiCheckbox(checked: checked)),
+                ),
+                SizedBox(width: phone ? 12 : 9),
                 Expanded(
                   child: Text(label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ui.body),
                 ),
-                Text('$count', style: _countStyle(ui)),
+                if (count != null)
+                  Text(
+                    '$count',
+                    style: _countStyle(ui).copyWith(fontSize: phone ? 14 : 13),
+                  ),
               ],
             ),
           ),
@@ -268,10 +306,11 @@ class _CountChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final fg = selected ? ui.onPrimary : ui.text;
+    final phone = !context.hasSideMenuLayout;
     final text = Text(label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: ui.body.copyWith(fontSize: 13, color: fg));
+        style: ui.body.copyWith(fontSize: phone ? 14 : 13, color: fg));
     return Semantics(
       selected: selected,
       button: true,
@@ -282,8 +321,8 @@ class _CountChip extends StatelessWidget {
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: phone ? 40 : height,
+            padding: EdgeInsets.symmetric(horizontal: phone ? 12 : 8),
             decoration: BoxDecoration(
               color: selected ? ui.primary : ui.surface,
               borderRadius: ui.roundMd,
@@ -295,7 +334,7 @@ class _CountChip extends StatelessWidget {
               mainAxisSize: spread ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 if (spread) Expanded(child: text) else Flexible(child: text),
-                const SizedBox(width: 6),
+                SizedBox(width: phone ? 8 : 6),
                 Text('$count',
                     style: _countStyle(ui,
                         color: selected ? ui.onPrimary : null)),
@@ -309,7 +348,7 @@ class _CountChip extends StatelessWidget {
 }
 
 /// A playlist: its name and member count, then the Show all / Only / Exclude
-/// pick.
+/// pick (a drop-down in the side bar, a full-width switch in the phone sheet).
 class _PlaylistRow extends StatelessWidget {
   final String name;
   final int count;
@@ -332,6 +371,38 @@ class _PlaylistRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    if (!context.hasSideMenuLayout) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 8),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 32,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body),
+                  ),
+                  Text('$count',
+                      style: _countStyle(ui).copyWith(fontSize: 14)),
+                ],
+              ),
+            ),
+            UiSegmented<String>(
+              expand: true,
+              value: mode,
+              segments: [
+                for (final m in _modes) (value: m.$1, label: m.$2, icon: null),
+              ],
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      );
+    }
     final label = _modes.firstWhere((m) => m.$1 == mode).$2;
     return SizedBox(
       height: 26,
@@ -382,6 +453,249 @@ class _PlaylistRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A phone sheet section's title: a rule across, the icon and the name.
+class _SheetHeading extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final bool rule;
+
+  const _SheetHeading(this.icon, this.title, {required this.rule});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      decoration: rule
+          ? BoxDecoration(border: Border(top: BorderSide(color: ui.hairline)))
+          : null,
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: ui.text),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: ui.body.copyWith(
+                fontSize: 15,
+                height: 20 / 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The phone's filter sheet: [sortView] (the System page's sort, order and
+/// tile size) over the filter sections, "N of M games shown" and Done.
+class FilterSheet extends StatelessWidget {
+  final String title;
+  final Widget? sortView;
+  final RomFilter filter;
+  final List<String> availableGenres;
+  final List<String> availableTags;
+  final bool showProgress;
+  final List<({String id, String name})> playlists;
+  final FilterCounts counts;
+  final int shown;
+  final int total;
+  final ValueChanged<RomFilter> onChanged;
+
+  const FilterSheet({
+    super.key,
+    required this.title,
+    this.sortView,
+    required this.filter,
+    required this.availableGenres,
+    required this.availableTags,
+    required this.showProgress,
+    required this.playlists,
+    required this.counts,
+    required this.shown,
+    required this.total,
+    required this.onChanged,
+  });
+
+  /// How much of the page stays in sight above the sheet.
+  static const _peek = 52.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final active = filter.activeCount > 0 || filter.onlyDuplicates;
+    return LayoutBuilder(
+      builder: (context, box) => ConstrainedBox(
+        constraints: BoxConstraints(
+          // A phone on its side has no height to give away.
+          maxHeight: box.maxHeight - (context.isLandscapePhone ? 8 : _peek),
+        ),
+        child: UiSheet(
+          title: title,
+          action: UiFocusZoom(
+            child: InkWell(
+              onTap: active
+                  ? () => onChanged(RomFilter(text: filter.text))
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  FilterStrings.clearAll,
+                  style: ui.body.copyWith(
+                    fontSize: 13,
+                    color: active ? ui.text : ui.muted,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          footer: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  FilterStrings.gamesShown(shown, total),
+                  style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                ),
+              ),
+              const SizedBox(width: 8),
+              UiButton(
+                label: PlaylistStrings.done,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (sortView != null) ...[
+                  const _SheetHeading(
+                    Icons.swap_vert,
+                    FolderStrings.sortAndView,
+                    rule: false,
+                  ),
+                  sortView!,
+                  const SizedBox(height: 14),
+                  ColoredBox(
+                    color: ui.hairline,
+                    child: const SizedBox(height: 1),
+                  ),
+                ],
+                FilterPanel(
+                  filter: filter,
+                  availableGenres: availableGenres,
+                  availableTags: availableTags,
+                  showProgress: showProgress,
+                  playlists: playlists,
+                  counts: counts,
+                  onChanged: onChanged,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// For a toolbar that opens a [FilterSheet]. The sheet is its own route, so
+/// the page's setState never reaches it: this redraws it from the toolbar's
+/// latest props after every change.
+mixin FilterSheetHost<T extends StatefulWidget> on State<T> {
+  final _changed = ValueNotifier(0);
+
+  Widget buildFilterSheet(BuildContext context);
+
+  void openFilterSheet() => showUiSheet<void>(
+    context,
+    (_) => ValueListenableBuilder(
+      valueListenable: _changed,
+      builder: (context, _, _) =>
+          mounted ? buildFilterSheet(context) : const SizedBox.shrink(),
+    ),
+  );
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Mid-build here, and the sheet is not below this widget: wait a frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _changed.value++;
+    });
+  }
+
+  @override
+  void dispose() {
+    _changed.dispose();
+    super.dispose();
+  }
+}
+
+/// The width from which a phone toolbar fits on one line.
+const kPhoneOneRowToolbar = 560.0;
+
+/// The phone toolbars' button that opens the sheet; the active filter count
+/// takes the icon's place.
+class FilterSheetButton extends StatelessWidget {
+  final String label;
+  final int activeCount;
+  final VoidCallback onPressed;
+
+  const FilterSheetButton({
+    super.key,
+    required this.label,
+    required this.activeCount,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => UiButton(
+    variant: UiButtonVariant.secondary,
+    leading: activeCount > 0
+        ? CountBadge(activeCount)
+        : Icon(Icons.tune, size: 18, color: context.ui.text),
+    label: label,
+    onPressed: onPressed,
+  );
+}
+
+/// The active filters as one sliding line of removable chips under a phone
+/// toolbar, so a long pick never pushes the games down. Nothing when none are
+/// set. Tapping anywhere on a chip removes it.
+class PhoneFilterChips extends StatelessWidget {
+  final List<UiChip> chips;
+  const PhoneFilterChips(this.chips, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final c in chips)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: c.onRemove,
+                  child: SizedBox(height: 36, child: c),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -478,10 +792,10 @@ class _FilterSidePanelState extends State<FilterSidePanel> {
   }
 
   static const _sections = [
-    (FilterStrings.statusSection, Icons.check_circle_outline),
+    (FilterStrings.statusSection, _statusIcon),
     (FilterStrings.progressSection, Icons.bar_chart),
-    (FilterStrings.genreSection, Icons.category_outlined),
-    (FilterStrings.tagsSection, Icons.sell_outlined),
+    (FilterStrings.genreSection, _genreIcon),
+    (FilterStrings.tagsSection, _tagsIcon),
     (FilterStrings.playlistsSection, Icons.playlist_add),
   ];
 

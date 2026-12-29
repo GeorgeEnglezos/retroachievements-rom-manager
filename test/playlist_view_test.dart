@@ -8,6 +8,7 @@ import 'package:rarm/services/library.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/filter_panel.dart';
+import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/playlist_toolbar.dart';
 import 'package:rarm/widgets/side_menu.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,6 +83,44 @@ void main() {
       // Less the toolbar's 20px end padding.
       expect(tester.getRect(find.byType(FilterPanelToggle)).right, width - 20);
       expect(tester.getRect(find.byType(FilterSidePanel)).bottom, 900);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(const SizedBox());
+        dataDir.deleteSync(recursive: true);
+      });
+    });
+  }
+
+  for (final size in kPhoneSizes) {
+    testWidgets('an empty playlist on a ${size.width.toInt()}x'
+        '${size.height.toInt()} phone: header, toolbar and the note', (
+      tester,
+    ) async {
+      usePhoneViewport(tester, size: size);
+      SharedPreferences.setMockInitialValues({});
+      final dataDir = Directory.systemTemp.createTempSync('pv_phone_data');
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PlaylistView(
+              playlistId: 'long',
+              playlistName: 'Rainy evenings with a very long playlist name',
+              playlistStore: PlaylistStore()..clear(),
+              library: Library(baseDir: dataDir),
+            ),
+          ),
+        );
+        // Back works while the games load.
+        expect(find.byTooltip('Back'), findsOneWidget);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PhoneHeader), findsOneWidget);
+      expect(find.text('0 games, 0 B'), findsOneWidget);
+      expect(find.text('Filters'), findsOneWidget);
+      expect(find.text(PlaylistStrings.noGamesMatch), findsOneWidget);
 
       await tester.runAsync(() async {
         await tester.pumpWidget(const SizedBox());
