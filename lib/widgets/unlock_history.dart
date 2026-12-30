@@ -4,12 +4,13 @@ import '../services/ra_service.dart' show RecentUnlock;
 import '../services/recent_unlocks.dart';
 import '../theme/ui_tokens.dart';
 import 'ra_image.dart';
+import 'ui/ui_focusable.dart';
 import 'ui/ui_section_title.dart';
 import '../strings.dart';
 
 /// Home's "Recent unlocks": the section title, then a card of the latest
-/// achievements (badge, name, points, game and time, description). Loads its
-/// own data once from RA and is always visible: a spinner while loading and a
+/// achievements (badge, name, points, game and time), all the same height until
+/// one is clicked open to read its description. Loads its own data once from RA and is always visible: a spinner while loading and a
 /// short message when there is nothing to show.
 ///
 /// ponytail: self-loads on mount; there's no push from RA, so a just-earned
@@ -32,6 +33,9 @@ class _UnlockHistoryState extends State<UnlockHistory> {
   late final Future<List<RecentUnlock>> _future = widget.preview != null
       ? Future.value(widget.preview)
       : loadRecentUnlocks();
+
+  // The unlock opened to its full text; one at a time.
+  int? _open;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +77,12 @@ class _UnlockHistoryState extends State<UnlockHistory> {
               itemCount: unlocks.length,
               separatorBuilder: (_, _) =>
                   Container(height: 1, color: ui.hairline),
-              itemBuilder: (_, i) => _UnlockRow(unlock: unlocks[i]),
+              itemBuilder: (_, i) => _UnlockRow(
+                unlock: unlocks[i],
+                open: _open == i,
+                onToggle: () =>
+                    setState(() => _open = _open == i ? null : i),
+              ),
             );
             body = widget.fillHeight ? Expanded(child: list) : list;
           }
@@ -110,13 +119,20 @@ class _UnlockHistoryState extends State<UnlockHistory> {
 
 class _UnlockRow extends StatelessWidget {
   final RecentUnlock unlock;
+  final bool open;
+  final VoidCallback onToggle;
 
-  const _UnlockRow({required this.unlock});
+  const _UnlockRow({
+    required this.unlock,
+    required this.open,
+    required this.onToggle,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    return Padding(
+    final overflow = open ? null : TextOverflow.ellipsis;
+    final row = Padding(
       padding: EdgeInsets.symmetric(vertical: context.hasSideMenuLayout ? 8 : 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,6 +159,8 @@ class _UnlockRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(unlock.title,
+                          maxLines: open ? null : 1,
+                          overflow: overflow,
                           style: ui.body.copyWith(
                               height: 18 / 14, fontWeight: FontWeight.w600)),
                     ),
@@ -152,12 +170,23 @@ class _UnlockRow extends StatelessWidget {
                             fontWeight: FontWeight.w600, color: ui.accent)),
                   ],
                 ),
-                Text(HomeStrings.unlockLine(unlock.gameTitle, unlock.date),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.body.copyWith(
-                        fontSize: 12, height: 16 / 12, color: ui.muted)),
-                if (unlock.description.isNotEmpty)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                          HomeStrings.unlockLine(unlock.gameTitle, unlock.date),
+                          maxLines: open ? null : 1,
+                          overflow: overflow,
+                          style: ui.body.copyWith(
+                              fontSize: 12, height: 16 / 12, color: ui.muted)),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(open ? Icons.expand_less : Icons.expand_more,
+                        size: 16, color: ui.muted),
+                  ],
+                ),
+                if (open && unlock.description.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(unlock.description,
@@ -167,6 +196,22 @@ class _UnlockRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: UiFocusable(
+        onPressed: onToggle,
+        borderRadius: ui.roundSm,
+        focusScale: 1,
+        flourish: FocusFlourish.none,
+        showShadow: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: row,
+        ),
       ),
     );
   }
