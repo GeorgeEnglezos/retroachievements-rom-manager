@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest something new or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like RARM to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you with?
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - All of them
+        - Windows
+        - Android
+        - Linux
+        - macOS
+        - iOS
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Screenshots, sketches or other apps that do this well.
