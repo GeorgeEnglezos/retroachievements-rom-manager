@@ -34,7 +34,7 @@ defaults:
 # Pinned on purpose: 'stable' floats, so a Flutter release could turn a green
 # repo red mid-release. Bump this deliberately and keep local Flutter in step.
 env:
-  FLUTTER_VERSION: '3.41.1'
+  FLUTTER_VERSION: '3.50.4'
   TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
 jobs:

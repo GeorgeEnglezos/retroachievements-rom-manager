@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:device_preview/device_preview.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/app_mode.dart';
@@ -71,10 +69,7 @@ void main() {
     // readers. Remove once Flutter ships the engine fix.
     runApp(
       ExcludeSemantics(
-        child: DevicePreview(
-          enabled: kDebugMode,
-          builder: (_) => MyApp(setupDone: setupDone),
-        ),
+        child: MyApp(setupDone: setupDone),
       ),
     );
   }, (error, stack) {
@@ -125,22 +120,9 @@ class MyApp extends StatelessWidget {
     return ValueListenableBuilder<AppTheme>(
       valueListenable: appThemeListenable,
       builder: (context, theme, _) {
-        var themeData = uiTheme(theme.tokens);
-        // Debug builds run inside DevicePreview; adopt its simulated device
-        // platform so platform-gated layouts (the landscape-phone shell) can be
-        // previewed on desktop by picking an Android device in the toolbar.
-        // Release never enters here, so the real platform stays untouched.
-        // isEnabled guards against the store's async init: on the first frame
-        // it is still initializing and DevicePreview.platform would throw
-        // "Not initialized". Once init finishes the store notifies, this
-        // rebuilds, and the simulated platform is applied.
-        if (kDebugMode && DevicePreview.isEnabled(context)) {
-          themeData = themeData.copyWith(platform: DevicePreview.platform(context));
-        }
         return MaterialApp(
         title: 'Retroachievements Rom Manager',
         debugShowCheckedModeBanner: false,
-        locale: DevicePreview.locale(context),
         // Mount the scan progress bar above the Navigator so it renders over
         // any route (home, folder view) while a background sweep runs.
         builder: (context, child) => GamepadNavigator(
@@ -151,7 +133,7 @@ class MyApp extends StatelessWidget {
               child: Stack(
                 children: [
                   PhoneFormTheme(
-                    child: DevicePreview.appBuilder(context, child),
+                    child: child!,
                   ),
                   const Positioned(
                     left: 0,
@@ -164,7 +146,7 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-        theme: themeData,
+        theme: uiTheme(theme.tokens),
         // Every mode uses the one responsive shell; big picture is that shell in
         // gaming trim, shown full-window and driven by the pad (the separate
         // couch shell was retired). AppShell listens to appModeListenable itself,

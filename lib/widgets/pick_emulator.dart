@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../services/emulator_catalog.dart';
@@ -26,9 +26,9 @@ Future<Emulator?> pickNewEmulator(BuildContext context,
   }
   String? exe;
   try {
-    final res = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
         dialogTitle: dialogTitle ?? SettingsStrings.emulatorExeDialog);
-    exe = (res != null && res.files.isNotEmpty) ? res.files.first.path : null;
+    exe = file?.path;
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -51,8 +51,9 @@ Future<Emulator?> pickNewEmulator(BuildContext context,
 /// when the picker fails (snackbar shown).
 Future<String?> pickEmulatorFolder(BuildContext context) async {
   try {
-    return await FilePicker.platform.getDirectoryPath(
+    final uri = await FilePicker.pickDirectory(
         dialogTitle: SettingsStrings.emulatorFolderDialog);
+    return uri?.toFilePath();
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import '../widgets/save_file_as.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../models/folder_stats.dart' show formatBytes, groupedCount;
 import '../models/home_index.dart';
@@ -77,13 +77,11 @@ class _ScanHealthScreenState extends State<ScanHealthScreen> {
       String fileName, Future<void> Function(File) write) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final path = await FilePicker.platform.saveFile(
+      return await saveFileAs(
         dialogTitle: ScanHealthStrings.exportDialogTitle,
         fileName: fileName,
+        write: write,
       );
-      if (path == null) return null; // cancelled
-      await write(File(path));
-      return path;
     } catch (e) {
       LogService.error('ScanHealthScreen/export', 'Failed', err: e);
       messenger.showSnackBar(

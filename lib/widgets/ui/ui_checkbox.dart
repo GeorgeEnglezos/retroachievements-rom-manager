@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/ui_tokens.dart';
 
 /// The 16px check box of the filter, list and picker rows. Paint only: the

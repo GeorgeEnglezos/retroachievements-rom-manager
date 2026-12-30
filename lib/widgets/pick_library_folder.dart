@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/library_folder.dart';
 import '../services/log_service.dart';
@@ -25,7 +25,10 @@ Future<String?> pickLibraryFolder(BuildContext context) async {
     );
     return null;
   }
-  final result = await FilePicker.platform.getDirectoryPath(
+  // The replacement, pickDirectory, gives a content:// address on Android. RARM
+  // has access to all files there and works with plain paths.
+  // ignore: deprecated_member_use
+  final result = await FilePicker.getDirectoryPath(
     dialogTitle: WizardStrings.selectRomFolder,
   );
   if (result == null) return null;

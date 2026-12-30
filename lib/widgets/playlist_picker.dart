@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/playlist_store.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_checkbox.dart';

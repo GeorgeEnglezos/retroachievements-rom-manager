@@ -22,8 +22,8 @@ import 'demo_paths.dart';
 /// `--dart-define=ONLY=Nintendo` picks another manufacturer (the names are
 /// ConsoleMap's), `ONLY=` shows everything, and `DEMO_WIZARD=true` opens the
 /// first-run wizard. `MASTER_ALL=true` reports every game you open as fully
-/// mastered, to preview the detail dialog's mastery pulse. Profile mode, because debug wraps the app in the
-/// DevicePreview frame.
+/// mastered, to preview the detail dialog's mastery pulse. Profile mode runs as
+/// smoothly as a release.
 ///
 /// Settings are a copy held in memory and app data (scans, caches, API key) is
 /// a copy under `C:\Users\Public\RARM Mock`, redone each launch, so nothing

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/ui_tokens.dart';
 
 /// A small status tag (HACK, ENG, Hot): 3px corners, a faint wash of [color]

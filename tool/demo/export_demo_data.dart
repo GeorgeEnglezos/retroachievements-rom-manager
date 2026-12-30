@@ -155,7 +155,6 @@ void main() {
     'recent_unlocks_cache',
     'ra_want_to_play_ids',
     'skipped_release',
-    'device_preview.settings',
   };
   final viewPrefs = {
     for (final e in prefs.entries)

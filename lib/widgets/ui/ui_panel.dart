@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/ui_tokens.dart';
 
 /// Inset readout panel (used for "session log" areas): the trough color, one

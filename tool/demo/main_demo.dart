@@ -32,7 +32,7 @@ const _androidId = 'com.georgeenglezos.rarm.demo';
 ///   flutter run -d windows --profile -t tool/demo/fetch_demo_art.dart
 ///   flutter run -d windows --profile -t tool/demo/main_demo.dart
 ///
-/// Profile mode, because debug wraps the app in the DevicePreview frame. Add
+/// Profile mode runs as smoothly as a release. Add
 /// `--dart-define=DEMO_WIZARD=true` to start at the first-run wizard, and pick
 /// Later on its scan step: a rescan would treat the placeholder ROMs as new.
 ///

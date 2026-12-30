@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/ui_tokens.dart';
 
 /// A section title: the bold 18px title and a 2px hairline rule filling the

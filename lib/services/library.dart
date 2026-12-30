@@ -20,7 +20,7 @@ import 'scraper/rom_path_key.dart';
 /// and search derived from it, one `systems/<systemId>.json` per system.
 /// Pass [baseDir] in tests.
 class Library extends ChangeNotifier {
-  Library({Directory? baseDir}) : _baseDir = baseDir;
+  Library({this._baseDir});
 
   /// App-wide shared store; tests build their own with a [baseDir].
   static final Library instance = Library();

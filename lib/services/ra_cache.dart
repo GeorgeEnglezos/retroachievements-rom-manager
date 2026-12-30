@@ -9,7 +9,7 @@ import 'ra_service.dart';
 /// Per-console `GetGameList` cache: offline md5->gameId and gameId->info
 /// lookups so a rescan needs no network. Pass [baseDir] in tests.
 class RaCache {
-  RaCache({Directory? baseDir}) : _baseDir = baseDir;
+  RaCache({this._baseDir});
 
   /// How long a console's stored `GetGameList` snapshot is trusted before a
   /// run re-pulls it. RA's own docs ask callers to cache this endpoint

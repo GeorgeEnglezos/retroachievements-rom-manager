@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Fullscreen viewer for any image: pinch/drag to zoom, tap anywhere to dismiss.
 /// Source-agnostic, so RA network art ([RaImage]) and imported local files

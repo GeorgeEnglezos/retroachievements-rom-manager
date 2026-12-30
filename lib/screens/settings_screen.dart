@@ -1,7 +1,7 @@
 import 'dart:ui' show PathMetric;
 
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import '../widgets/save_file_as.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/folder_stats.dart';
@@ -167,13 +167,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _backup() async {
     try {
-      final path = await FilePicker.platform.saveFile(
+      final path = await saveFileAs(
         dialogTitle: SettingsStrings.backupDialogTitle,
         fileName: SettingsStrings.backupFileName(DateTime.now()),
+        write: (file) {
+          _toast(SettingsStrings.backupStarted);
+          return const BackupService().create(file.path);
+        },
       );
       if (path == null) return; // cancelled
-      _toast(SettingsStrings.backupStarted);
-      await const BackupService().create(path);
       _toast(SettingsStrings.backupSaved(path));
     } catch (e) {
       LogService.error('Settings/backup', 'backup failed', err: e);

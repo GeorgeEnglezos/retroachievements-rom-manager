@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/backup_service.dart';
 import '../services/log_service.dart';
 import 'ui/ui_button.dart';
@@ -39,12 +39,12 @@ Future<void> restoreBackup(BuildContext context) async {
   }
 
   try {
-    final res = await FilePicker.platform.pickFiles(
+    final file = await FilePicker.pickFile(
       dialogTitle: WizardStrings.chooseBackupZip,
       type: FileType.custom,
       allowedExtensions: ['zip'],
     );
-    final path = res?.files.single.path;
+    final path = file?.path;
     if (path == null) return; // cancelled
     await const BackupService().restore(path);
     if (!context.mounted) return;

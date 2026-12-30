@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'ui_tokens.dart';
 
 /// Builds the app-wide Material3 theme seeded to the given [UiTokens] palette

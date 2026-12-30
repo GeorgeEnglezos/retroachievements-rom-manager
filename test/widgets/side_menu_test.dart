@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rarm/services/new_files_notice.dart';
@@ -8,6 +8,10 @@ import 'package:rarm/services/side_menu.dart';
 import 'package:rarm/services/update_check.dart';
 import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/side_menu.dart';
+
+/// find.byTooltip goes by the screen-reader text, which these icons leave out.
+Finder _byHint(String text) =>
+    find.byWidgetPredicate((w) => w is Tooltip && w.message == text);
 
 void main() {
   setUp(() {
@@ -130,7 +134,7 @@ void main() {
           continue;
         }
         expect(
-          find.byTooltip(i == 6 ? 'Settings (v9.9.9+1)' : kShellDests[i].$1),
+          _byHint(i == 6 ? 'Settings (v9.9.9+1)' : kShellDests[i].$1),
           findsOneWidget,
         );
         expect(tester.getCenter(icon).dx, closeTo(SideMenu.iconsWidth / 2, 1));

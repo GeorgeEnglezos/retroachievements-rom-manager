@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/services/side_menu.dart';
 import 'package:rarm/widgets/app_shell.dart';
@@ -43,7 +43,8 @@ void main() {
     await tester.pumpWidget(host());
     expect(tester.getTopLeft(find.text('page')).dx, SideMenu.iconsWidth);
     expect(find.text('Storage'), findsNothing);
-    await tester.tap(find.byTooltip('Storage'));
+    await tester.tap(find.byWidgetPredicate(
+        (w) => w is Tooltip && w.message == 'Storage'));
     expect(picked, 4);
   });
 

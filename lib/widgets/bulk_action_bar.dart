@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme/ui_tokens.dart';
 import 'confirm_recycle_dialog.dart' show deleteActionLabel;
 import 'filter_panel.dart' show kPhoneOneRowToolbar;

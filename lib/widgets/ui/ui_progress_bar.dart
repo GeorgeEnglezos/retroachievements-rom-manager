@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/ui_tokens.dart';
 
 /// Segmented progress bar: [segments] square blocks with 2px gaps, filled

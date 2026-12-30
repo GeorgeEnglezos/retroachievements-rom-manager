@@ -12,7 +12,7 @@ import 'rom_path_key.dart';
 /// persistence. Keys are normalized+lowercased ROM paths so lookups survive case
 /// differences. Pass [baseDir] in tests.
 class ScrapedStore extends ChangeNotifier {
-  ScrapedStore({Directory? baseDir}) : _baseDir = baseDir;
+  ScrapedStore({this._baseDir});
 
   /// App-wide shared store; tests build their own with a [baseDir].
   static final ScrapedStore instance = ScrapedStore();
