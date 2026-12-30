@@ -1,129 +1,153 @@
-# Retroachievements Rom Manager (RARM)
-
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-blue)]()
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Built with Flutter](https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter)](https://flutter.dev)
-
-## 🎯 Overview
-
-RARM helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against the RetroAchievements database to retrieve all the available metadata for it. In a way it acts like a retroachievements desktop and mobile client that points to your local files. You can see which games have achievements, how popular they are, and what you have already played. RetroAchievements turns out to be the most useful resource for pruning a collection. Built with Flutter, it runs natively on Windows and Android. Linux, macOS and iOS builds exist but are untested. Testers are needed for these platforms. See [Platform Support](#-platform-support).
-
 <p align="center">
-  <img width="70%" alt="Retroachievements Rom Manager in action" src="docs/screenshots/v005/gifs/browse-a-system.gif" />
+  <img src="design/app-icon/final/app-icon.svg" width="128" alt="RARM icon" />
 </p>
 
----
+<h1 align="center">Retroachievements Rom Manager (RARM)</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-blue" alt="Platform" />
+  <a href="https://flutter.dev"><img src="https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter" alt="Built with Flutter" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" /></a>
+</p>
+
+A desktop and Android app that helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against [RetroAchievements](https://retroachievements.org/), so you can see which games have achievements, how popular they are and what you have already played.
+
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="Going through RARM: Home, the library, a system, a game's achievements, Play next, Cull and Storage" src="docs/media/intro.gif" /></td>
+    <td width="20%"><img width="100%" alt="The same on an Android phone: Home, a game's page, the library, a system, Play next, Cull and Storage" src="docs/media/phone-intro.gif" /></td>
+  </tr>
+</table>
+
+## What it does
+
+- **Scans and identifies** your ROMs by their hash, then matches them against RetroAchievements.
+- Shows **achievements and your progress** for every game: casual and hardcore, points and when you last played.
+- **Cull** goes through your games one at a time, so you can keep, favorite or trash each one.
+- **Filters** narrow a system by achievement status, progress, genre, region and more, and flag duplicates and misfiled ROMs.
+- **Storage** shows which systems and games take the most space, and how much converting to CHD or RVZ would save.
+- **Play next** ranks the games you own by how many people play them on RetroAchievements.
+- Favorites, your own playlists, and launching games in your emulator.
 
 ### What is RetroAchievements?
 
 [RetroAchievements](https://retroachievements.org/) adds achievements to retro games played through supported emulators. Each game is identified by the hash of its file, and the site tracks the achievements you've earned per game.
 
----
+## Getting started
 
-## 🚀 Quick Start
-
-### Prerequisites
+You need:
 
 - A free [RetroAchievements account](https://retroachievements.org/) and your **web API key** (found at [retroachievements.org/settings?tab=applications](https://retroachievements.org/settings?tab=applications)).
 - A local library of ROMs you legally own.
 
-### Installation
+### Install
 
-**Windows**: the easiest way to get started:
+Download the file for your platform from the [latest release](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/releases/latest):
 
-Grab the installer from the [latest release](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/releases/latest)
-and run it:
+| Platform | File |
+|----------|------|
+| Windows | `rarm-setup-vX.X.X.exe` (installer) or `rarm-windows-vX.X.X.zip` (portable) |
+| macOS | `rarm-macos-vX.X.X.zip` |
+| Linux | `rarm-vX.X.X-x86_64.AppImage` or `rarm-vX.X.X-x86_64.flatpak` |
+| Android | `rarm-android-vX.X.X.apk` |
 
-```
-rarm-setup-vX.X.X.exe
-```
+#### Opening it on a Mac
 
-**Other platforms**: download the latest build for your OS from
-[Releases](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/releases):
+Apple hasn't checked (notarized) this app, so macOS blocks it the first time. To open it:
 
-- **Windows (portable)**: `rarm-windows-vX.X.X.zip`
-- **macOS**: `rarm-macos-vX.X.X.zip`
-- **Linux (AppImage)**: `rarm-vX.X.X-x86_64.AppImage`
-- **Linux (Flatpak)**: `rarm-vX.X.X-x86_64.flatpak`
-- **Android**: `rarm-android-vX.X.X.apk`
+1. Unzip `rarm-macos-vX.X.X.zip`, open `rarm.dmg`, drag the app to **Applications** and open it. Close the warning that appears.
+2. Open **System Settings > Privacy & Security** and scroll down to **Security**.
+3. Press **Open Anyway** beside the message about rarm, then confirm.
 
-### First Use
+You may have to do this again after an update. [Apple's guide](https://support.apple.com/en-us/102445) explains the warning.
 
-On first launch RARM opens a short setup wizard:
+### First run
+
+A short setup wizard walks you through it:
 
 1. **Account**: enter your RetroAchievements **username** and **Web API key**, then hit **Verify** (**Get my API key** opens the right RA page)
 2. **ROM folder**: pick the folder that holds all your roms; fix any console it guessed wrong, and untick any folder you don't want scanned and displayed in the app
 3. **Style**: pick a theme, the UI scale, and Cleaning or Kiosk mode
 4. **Scan**: start the first scan (or choose **Later** and scan from the home screen). The app hashes each ROM and matches it against RetroAchievements
 
-Then start cleaning: browse by system with RetroAchievements counts on every game, and open the Cull deck to keep or bin.
-
-That's it. Your collection is mapped to RetroAchievements and ready to prune.
-
----
-
-## ✨ Key Features
-
-- **🃏 Cull** - parse through your games, one game at a time, with all the available metadata on every card
-- **🧹 Filters & Cleanup** - filter by system, achievement status, duplicates, region, etc. Flags duplicates and misfiled ROMs
-
-- **💾 Storage View** - disk usage by system and game, plus how much converting to CHD or RVZ would save
-- **🔍 Scanning & Hashing** - scans and identifies ROMs, then matches them against RetroAchievements
-- **🏆 Achievement Data** - per-game achievements and your progress (casual/hardcore, points, last-played)
-- **🎮 Extras** - RA-ranked "play next" picks, favorites, custom playlists, and launch ROMs into your emulator
-
----
-
-## 🖼️ Screenshots
-
 <div align="center">
-  <img width="49%" alt="Home - jump back in, closest to mastery, recent unlocks" src="docs/screenshots/v005/01-home.png" />
-  <img width="49%" alt="Library - your systems, favorites, and playlists" src="docs/screenshots/v005/02-library.png" />
+  <img width="100%" alt="The setup wizard: account, ROM folder, style and first scan" src="docs/media/setup.gif" />
 </div>
 
-<div align="center">
-  <img width="49%" alt="System view - box art, achievement counts, region tags" src="docs/screenshots/v005/03d-folder-grid.png" />
-  <img width="49%" alt="Game detail - badges, stats, and your progress" src="docs/screenshots/v005/04-game-detail.png" />
-</div>
+## Features
 
-<div align="center">
-  <img width="49%" alt="Play next - the most played games you own, by system" src="docs/screenshots/v005/05b-play-next-psx.png" />
-  <img width="49%" alt="Storage - where your disk space went" src="docs/screenshots/v005/07-storage.png" />
-</div>
+### Library
 
-<div align="center">
-  <img width="49%" alt="Search - every system at once" src="docs/screenshots/v005/02i-search.png" />
-  <img width="49%" alt="Settings - account, library, and scan filters" src="docs/screenshots/v005/09-settings-general.png" />
-</div>
+- **Search** every system at once, or open one system and sort it by name, achievements, progress or last played.
+- Switch between a **list** and a **grid** of box art.
+- **Filter** by status, progress, genre and tags such as region and language.
+- Ctrl or Shift click to **select several games**, then add them to favorites or a playlist, or move them to the Recycle Bin.
+- **Right-click** a game for its details, playlists, a desktop shortcut and more.
 
-<div align="center">
-  <img width="49%" alt="Dreamcast theme, the default" src="docs/screenshots/v005/12-theme-dreamcast.png" />
-  <img width="49%" alt="Game Boy theme, one of 11" src="docs/screenshots/v005/12c-theme-gameboy.png" />
-</div>
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="Browsing the library: searching every system, filtering, sorting by progress, list and grid views, selecting several games, the right-click menu and a playlist" src="docs/media/library.gif" /></td>
+    <td width="20%"><img width="100%" alt="The library on an Android phone: a system, filtering by progress, list and grid views" src="docs/media/phone-library.gif" /></td>
+  </tr>
+</table>
 
-### 🎬 In action
+### Game page
 
-<div align="center">
-  <img width="55%" alt="Culling the collection" src="docs/screenshots/v005/gifs/cull-swipe.gif" />
-  <br /><sub><b>Cull: keep or bin, one game at a time, with RetroAchievements data on every card</b></sub>
-  <br /><br />
-  <img width="55%" alt="First-run setup wizard" src="docs/screenshots/v005/gifs/setup-wizard.gif" />
-  <br /><sub><b>Guided first-run setup</b></sub>
-</div>
+Every achievement as a badge or a list, with the ones you earned, the missable ones and the ones needed to beat the game marked. Beside them are your points, the box art, screenshots and release details.
 
-## 💻 Platform Support
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="A game's page: progress, achievement badges, the full set, the achievement list and the box art" src="docs/media/game.gif" /></td>
+    <td width="20%"><img width="100%" alt="A game's page on an Android phone: progress, achievement badges and the achievement list" src="docs/media/phone-game.gif" /></td>
+  </tr>
+</table>
 
-| Platform | Status            | Notes                                                                                        |
-| -------- | ----------------- | -------------------------------------------------------------------------------------------- |
-| Windows  | ✅Fully Supported | Windows 10/11                                                                                |
-| Linux    | ⚠️ Untested       | AppImage & Flatpak                                                                           |
-| Android  | ️✅Fully Supported | Everything should work. The most common emulators are supported, report any issues.          |
-| macOS    | ⚠️ Untested       | Builds in CI but not verified on a device. I have no Apple hardware. Contributions welcome.  |
-| iOS      | ⚠️ Untested       | Builds in CI but not verified on a device. I have no Apple hardware.. Contributions welcome. |
+### Cull
 
----
+Go through a system one game at a time, with the box art and RetroAchievements data on every card. Swipe, use the buttons or press the arrow keys. Trashed games go to the **Trash** playlist; RARM deletes nothing until you delete it there.
 
-## 🔒 Privacy
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="Deciding on games one by one in Cull: keep, trash, favorite, undo and opening a game's details" src="docs/media/cull.gif" /></td>
+    <td width="20%"><img width="100%" alt="Cull on an Android phone: swiping to keep, favorite, undo and a game's details" src="docs/media/phone-cull.gif" /></td>
+  </tr>
+</table>
+
+### Storage
+
+See your disk usage by system, then by game, largest first. The **compression advisor** finds uncompressed disc images and estimates what converting them to CHD or RVZ would save.
+
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="Storage: systems by size, the games inside a system and the compression advisor" src="docs/media/storage.gif" /></td>
+    <td width="20%"><img width="100%" alt="Storage on an Android phone: the compression advisor and the games inside a system" src="docs/media/phone-storage.gif" /></td>
+  </tr>
+</table>
+
+### Settings
+
+Pick one of **11 themes**, zoom the whole app, and choose what gets scanned. **Kiosk mode** hides the maintenance tabs, scans and delete buttons, so you can hand the app to someone else. A controller works in both modes.
+
+<table>
+  <tr>
+    <td width="80%"><img width="100%" alt="Settings: switching between themes and turning on Kiosk mode" src="docs/media/settings.gif" /></td>
+    <td width="20%"><img width="100%" alt="Settings on an Android phone, switching between themes" src="docs/media/phone-settings.gif" /></td>
+  </tr>
+</table>
+
+## Platforms
+
+| Platform | Status | Notes |
+|----------|--------|-------|
+| Windows | Supported | Windows 10 and 11 |
+| Android | Supported | The most common emulators work; report any that don't |
+| Linux | Untested | AppImage and Flatpak |
+| macOS | Untested | The app is not notarized |
+| iOS | No download yet | Untested |
+
+I have no Apple hardware, and the Linux builds are untested too, so testers are welcome.
+
+## Privacy
 
 RARM is **local-first**. Your ROM library, scan results, playlists,
 and RA credentials all stay on your device.
@@ -131,28 +155,26 @@ and RA credentials all stay on your device.
 - Only the **MD5 hash** of a ROM is sent to RetroAchievements to look up its game
   ID; the ROM file itself never leaves your machine.
 - Your username and API key are used solely to fetch your own progress from the RA API.
+- When it starts, RARM asks GitHub for the latest release number, to tell you about
+  updates. Nothing about you or your library is sent.
 
----
+## Contributing and support
 
-## 🤝 Contributing
+- **Report bugs or suggest features**: open an [issue](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/issues). For bugs, include the steps to reproduce them.
+- **Improve the docs**: help make things clearer.
+- **Share it**: tell other RetroAchievements players about the project.
 
-Contributions are welcome!
+## Credits
 
-1. **Report bugs**: open an issue with clear reproduction steps
-2. **Suggest features**: share ideas in the discussions
-3. **Improve docs**: help make things clearer
-4. **Share**: tell other RetroAchievements players about the project
+The on-device GameCube/Wii disc hashing (CISO/WBFS/GCZ/RVZ readers in
+`lib/services/` and `packages/raw_hash/`) is a Dart reimplementation of disc
+formats and Wii cryptography documented by the
+[Dolphin Emulator](https://dolphin-emu.org) project, in particular its `WiaAndRvz.md` format
+spec and `LaggedFibonacciGenerator` (both CC0) and the Wii disc structure
+described on [WiiBrew](https://wiibrew.org). Reconstructed byte-for-byte from
+those references; no Dolphin GPL code is bundled. Thanks to both projects.
 
----
-
-## 📞 Support
-
-- **Issues**: [GitHub Issues](https://github.com/GeorgeEnglezos/retroachievements-rom-manager/issues)
-- **RetroAchievements**: [retroachievements.org](https://retroachievements.org/)
-
----
-
-## 📜 License
+## License
 
 Released under the [MIT License](LICENSE).
 
@@ -161,21 +183,5 @@ each of which stays under its own permissive license: rcheevos (MIT),
 libchdr (BSD-3-Clause), and libchdr's bundled codecs zstd, miniz, lzma, and
 dr_flac.
 
-### Credits
-
-The on-device GameCube/Wii disc hashing (CISO/WBFS/GCZ/RVZ readers in
-`lib/services/` and `packages/raw_hash/`) is a Dart reimplementation of disc
-formats and Wii cryptography documented by the
-[Dolphin Emulator](https://dolphin-emu.org) project — its `WiaAndRvz.md` format
-spec and `LaggedFibonacciGenerator` (both CC0) and the Wii disc structure
-described on [WiiBrew](https://wiibrew.org). Reconstructed byte-for-byte from
-those references; no Dolphin GPL code is bundled. Thanks to both projects.
-
 RetroAchievements is a trademark of its respective owners; this is an unofficial
 community tool and is not affiliated with RetroAchievements.
-
----
-
-[⬆ Back to Top](#retroachievements-rom-manager-rarm)
-
-</div>
