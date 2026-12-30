@@ -9,6 +9,8 @@ set(RC "${CMAKE_CURRENT_SOURCE_DIR}/vendor/rcheevos")
 
 # Build libchdr (+ bundled miniz/lzma/zstd) as static; never as a shared lib.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+# Its tests are not in our copy.
+set(CHDR_WANT_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/vendor/libchdr" "${CMAKE_CURRENT_BINARY_DIR}/libchdr" EXCLUDE_FROM_ALL)
 
 add_library(raw_hash SHARED
@@ -36,7 +38,7 @@ target_include_directories(raw_hash PRIVATE
   "${RC}/include"
   "${RC}/src/rhash"
   "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libchdr/include"
-  "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libchdr/deps/zstd-1.5.7"
+  "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libchdr/deps/zstd-1.6.0"
 )
 
 target_compile_definitions(raw_hash PUBLIC DART_SHARED_LIB)
