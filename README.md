@@ -8,6 +8,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-blue" alt="Platform" />
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/built%20with-Flutter-02569B?logo=flutter" alt="Built with Flutter" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT" /></a>
+  <a href="https://github.com/GeorgeEnglezos/retroachievements-rom-manager/attestations"><img src="https://img.shields.io/badge/builds-signed%20by%20GitHub%20Actions-2ea44f?logo=githubactions&logoColor=white" alt="Builds signed by GitHub Actions" /></a>
 </p>
 
 A desktop and Android app that helps you manage and clean up your ROM library. It scans your local ROMs, identifies each game and matches it against [RetroAchievements](https://retroachievements.org/), so you can see which games have achievements, how popular they are and what you have already played.
