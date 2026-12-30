@@ -658,6 +658,7 @@ class _FolderViewState extends State<FolderView> {
         content: Text(
           FolderStrings.excludedFiles(n),
         ),
+        persist: false,
         action: SnackBarAction(
           label: FolderStrings.undo,
           onPressed: () async {

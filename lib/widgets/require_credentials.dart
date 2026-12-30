@@ -11,6 +11,7 @@ Future<(String, String)?> requireCredentials(BuildContext context) async {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: const Text(SettingsStrings.credentialsMissing),
+      persist: false,
       action: SnackBarAction(
         label: SettingsStrings.title,
         onPressed: () => Navigator.push(context,

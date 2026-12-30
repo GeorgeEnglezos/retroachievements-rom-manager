@@ -91,6 +91,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final title = gameDisplayName(rom.gameTitle, rom.fileName);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(HomeStrings.wontSuggest(title)),
+        persist: false,
         action: SnackBarAction(
           label: HomeStrings.undo,
           onPressed: () async {

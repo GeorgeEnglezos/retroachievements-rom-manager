@@ -367,6 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(LibraryStrings.newFilesFound(n)),
+        persist: false,
         action: _isRunning
             ? null
             : SnackBarAction(
@@ -568,6 +569,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(LibraryStrings.refreshed(parts)),
+        persist: false,
         action: diff.newUnmatched > 0 && !_isRunning
             ? SnackBarAction(
                 label: LibraryStrings.fetchAction,
@@ -714,6 +716,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(LibraryStrings.ignoringFolder(name)),
+          persist: false,
           action: SnackBarAction(
             label: LibraryStrings.undo,
             onPressed: () => _unignoreFolder(name),
