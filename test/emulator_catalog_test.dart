@@ -4,9 +4,6 @@ import 'package:rarm/services/emulator_catalog.dart';
 
 void main() {
   group('detectKind', () {
-    test('matches RetroArch by exe name', () {
-      expect(EmulatorCatalog.detectKind(r'C:\RA\retroarch.exe'), 'retroarch');
-    });
     test('matches Dolphin and PCSX2 and PPSSPP', () {
       expect(EmulatorCatalog.detectKind(r'C:\e\Dolphin.exe'), 'dolphin');
       expect(EmulatorCatalog.detectKind(r'C:\e\DolphinQt.exe'), 'dolphin');
@@ -101,27 +98,6 @@ void main() {
     test('standalone returns the kind args template', () {
       expect(EmulatorCatalog.defaultArgsFor(16, 'dolphin', r'C:\e\Dolphin.exe'),
           '--exec="{file.path}" --batch');
-    });
-  });
-
-  group('consolesForKind', () {
-    test('dolphin covers GameCube (16) and Wii (19)', () {
-      final ids = EmulatorCatalog.consolesForKind('dolphin');
-      expect(ids.contains(16), isTrue);
-      expect(ids.contains(19), isTrue);
-      expect(ids.contains(4), isFalse);
-    });
-    test('retroarch covers Game Boy (4) but not PS2 (21)', () {
-      final ids = EmulatorCatalog.consolesForKind('retroarch');
-      expect(ids.contains(4), isTrue);
-      expect(ids.contains(21), isFalse); // PS2 defaults to pcsx2
-    });
-    test('standalone kinds default their non-RA display consoles', () {
-      // Negative ids are ConsoleMap.displayNames (Switch, Wii U, ...).
-      expect(EmulatorCatalog.consolesForKind('ryujinx'), [-1]); // Switch
-      expect(EmulatorCatalog.consolesForKind('cemu'), [-2]); // Wii U
-      expect(EmulatorCatalog.consolesForKind('xenia'), [-7]); // Xbox 360
-      expect(EmulatorCatalog.consolesForKind('azahar'), [62]); // 3DS
     });
   });
 

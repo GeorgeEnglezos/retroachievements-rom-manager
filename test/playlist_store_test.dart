@@ -9,10 +9,18 @@ void main() {
     PlaylistStore().clear();
   });
 
-  test('Favorites is seeded and listed first', () async {
-    final all = await PlaylistStore().all();
-    expect(all.first.id, 'favorites');
-    expect(all.first.builtin, isTrue);
+  test('the built-in playlists come first, in order, and stay put', () async {
+    final store = PlaylistStore();
+    const builtins = ['favorites', playedId, wantToPlayId, trashId];
+    final before = [for (final p in await store.all()) p.name];
+    for (final id in builtins) {
+      await store.rename(id, 'Nope');
+      await store.delete(id);
+    }
+    final all = await store.all();
+    expect([for (final p in all) p.id], builtins);
+    expect([for (final p in all) p.name], before);
+    expect(all.every((p) => p.builtin), isTrue);
   });
 
   test('create adds a custom playlist', () async {
@@ -51,13 +59,6 @@ void main() {
     expect(all.any((p) => p.id == pl.id), isFalse);
   });
 
-  test('Favorites cannot be deleted', () async {
-    final store = PlaylistStore();
-    await store.delete('favorites');
-    final all = await store.all();
-    expect(all.any((p) => p.id == 'favorites'), isTrue);
-  });
-
   test('persists across instances', () async {
     final pl = await PlaylistStore().create('Keep');
     final all = await PlaylistStore().all();
@@ -79,21 +80,6 @@ void main() {
     expect(all.first.id, 'favorites'); // reseeded
   });
 
-  test('Played builtin is seeded and listed second', () async {
-    final all = await PlaylistStore().all();
-    expect(all[0].id, 'favorites');
-    expect(all[1].id, 'played');
-    expect(all[1].builtin, isTrue);
-    expect(all[1].name, 'Played');
-  });
-
-  test('Played cannot be deleted', () async {
-    final store = PlaylistStore();
-    await store.delete('played');
-    final all = await store.all();
-    expect(all.any((p) => p.id == 'played'), isTrue);
-  });
-
   test('setMembers replaces all members atomically', () async {
     final store = PlaylistStore();
     await store.addMember('played', 'ra:1');
@@ -109,21 +95,6 @@ void main() {
     await store.setMembers('played', {});
     final pl = (await store.all()).firstWhere((p) => p.id == 'played');
     expect(pl.members, isEmpty);
-  });
-
-  test('Want to Play builtin is seeded and listed after Played', () async {
-    final all = await PlaylistStore().all();
-    expect(all[1].id, playedId);
-    expect(all[2].id, wantToPlayId);
-    expect(all[2].builtin, isTrue);
-    expect(all[2].name, 'Want to Play');
-  });
-
-  test('Trash is seeded, builtin, and listed after Want to Play', () async {
-    final all = await PlaylistStore().all();
-    expect(all[2].id, wantToPlayId);
-    expect(all[3].id, trashId);
-    expect(all[3].builtin, isTrue);
   });
 
   test(
@@ -205,22 +176,4 @@ void main() {
       expect(notifications, 1);
     },
   );
-
-  test('Trash cannot be renamed or deleted', () async {
-    final store = PlaylistStore();
-    await store.rename(trashId, 'Nope');
-    await store.delete(trashId);
-    final all = await store.all();
-    expect(all[3].id, trashId);
-    expect(all[3].name, 'Trash');
-  });
-
-  test('Want to Play cannot be renamed or deleted', () async {
-    final store = PlaylistStore();
-    await store.rename(wantToPlayId, 'Nope');
-    await store.delete(wantToPlayId);
-    final all = await store.all();
-    expect(all.any((p) => p.id == wantToPlayId), isTrue);
-    expect(all.firstWhere((p) => p.id == wantToPlayId).name, 'Want to Play');
-  });
 }

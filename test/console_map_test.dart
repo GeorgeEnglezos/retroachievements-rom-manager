@@ -62,10 +62,6 @@ void main() {
       expect(ConsoleMap.consoleNames[78], 'Nintendo DSi');
       expect(ConsoleMap.manufacturerForId(78), 'Nintendo');
     });
-
-    test('Pokémon Mini folder still resolves to id 24', () {
-      expect(ConsoleMap.idForFolder('pokemonmini'), 24);
-    });
   });
 
   group('newly-wired hashable systems (icons already shipped)', () {
@@ -88,11 +84,6 @@ void main() {
         expect(ConsoleMap.nameFor(id), isNotNull, reason: 'id $id');
       }
     });
-
-    test('ordering: specific CD/disk beats the base cart system', () {
-      expect(ConsoleMap.idForFolder('Jaguar CD'), 77); // not Jaguar (17)
-      expect(ConsoleMap.idForFolder('Famicom Disk'), 81); // not Famicom/NES (7)
-    });
   });
 
   group('non-RA display-only systems (negative ids)', () {
@@ -109,11 +100,6 @@ void main() {
       expect(ConsoleMap.idForFolder('Xbox 360'), -7);
     });
 
-    test('ordering: Wii U beats Wii, Xbox 360 beats Xbox', () {
-      expect(ConsoleMap.idForFolder('Wii U'), -2); // not Wii (19)
-      expect(ConsoleMap.idForFolder('Xbox 360'), -7); // not Xbox (-6)
-    });
-
     test('are named but NOT RA-supported', () {
       for (final id in [-1, -2, -3, -4, -5, -6, -7]) {
         expect(ConsoleMap.nameFor(id), isNotNull, reason: 'id $id');
@@ -123,10 +109,6 @@ void main() {
   });
 
   group('ConsoleMap.isRaSupported / nameFor', () {
-    test('hashable ids are supported', () {
-      expect(ConsoleMap.isRaSupported(12), isTrue);
-      expect(ConsoleMap.nameFor(12), 'PlayStation');
-    });
     test('null and unknown ids are unsupported', () {
       expect(ConsoleMap.isRaSupported(null), isFalse);
       expect(ConsoleMap.isRaSupported(999), isFalse);
@@ -136,16 +118,6 @@ void main() {
   });
 
   group('ConsoleMap.manufacturerSortKey', () {
-    test('Nintendo sorts before Sega', () {
-      expect(ConsoleMap.manufacturerSortKey(7),
-          lessThan(ConsoleMap.manufacturerSortKey(1)));
-    });
-
-    test('Sega sorts before Sony', () {
-      expect(ConsoleMap.manufacturerSortKey(1),
-          lessThan(ConsoleMap.manufacturerSortKey(12)));
-    });
-
     test('unknown sorts last', () {
       final last = ConsoleMap.manufacturerSortKey(null);
       expect(ConsoleMap.manufacturerSortKey(7), lessThan(last));

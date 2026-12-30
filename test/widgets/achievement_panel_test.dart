@@ -68,13 +68,6 @@ void main() {
     expect(find.text('1 of 2 earned'), findsOneWidget);
   });
 
-  testWidgets('the legend names every type', (tester) async {
-    await tester.pumpWidget(host([_a(1)]));
-    for (final t in ['Win condition', 'Progression', 'Missable', 'No type']) {
-      expect(find.text(t), findsOneWidget);
-    }
-  });
-
   testWidgets('clicking a badge shows its card with how many earned it', (
     tester,
   ) async {

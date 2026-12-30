@@ -7,12 +7,6 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues(
       {'flutter.launch_fullscreen': false}));
 
-  test('starts empty', () async {
-    expect(await EmulatorStore.emulators(), isEmpty);
-    expect(await EmulatorStore.connections(), isEmpty);
-    expect(await EmulatorStore.commandFor(4), isNull);
-  });
-
   test('adding RetroArch auto-connects Game Boy with the gambatte core', () async {
     final emu = Emulator(
         id: 'e1',

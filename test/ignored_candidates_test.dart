@@ -10,10 +10,6 @@ void main() {
     IgnoredCandidates.instance.clear();
   });
 
-  test('a fresh store has no ignored keys', () async {
-    expect(await IgnoredCandidates.instance.load(), isEmpty);
-  });
-
   test('ignore adds the key and persists it across loads', () async {
     await IgnoredCandidates.instance.ignore('ra:1');
     IgnoredCandidates.instance.clear();

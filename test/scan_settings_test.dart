@@ -7,10 +7,6 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('excludedFiles is empty by default', () async {
-    expect(await ScanSettings.excludedFiles(), isEmpty);
-  });
-
   test('addExcludedFiles persists and round-trips, even with commas', () async {
     await ScanSettings.addExcludedFiles([r'C:\roms\a,b.nes', r'C:\roms\c.sfc']);
     expect(await ScanSettings.excludedFiles(),

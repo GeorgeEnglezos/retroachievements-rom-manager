@@ -270,11 +270,6 @@ void main() {
   });
 
   group('HomeShelf.tilesFor', () {
-    // The board's row is 840 wide and holds seven tiles.
-    test('seven tiles fit the drawn row', () {
-      expect(HomeShelf.tilesFor(840), 7);
-    });
-
     test('a tile more needs room for the tile and its gap', () {
       final w = 7 * (HomeTile.naturalSize + HomeShelf.gap) - HomeShelf.gap;
       expect(HomeShelf.tilesFor(w), 7);

@@ -1,18 +1,23 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/services/console_image.dart';
+import 'package:rarm/services/console_map.dart';
 
 void main() {
   group('ConsoleImage.assetFor', () {
-    test('known id maps to asset path', () {
-      expect(ConsoleImage.assetFor(12), 'assets/consoles/12.png');
-      expect(ConsoleImage.assetFor(3), 'assets/consoles/3.png');
+    test('every console has a logo file in the app', () {
+      final ids = [
+        ...ConsoleMap.consoleNames.keys,
+        ...ConsoleMap.displayNames.keys,
+      ];
+      expect([
+        for (final id in ids)
+          if (!File(ConsoleImage.assetFor(id)!).existsSync()) id,
+      ], isEmpty);
     });
     test('null id returns null', () {
       expect(ConsoleImage.assetFor(null), isNull);
-    });
-    test('negative (display-only) ids map to the unsupported folder', () {
-      expect(ConsoleImage.assetFor(-1), 'assets/consoles/unsupported/switch.png');
-      expect(ConsoleImage.assetFor(-6), 'assets/consoles/unsupported/xbox.png');
     });
   });
 }

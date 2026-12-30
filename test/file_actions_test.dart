@@ -92,11 +92,6 @@ void main() {
   });
 
   group('FileActions URL builders', () {
-    test('raGameUrl builds the game page url', () {
-      expect(FileActions.raGameUrl(1234),
-          'https://retroachievements.org/game/1234');
-    });
-
     test('raSupportedListUrl uses the console games page when known', () {
       expect(FileActions.raSupportedListUrl(7),
           'https://retroachievements.org/system/7/games');

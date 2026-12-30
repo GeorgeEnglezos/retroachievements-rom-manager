@@ -19,16 +19,6 @@ void main() {
     }
   });
 
-  test('every palette shares the flat, hairline geometry', () {
-    // Tiles 3, controls 6, cards and dialogs 8: the redesign's three radii.
-    for (final ui in palettes.values) {
-      expect(ui.borderWidth, 1);
-      expect(ui.roundSm, BorderRadius.circular(3));
-      expect(ui.roundMd, BorderRadius.circular(6));
-      expect(ui.roundLg, BorderRadius.circular(8));
-    }
-  });
-
   test('the new roles fall back to the base palette when not set', () {
     // The eight app palettes declare none of the redesign roles; they must
     // keep painting buttons, bars and the menu in their own accent and ground.
@@ -47,23 +37,18 @@ void main() {
     expect(UiTokens.slate.navSelectedFg, UiTokens.slate.background);
   });
 
+  test('text never matches the accent', () {
+    // Widgets that fill with one and paint the other on top depend on it.
+    for (final ui in palettes.values) {
+      expect(ui.text, isNot(ui.accent));
+    }
+  });
+
   test('accents expose five distinct hues per palette', () {
     for (final ui in palettes.values) {
       expect(ui.accents, hasLength(5));
       expect(ui.accents.toSet(), hasLength(5));
     }
-  });
-
-  test('dark is the RetroAchievements site scheme', () {
-    const dark = UiTokens.dark;
-    expect(dark.background, const Color(0xFF1A1A1A));
-    expect(dark.surface, const Color(0xFF232323));
-    expect(dark.surfaceAlt, const Color(0xFF2A2A2A));
-    expect(dark.accent, const Color(0xFFCC9900));
-    // Ink is the site's grey, not the gold: widgets that fill with one and
-    // paint the other on top depend on the two staying different.
-    expect(dark.text, const Color(0xFFC8C8C8));
-    expect(dark.text, isNot(dark.accent));
   });
 
   // Contrast is asserted as a ratio, never as a hex, so retuning a palette

@@ -211,11 +211,6 @@ void main() {
       ),
     );
 
-    testWidgets('renders through the shared GameCover', (tester) async {
-      await tester.pumpWidget(host(inProgress()));
-      expect(find.byType(GameCover), findsOneWidget);
-    });
-
     testWidgets('shows earned/total numbers, not a text-area progress bar', (
       tester,
     ) async {

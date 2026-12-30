@@ -5,10 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('read is empty before any write', () async {
-    expect(await WantToPlayStore.read(), isEmpty);
-  });
-
   test('write then read round-trips the set', () async {
     await WantToPlayStore.write({5, 9});
     expect(await WantToPlayStore.read(), {5, 9});

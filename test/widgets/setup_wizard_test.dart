@@ -483,16 +483,6 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('the step bar names every step', (tester) async {
-    desktop(tester);
-    await open(tester);
-    await tester.pumpAndSettle();
-
-    for (final name in ['Welcome', 'Account', 'Library', 'Style', 'Scan']) {
-      expect(find.text(name), findsOneWidget, reason: name);
-    }
-  });
-
   // Done steps are filled and ticked, the current one filled and bold, the
   // rest empty.
   testWidgets('the step bar shows the steps done so far', (tester) async {

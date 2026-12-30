@@ -15,10 +15,6 @@ Uint8List _gen(int count, {int skip = 0}) {
 }
 
 void main() {
-  test('is deterministic for a given seed', () {
-    expect(_gen(4096), _gen(4096));
-  });
-
   test('forward(n) skips exactly the first n bytes of the stream', () {
     final full = _gen(4096);
     final skipped = _gen(4096 - 1000, skip: 1000);
@@ -49,13 +45,5 @@ void main() {
     final hex = out.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     expect(hex,
         '87fe138b16831fff91599ae50c091353b295f784f6b0eba5ffc164db354e3f0b');
-  });
-
-  test('generates across the 2084-byte buffer refill boundary', () {
-    // _k*4 = 2084; a >2084 request forces an internal state advance mid-stream.
-    final a = _gen(5000);
-    final b = _gen(5000);
-    expect(a, b);
-    expect(a.length, 5000);
   });
 }

@@ -74,11 +74,11 @@ void main() {
   });
 
   group('compareByHomeSort', () {
-    // All share console 3, so the system sort falls back to name.
+    // Every sort gives a different order. Console 12 is Sony, 3 is Nintendo.
     final items = [
-      (name: 'Zelda', size: 100, games: 5, console: 3),
-      (name: 'Aardvark', size: 300, games: 1, console: 3),
-      (name: 'Mario', size: 200, games: 9, console: 3),
+      (name: 'Zelda', size: 200, games: 5, console: 3),
+      (name: 'Aardvark', size: 100, games: 7, console: 12),
+      (name: 'Mario', size: 300, games: 1, console: 3),
     ];
 
     List<String> sortedNames(HomeSort s) {
@@ -94,17 +94,11 @@ void main() {
       return [for (final i in list) i.name];
     }
 
-    test('alphabetical sorts A-Z', () {
+    test('each sort uses its own field; system is by maker, then name', () {
       expect(sortedNames(HomeSort.alphabetical), ['Aardvark', 'Mario', 'Zelda']);
-    });
-    test('size sorts largest first', () {
-      expect(sortedNames(HomeSort.size), ['Aardvark', 'Mario', 'Zelda']);
-    });
-    test('fileCount sorts most games first', () {
-      expect(sortedNames(HomeSort.fileCount), ['Mario', 'Zelda', 'Aardvark']);
-    });
-    test('system falls back to name within one manufacturer', () {
-      expect(sortedNames(HomeSort.system), ['Aardvark', 'Mario', 'Zelda']);
+      expect(sortedNames(HomeSort.size), ['Mario', 'Zelda', 'Aardvark']);
+      expect(sortedNames(HomeSort.fileCount), ['Aardvark', 'Zelda', 'Mario']);
+      expect(sortedNames(HomeSort.system), ['Mario', 'Zelda', 'Aardvark']);
     });
   });
 }

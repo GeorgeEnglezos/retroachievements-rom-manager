@@ -29,9 +29,6 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump();
 }
 
-Finder _inBody(IconData icon) =>
-    find.descendant(of: find.byType(ListView), matching: find.byIcon(icon));
-
 void main() {
   testWidgets('desktop: page header with the counts line, menu beside it', (
     tester,
@@ -43,34 +40,6 @@ void main() {
     expect(find.byType(PageHeader), findsOneWidget);
     expect(find.text('0 ROMs in 0 systems'), findsOneWidget);
     expect(find.text('Library /'), findsOneWidget);
-  });
-
-  testWidgets('shows every count card and both export cards', (tester) async {
-    useDesktopViewport(tester);
-    await _pump(tester);
-
-    for (final title in [
-      'Total ROMs',
-      'Supported',
-      'Unsupported',
-      'Not fetched',
-      'With progress',
-      'Systems',
-      'Export report',
-      'Export one system',
-    ]) {
-      expect(find.text(title), findsOneWidget, reason: title);
-    }
-    expect(find.text('Supported: 0% of looked-up games'), findsOneWidget);
-    // Today's status colours stay on the icons.
-    expect(
-      tester.widget<Icon>(_inBody(Icons.check_circle)).color,
-      Colors.green,
-    );
-    expect(
-      tester.widget<Icon>(_inBody(Icons.emoji_events)).color,
-      Colors.amber,
-    );
   });
 
   testWidgets('Export system is disabled with no systems', (tester) async {

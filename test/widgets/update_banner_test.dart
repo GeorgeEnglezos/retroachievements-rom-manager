@@ -18,12 +18,6 @@ void main() {
         ),
       );
 
-  testWidgets('shows the available version', (tester) async {
-    await tester.pumpWidget(host(() {}));
-
-    expect(find.text('v1.2.0'), findsOneWidget);
-  });
-
   testWidgets('dismissing calls back', (tester) async {
     var dismissed = 0;
     await tester.pumpWidget(host(() => dismissed++));

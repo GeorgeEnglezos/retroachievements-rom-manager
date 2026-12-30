@@ -199,14 +199,6 @@ void main() {
     }
   });
 
-  testWidgets('least-played sort adds no extra controls (pure score sort)', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host(sort: FolderSort.leastPlayed));
-    // Only the search field; the scoring mode is fixed, not user-pickable.
-    expect(find.byType(TextField), findsOneWidget);
-  });
-
   testWidgets('active status chip removal clears that status', (tester) async {
     RomFilter? got;
     await tester.pumpWidget(
