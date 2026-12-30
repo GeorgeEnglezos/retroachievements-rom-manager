@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_group.dart';
 import '../models/rom_row.dart';
+import '../models/rom_version.dart';
 import '../services/app_mode.dart';
 import '../services/console_image.dart';
 import '../services/member_key.dart';
@@ -221,7 +222,7 @@ class _RomListViewState extends State<RomListView> {
       _flatRows.where((r) => _selected.contains(_key(r))).toList();
 
   String _memberKey(RomRow r) =>
-      memberKeyFor(gameId: r.rom?.gameId, filePath: r.filePath!);
+      memberKeyFor(gameId: r.rom?.gameId, version: r.rom?.version ?? RomVersion.supported, filePath: r.filePath!);
 
   // Adds only: a selection that mixes favorites with the rest must not drop
   // the ones already in.

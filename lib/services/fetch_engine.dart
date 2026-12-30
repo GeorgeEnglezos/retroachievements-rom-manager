@@ -1,11 +1,19 @@
 import 'package:path/path.dart' as p;
+import '../models/rom_version.dart';
 import 'log_service.dart';
 
 class FetchResult {
   final String filePath;
   final String? md5;
   final int? gameId;
-  FetchResult({required this.filePath, this.md5, this.gameId});
+  final RomVersion version;
+
+  FetchResult({
+    required this.filePath,
+    this.md5,
+    this.gameId,
+    this.version = RomVersion.supported,
+  });
 
   bool get matched => gameId != null;
 
@@ -45,8 +53,11 @@ class FetchEngine {
           continue;
         }
 
-        final gameId = await lookupGameId(md5);
-        await onResult(FetchResult(filePath: path, md5: md5, gameId: gameId));
+        final id = await lookupGameId(md5);
+        final (gameId, version) =
+            id == null ? (null, RomVersion.supported) : splitGameId(id);
+        await onResult(FetchResult(
+            filePath: path, md5: md5, gameId: gameId, version: version));
       } catch (e, st) {
         LogService.error('FetchEngine',
             'Error on ${p.basename(path)}: $e', err: st);

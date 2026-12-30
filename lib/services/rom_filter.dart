@@ -25,8 +25,10 @@ StatusChoice statusChoiceOf(RomResult rom) => switch (rom.status) {
     };
 
 /// Where [rom] stands on its set, or null when there is no progress to judge:
-/// never fetched, never synced, or a set with no achievements.
+/// never fetched, never synced, a set with no achievements, or a file none can
+/// be earned with.
 ProgressState? progressStateOf(RomResult rom) {
+  if (rom.wrongVersion) return null;
   final earned = rom.earnedAchievements;
   final total = rom.achievementCount;
   if (earned == null || total == null || total == 0) return null;
@@ -65,7 +67,7 @@ List<String> availableTags(List<RomResult> roms) {
 List<RomResult> visibleRoms(List<RomResult> roms, RomFilter filter,
     Map<String, Set<String>> membership) {
   return roms.where((r) {
-    final key = memberKeyFor(gameId: r.gameId, filePath: r.filePath);
+    final key = memberKeyFor(gameId: r.gameId, version: r.version, filePath: r.filePath);
     return filter.matches(r, playlistIdsForRom: membership[key] ?? const {});
   }).toList();
 }
@@ -109,7 +111,7 @@ FilterCounts filterCounts(List<RomResult> roms, RomFilter filter,
         (r) => romFilterLabels(r.fileName)),
     playlists: count(
         filter.copyWith(includePlaylistIds: const {}, excludePlaylistIds: const {}),
-        (r) => membership[memberKeyFor(gameId: r.gameId, filePath: r.filePath)] ??
+        (r) => membership[memberKeyFor(gameId: r.gameId, version: r.version, filePath: r.filePath)] ??
             const <String>{}),
   );
 }

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -17,6 +16,7 @@ import '../services/fetch_run.dart';
 import '../services/fetch_scope.dart';
 import '../services/app_mode.dart';
 import '../services/scan_run.dart';
+import '../widgets/found_artwork_list.dart';
 import '../widgets/fetch_fab.dart';
 import '../widgets/fetch_tasks_dialog.dart';
 import 'folder_view.dart';
@@ -38,7 +38,7 @@ import '../widgets/hide_while_typing.dart';
 import '../widgets/home_search.dart';
 import '../services/library.dart';
 import '../services/disc_grouping.dart' show gameCount;
-import '../services/scraper/gamelist_importer.dart';
+import '../services/scraper/frontend_import.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/folder_freshness.dart';
 import '../services/new_files_notice.dart';
@@ -190,10 +190,10 @@ class _HomeScreenState extends State<HomeScreen> {
       titles: gameCount([for (final g in games) g.filePath]),
       totalSizeBytes: games.fold<int>(0, (sum, g) => sum + (g.fileSize ?? 0)),
       gamesScanned: games.where((g) => g.matched || g.noMatch).length,
-      gamesWithAchievements: games.where((g) => g.matched).length,
+      gamesWithAchievements: games.where((g) => g.earnable).length,
       matchedTitles: gameCount([
         for (final g in games)
-          if (g.matched) g.filePath,
+          if (g.earnable) g.filePath,
       ]),
       lastScanned: result.cancelled ? null : DateTime.now(),
     );
@@ -481,9 +481,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final played = <String>{};
     final wantToPlay = <String>{};
     for (final r in rows) {
-      final key = memberKeyFor(gameId: r.gameId, filePath: r.filePath);
+      final key = memberKeyFor(gameId: r.gameId, version: r.version, filePath: r.filePath);
       live.putIfAbsent(key, () => []).add(r.filePath);
-      if ((r.earnedAchievements ?? 0) > 0) played.add(key);
+      if (r.earnable && (r.earnedAchievements ?? 0) > 0) played.add(key);
       if (r.gameId != null && wantToPlayIds.contains(r.gameId)) {
         wantToPlay.add(key);
       }
@@ -1020,47 +1020,27 @@ class _HomeScreenState extends State<HomeScreen> {
           '${(_run?.cancelled ?? false) ? ' (cancelled)' : ''}',
     );
 
-    // Offer to import Skraper data sitting alongside the ROMs.
+    // Offer to import what other apps on this device have for these games.
     final rootPath = _rootPath;
     if (rootPath != null && !(_run?.cancelled ?? false) && mounted) {
       await _offerScrapedImport(rootPath);
     }
   }
 
-  // Prompts to import gamelist.xml data found under [rootPath] after a scan, so
-  // scraped artwork/details fill RA gaps for the games just scanned.
+  // Asks after a scan which apps' artwork to import, so it fills RA gaps for
+  // the games just scanned. Silent when it has all been imported before.
   Future<void> _offerScrapedImport(String rootPath) async {
     try {
-      // Detect off the UI isolate so a deep tree doesn't jank the frame.
-      final found = await Isolate.run(
-        () => findScrapeSources(Directory(rootPath)).length,
-      );
-      if (found == 0 || !mounted) return;
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text(LibraryStrings.scrapedDataTitle),
-          content: Text(LibraryStrings.scrapedDataBody(found)),
-          actions: [
-            UiFocusZoom(
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(LibraryStrings.skipButton),
-              ),
-            ),
-            UiFocusZoom(
-              child: FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(LibraryStrings.importButton),
-              ),
-            ),
-          ],
-        ),
-      );
-      if (ok != true) return;
-      final scanned = await Library.instance.allRomPaths();
-      final result = await importFromDirectory(rootPath, scanned);
-      await ScrapedStore.instance.putAll(result.matched);
+      final found = <FrontendImport>[];
+      for (final i in await findFrontendImports(
+          rootPath, await Library.instance.allRomPaths())) {
+        if (!await ScrapedStore.instance.hasAll(i.frontendId, i.games)) {
+          found.add(i);
+        }
+      }
+      if (found.isEmpty || !mounted) return;
+      final imported = await showFoundArtworkDialog(context, found);
+      if (imported != null) _notify(ArtworkStrings.imported(gamesIn(imported)));
     } catch (e) {
       LogService.error(
         'HomeScreen/offerScrapedImport',

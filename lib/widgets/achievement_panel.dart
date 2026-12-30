@@ -49,10 +49,15 @@ class AchievementPanel extends StatefulWidget {
   final List<Achievement> achievements;
   final int? players;
 
+  /// Can't be earned with this file: a plain list behind padlocks, without the
+  /// earned count, the switch and the legend.
+  final bool locked;
+
   const AchievementPanel({
     super.key,
     required this.achievements,
     required this.players,
+    this.locked = false,
   });
 
   @override
@@ -60,7 +65,7 @@ class AchievementPanel extends StatefulWidget {
 }
 
 class _AchievementPanelState extends State<AchievementPanel> {
-  bool _list = false;
+  late bool _list = widget.locked;
   bool _showAll = false;
   Achievement? _selected;
 
@@ -83,53 +88,59 @@ class _AchievementPanelState extends State<AchievementPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Text(
-              GameStrings.achievements,
-              style: ui.body.copyWith(
-                fontSize: 18,
-                height: 24 / 18,
-                fontWeight: FontWeight.w600,
+        if (!widget.locked) ...[
+          Row(
+            children: [
+              Text(
+                GameStrings.achievements,
+                style: ui.body.copyWith(
+                  fontSize: 18,
+                  height: 24 / 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: phone
+                    ? const SizedBox()
+                    : Text(
+                        note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+              ),
+              UiSegmented<bool>(
+                value: _list,
+                onChanged: (v) => setState(() => _list = v),
+                segments: const [
+                  (value: false, label: GameStrings.grid, icon: null),
+                  (value: true, label: GameStrings.list, icon: null),
+                ],
+              ),
+            ],
+          ),
+          if (phone)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                GameStrings.shownTapOne(shown.length, all.length),
+                style: muted.copyWith(fontSize: 13),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: phone
-                  ? const SizedBox()
-                  : Text(
-                      note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: muted,
-                    ),
-            ),
-            UiSegmented<bool>(
-              value: _list,
-              onChanged: (v) => setState(() => _list = v),
-              segments: const [
-                (value: false, label: GameStrings.grid, icon: null),
-                (value: true, label: GameStrings.list, icon: null),
-              ],
-            ),
-          ],
-        ),
-        if (phone)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              GameStrings.shownTapOne(shown.length, all.length),
-              style: muted.copyWith(fontSize: 13),
-            ),
-          ),
-        SizedBox(height: phone ? 8 : 10),
-        const _Legend(),
-        SizedBox(height: phone ? 12 : 16),
+          SizedBox(height: phone ? 8 : 10),
+          const _Legend(),
+          SizedBox(height: phone ? 12 : 16),
+        ],
         if (_list)
           Column(
             children: [
               for (final a in shown)
-                _BadgeRow(achievement: a, onTap: () => _select(a)),
+                _BadgeRow(
+                  achievement: a,
+                  locked: widget.locked,
+                  onTap: () => _select(a),
+                ),
             ],
           )
         else
@@ -292,8 +303,9 @@ class AchievementBadge extends StatelessWidget {
           onTap: onTap,
           child: SizedBox.square(
             dimension: size,
-            child:
-                Center(child: _RingedBadge(a, size: size - 8, halo: selected)),
+            child: Center(
+              child: _RingedBadge(a, size: size - 8, halo: selected),
+            ),
           ),
         ),
       ),
@@ -391,8 +403,13 @@ class _RingPainter extends CustomPainter {
 class _BadgeRow extends StatelessWidget {
   final Achievement achievement;
   final VoidCallback onTap;
+  final bool locked;
 
-  const _BadgeRow({required this.achievement, required this.onTap});
+  const _BadgeRow({
+    required this.achievement,
+    required this.onTap,
+    required this.locked,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -406,11 +423,22 @@ class _BadgeRow extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
           child: Opacity(
-            opacity: a.isEarned ? 1 : 0.5,
+            opacity: a.isEarned || locked ? 1 : 0.5,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _RingedBadge(a, size: 40),
+                if (locked)
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: ui.trough,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Icon(Icons.lock_outline, size: 20, color: ui.muted),
+                  )
+                else
+                  _RingedBadge(a, size: 40),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -447,7 +475,9 @@ class _BadgeRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  GameStrings.pointsShort(a.points),
+                  locked
+                      ? GameStrings.pointsLong(a.points)
+                      : GameStrings.pointsShort(a.points),
                   style: ui.body.copyWith(fontSize: 13, color: ui.muted),
                 ),
               ],

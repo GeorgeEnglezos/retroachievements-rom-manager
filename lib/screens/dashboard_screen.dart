@@ -85,7 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _ignore(RomResult rom) async {
-    final key = memberKeyFor(gameId: rom.gameId, filePath: rom.filePath);
+    final key = memberKeyFor(gameId: rom.gameId, version: rom.version, filePath: rom.filePath);
     await IgnoredCandidates.instance.ignore(key);
     if (mounted) {
       final title = gameDisplayName(rom.gameTitle, rom.fileName);

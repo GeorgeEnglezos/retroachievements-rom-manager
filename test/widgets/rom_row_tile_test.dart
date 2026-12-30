@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
+import 'package:rarm/models/rom_version.dart';
 import 'package:rarm/models/rom_row.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/app_mode.dart';
@@ -13,6 +14,7 @@ import 'package:rarm/services/member_key.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/services/rom_tap.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
+import 'package:rarm/strings.dart';
 import 'package:rarm/services/storage_treemap.dart' show TreemapItem;
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
@@ -51,6 +53,40 @@ void main() {
         ..status = status;
 
   group('content', () {
+    for (final (version, label) in [
+      (RomVersion.wrong, RomVersionStrings.wrong),
+      (RomVersion.untested, RomVersionStrings.untested),
+      (RomVersion.needsPatch, RomVersionStrings.needsPatch),
+    ]) {
+      for (final width in [360.0, 1200.0]) {
+        testWidgets('$version at $width warns and names the set', (
+          tester,
+        ) async {
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            hostRom(
+              rom('courier.sfc')
+                ..version = version
+                ..gameId = 42
+                ..gameTitle = 'Star Courier'
+                ..achievementCount = 45
+                ..earnedAchievements = 5,
+            ),
+          );
+          expect(find.text('Star Courier'), findsOneWidget);
+          final line = tester.widget<Text>(find.text(label));
+          final ui = tester.element(find.text(label)).ui;
+          expect(line.style!.color, ui.warning);
+          expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+          expect(find.text('45 achievements'), findsOneWidget);
+          expect(find.byType(UiProgressBar), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+
     testWidgets('storage folder row shows title + chevron, no progress', (
       tester,
     ) async {

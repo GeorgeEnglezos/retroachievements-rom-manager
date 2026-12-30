@@ -25,7 +25,7 @@ class CullCardData {
   Set<String> get memberKeys => {
         memberKey,
         for (final d in discs)
-          memberKeyFor(gameId: d.gameId, filePath: d.filePath),
+          memberKeyFor(gameId: d.gameId, version: d.version, filePath: d.filePath),
       };
 
   /// Display title. An unmatched set falls back to the representative disc's
@@ -66,6 +66,7 @@ List<CullCardData> buildCullDeck(List<GameEntry> games,
         discs: group.discs,
         memberKey: memberKeyFor(
             gameId: group.representative.gameId,
+            version: group.representative.version,
             filePath: group.representative.filePath),
       )
   ];

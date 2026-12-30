@@ -115,7 +115,7 @@ class EmulatorStore {
             conns.map((k, v) => MapEntry(k.toString(), v.toJson()))));
   }
 
-  /// Adds [emu] and auto-connects its default consoles (never overwrites).
+  /// Adds [emu] and auto-connects the consoles it can run (never overwrites).
   // Read-modify-write isn't atomic; fine for sequential button taps.
   static Future<void> addEmulator(Emulator emu) async {
     final list = await emulators();
@@ -250,10 +250,9 @@ class EmulatorStore {
 
   static Future<String> _command(Emulator emu, String args) async {
     final parts = <String>['"${emu.exePath}"'];
-    if (await launchFullscreen()) {
-      final flag = EmulatorCatalog.fullscreenFlag(emu.kindId);
-      if (flag != null) parts.add(flag);
-    }
+    final flag = EmulatorCatalog.screenFlag(emu.kindId, emu.exePath,
+        fullscreen: await launchFullscreen());
+    if (flag != null) parts.add(flag);
     if (emu.extraArgs.trim().isNotEmpty) parts.add(emu.extraArgs.trim());
     parts.add(args);
     return parts.join(' ');

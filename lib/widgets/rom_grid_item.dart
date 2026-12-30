@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../models/rom_result.dart';
 import '../models/rom_tags.dart' show romRegions;
 import '../services/hotness.dart';
@@ -114,7 +115,11 @@ class RomGridItem extends StatelessWidget {
         : null;
 
     final isFavorite = store.isFavorite(
-      memberKeyFor(gameId: rom.gameId, filePath: rom.filePath),
+      memberKeyFor(
+        gameId: rom.gameId,
+        version: rom.version,
+        filePath: rom.filePath,
+      ),
     );
     // Favorite cards are accent-filled, so their labels flip to ui.favoriteInk
     // (the ground colour) to read against the fill.
@@ -205,20 +210,26 @@ class RomGridItem extends StatelessWidget {
     double line(double size, double height) =>
         phone ? scaler.scale(size) * height / size : height;
     final select = phone ? onSelectToggle : null;
-    final tag = phone ? coverTag(rom.fileName) : null;
+    // The version warning needs the whole line, so the region goes on the art.
+    final tag = phone || rom.wrongVersion ? coverTag(rom.fileName) : null;
     final showFile = !gamingMode;
     final listed = listingTitle(rom.gameTitle, rom.fileName);
     final title = phone ? phoneTitle(listed, rom.fileName) : listed;
     final status = gamingMode ? null : romStatusText(rom);
     final total = rom.achievementCount ?? 0;
     final noAch = noAchBadge(rom);
-    final chips = phone
+    final chips = phone || rom.wrongVersion
         ? const <Widget>[]
         : [?noAch, ...tagBadges(rom.fileName)];
-    final mastered = total > 0 && (rom.earnedAchievements ?? 0) >= total;
+    final mastered =
+        !rom.wrongVersion &&
+        total > 0 &&
+        (rom.earnedAchievements ?? 0) >= total;
     // After the tags: the bar, or the status where there is no set. The NO
     // ACH tag already says what "No achievements" would.
-    final Widget? trailing = total > 0 && playView.achievementCount
+    final Widget? trailing = rom.wrongVersion
+        ? (gamingMode ? null : VersionWarning(rom: rom, short: true))
+        : total > 0 && playView.achievementCount
         ? RomMiniBar(rom: rom)
         : phone && noAch != null
         ? Align(alignment: Alignment.centerLeft, child: noAch)
@@ -303,10 +314,18 @@ class RomGridItem extends StatelessWidget {
                               if (!phone) ?_hotTag(ui),
                               ?_onArt(
                                 context,
-                                discBadge(discCount, ui, fileName: rom.fileName),
+                                discBadge(
+                                  discCount,
+                                  ui,
+                                  fileName: rom.fileName,
+                                ),
                               ),
                               if (tag != null)
-                                ?_onArt(context, RomTagBadge(tag: tag)),
+                                ?_onArt(
+                                  context,
+                                  RomTagBadge(tag: tag),
+                                  plate: true,
+                                ),
                               ?_onArt(context, dupBadge(rom, ui)),
                               if (phone) ?_hotTag(ui),
                             ],
@@ -394,9 +413,10 @@ class RomGridItem extends StatelessWidget {
     );
   }
 
-  /// A phone cover's tag, on a dark plate so it reads over any art.
-  Widget? _onArt(BuildContext context, Widget? badge) =>
-      badge == null || context.hasSideMenuLayout
+  /// A phone cover's tag, or any with [plate], on a plate so it reads over any
+  /// art.
+  Widget? _onArt(BuildContext context, Widget? badge, {bool plate = false}) =>
+      badge == null || (context.hasSideMenuLayout && !plate)
       ? badge
       : DecoratedBox(
           decoration: BoxDecoration(
@@ -493,7 +513,7 @@ class RomGridItem extends StatelessWidget {
   }
 
   Color _sublineColor(UiTokens ui) =>
-      rom.status == RomStatus.error ? ui.warning : ui.muted;
+      rom.status == RomStatus.error || rom.wrongVersion ? ui.warning : ui.muted;
 
   Widget _selectionDot(UiTokens ui) => IgnorePointer(
     child: Container(

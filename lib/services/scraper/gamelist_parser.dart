@@ -2,10 +2,11 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 import '../../models/scraped_game.dart';
+import 'media_files.dart';
 
-/// EmulationStation `<tag>` -> our image type. Heuristic: ES `<thumbnail>` is
-/// conventionally box art, `<image>` the in-game screenshot.
-// Fixed mapping; no scraper layout seen so far needs it configurable.
+/// EmulationStation `<tag>` -> our image type, the preferred tag first where
+/// two share one. Heuristic: ES `<thumbnail>` is conventionally box art,
+/// `<image>` the in-game screenshot. The tags after `video` are Batocera's.
 const Map<String, String> _imageTags = {
   'thumbnail': 'boxart',
   'image': 'screenshot',
@@ -13,26 +14,36 @@ const Map<String, String> _imageTags = {
   'titleshot': 'title',
   'fanart': 'fanart',
   'video': 'video',
+  'boxart': 'boxart',
+  'wheel': 'marquee',
+  'mix': 'miximage',
+  'cartridge': 'media',
 };
 
 /// Parses one gamelist.xml into [ScrapedGame]s. Relative `<path>`/`<image>`/etc.
-/// resolve against the gamelist's own folder into absolute native paths; image
-/// tags whose file is absent on disk are dropped. Throws on malformed XML.
-List<ScrapedGame> parseGamelist(File xmlFile) {
-  final base = xmlFile.parent.path;
-  final doc = XmlDocument.parse(xmlFile.readAsStringSync());
+/// resolve against [romFolder] (the gamelist's own folder when not given) into
+/// absolute native paths. An image is also looked for beside the gamelist, and
+/// dropped when its file is in neither place.
+/// Throws on malformed XML.
+List<ScrapedGame> parseGamelist(File xmlFile, {String? romFolder}) {
+  final base = romFolder ?? xmlFile.parent.path;
+  // A fragment, since ES-DE can write <alternativeEmulator> beside <gameList>.
+  final doc = XmlDocumentFragment.parse(xmlFile.readAsStringSync());
   final games = <ScrapedGame>[];
   for (final g in doc.findAllElements('game')) {
     final rel = xmlText(g, 'path');
     if (rel == null) continue;
-    final romPath = p.normalize(p.join(base, rel));
+    final romPath = resolvePath(base, rel);
 
     final images = <String, String>{};
     for (final e in _imageTags.entries) {
       final v = xmlText(g, e.key);
-      if (v == null) continue;
-      final abs = p.normalize(p.join(base, v));
-      if (File(abs).existsSync()) images[e.value] = abs;
+      if (v == null || images.containsKey(e.value)) continue;
+      final path = {base, xmlFile.parent.path}
+          .map((folder) => resolvePath(folder, v))
+          .where((path) => File(path).existsSync())
+          .firstOrNull;
+      if (path != null) images[e.value] = path;
     }
 
     games.add(ScrapedGame(

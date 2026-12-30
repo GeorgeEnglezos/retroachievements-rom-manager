@@ -316,7 +316,7 @@ class RomActions {
         await PlaylistPicker.show(
           context,
           store,
-          memberKeyFor(gameId: rom.gameId, filePath: rom.filePath),
+          memberKeyFor(gameId: rom.gameId, version: rom.version, filePath: rom.filePath),
         );
         onPlaylistChanged?.call();
       case 'delete':
@@ -659,7 +659,7 @@ class _MenuHeaderState extends State<_MenuHeader> {
     final art = rom.thumbArt;
     final sub = GameActionStrings.menuProgress(
       rom.consoleName,
-      rom.earnedAchievements,
+      rom.wrongVersion ? null : rom.earnedAchievements,
       rom.achievementCount,
     );
     return Padding(

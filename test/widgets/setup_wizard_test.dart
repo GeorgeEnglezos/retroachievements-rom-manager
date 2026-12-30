@@ -12,7 +12,8 @@ import 'package:rarm/services/pref_keys.dart';
 import 'package:rarm/services/secret_store.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/scan_settings.dart';
-import 'package:rarm/services/scraper/gamelist_importer.dart';
+import 'package:rarm/services/scraper/frontend_import.dart';
+import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
@@ -287,6 +288,8 @@ void main() {
     // Pick an explicit console for the folder the name-matcher can't place.
     await tester.tap(find.byKey(const Key('console-Mystery System')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Game Boy').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Game Boy').last);
     await tester.pumpAndSettle();
 
@@ -351,7 +354,7 @@ void main() {
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
           initialFolder: root.path,
           initialStep: 2,
-          importScrapedData: (r, paths) async => const ImportResult([], 0, {}),
+          findArtwork: (r, paths) async => const [],
         ),
       );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
@@ -381,33 +384,18 @@ void main() {
     expect(find.text('counting…'), findsNothing);
   });
 
-  testWidgets('scraped data beside the ROMs is imported during setup', (
-    tester,
-  ) async {
-    final root = Directory.systemTemp.createTempSync('setup_wizard_scrape');
+  testWidgets('artwork from other apps is listed during setup and imported '
+      'only on the button', (tester) async {
+    final root = Directory.systemTemp.createTempSync('setup_wizard_artwork');
     addTearDown(() => root.deleteSync(recursive: true));
     final system = Directory(p.join(root.path, 'Game Boy'))..createSync();
     final rom = File(p.join(system.path, 'demo.gb'))..writeAsStringSync('x');
-    File(p.join(system.path, 'gamelist.xml')).writeAsStringSync(
-      '<gameList><game><path>./demo.gb</path>'
-      '<name>Demo</name></game></gameList>',
-    );
 
-    // The importer itself is covered by the gamelist_importer tests; what
-    // matters here is that the wizard hands it the ROMs the walk actually
-    // found, before any RA scan has run.
+    // Finding and matching have their own tests; what matters here is that the
+    // wizard hands over the ROMs the walk found, before any scan has run.
     String? seenRoot;
     Set<String>? seenPaths;
-    Future<ImportResult> fakeImport(String r, Set<String> paths) async {
-      seenRoot = r;
-      seenPaths = paths;
-      return ImportResult(
-        const [ScrapedGame(romPath: 'demo.gb', title: 'Demo')],
-        0,
-        const {'Game Boy': 1},
-      );
-    }
-
+    final stored = <String>[];
     await tester.runAsync(() async {
       await open(
         tester,
@@ -415,14 +403,25 @@ void main() {
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
           initialFolder: root.path,
           initialStep: 2,
-          importScrapedData: fakeImport,
+          findArtwork: (r, paths) async {
+            seenRoot = r;
+            seenPaths = paths;
+            return const [
+              FrontendImport(
+                frontendId: 'es-de',
+                name: 'ES-DE',
+                folders: [],
+                games: [ScrapedGame(romPath: 'demo.gb', title: 'Demo')],
+                systems: {'Game Boy'},
+              ),
+            ];
+          },
+          storeArtwork: (i) async => stored.addAll(i.map((e) => e.frontendId)),
         ),
       );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (find.textContaining('Found Skraper media').evaluate().isEmpty) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail('scraped summary never appeared');
-        }
+      while (find.text('ES-DE').evaluate().isEmpty) {
+        if (DateTime.now().isAfter(deadline)) fail('the list never appeared');
         await Future<void>.delayed(const Duration(milliseconds: 10));
         await tester.pump();
       }
@@ -431,7 +430,15 @@ void main() {
 
     expect(seenRoot, root.path);
     expect(seenPaths, contains(rom.path));
-    expect(find.textContaining('1 game across 1 system'), findsOneWidget);
+    expect(stored, isEmpty);
+
+    await tester.ensureVisible(find.text(ArtworkStrings.importFrom(1)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ArtworkStrings.importFrom(1)));
+    await tester.pumpAndSettle();
+    expect(stored, ['es-de']);
+    expect(find.text(ArtworkStrings.imported(1)), findsOneWidget);
+    expect(find.text('ES-DE'), findsNothing);
   });
 
   testWidgets('starting the first scan queues it for the home screen', (
@@ -608,7 +615,7 @@ void main() {
         SetupWizard(
           initialFolder: root.path,
           initialStep: 2,
-          importScrapedData: (r, paths) async => const ImportResult([], 0, {}),
+          findArtwork: (r, paths) async => const [],
         ),
       );
       final deadline = DateTime.now().add(const Duration(seconds: 5));
@@ -661,8 +668,7 @@ void main() {
           SetupWizard(
             initialFolder: root.path,
             initialStep: 2,
-            importScrapedData: (r, paths) async =>
-                const ImportResult([], 0, {}),
+            findArtwork: (r, paths) async => const [],
           ),
         );
         final deadline = DateTime.now().add(const Duration(seconds: 5));

@@ -68,6 +68,30 @@ void main() {
     expect(find.text('1 of 2 earned'), findsOneWidget);
   });
 
+  testWidgets('a set this file cannot earn is a plain padlocked list', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AchievementPanel(
+              achievements: [_a(1, earned: true), _a(2)],
+              players: 100,
+              locked: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.lock_outline), findsNWidgets(2));
+    expect(find.text('Quest 1'), findsOneWidget);
+    expect(find.text('Do thing 1'), findsOneWidget);
+    expect(find.text('10 points'), findsNWidgets(2));
+    expect(find.textContaining('earned'), findsNothing);
+    expect(find.text('Grid'), findsNothing);
+  });
+
   testWidgets('clicking a badge shows its card with how many earned it', (
     tester,
   ) async {

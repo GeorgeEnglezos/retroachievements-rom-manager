@@ -1,3 +1,5 @@
+import 'rom_version.dart';
+
 /// Per-system summary shown on the home grid (no disk walk needed to render).
 class SystemSummary {
   final String systemPath;
@@ -47,6 +49,7 @@ class SearchIndexEntry {
   final int? earnedAchievements;
   final int? achievementCount;
   final int? fileSize;
+  final RomVersion version;
 
   SearchIndexEntry({
     required this.title,
@@ -62,5 +65,9 @@ class SearchIndexEntry {
     required this.earnedAchievements,
     this.achievementCount,
     this.fileSize,
+    this.version = RomVersion.supported,
   });
+
+  /// Achievements can be earned with this file.
+  bool get earnable => matched && version == RomVersion.supported;
 }

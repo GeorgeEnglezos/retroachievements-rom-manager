@@ -208,9 +208,14 @@ class ScanSettings {
     return excludedLower.any((e) => e.replaceAll('\\', '/') == normalised);
   }
 
-  /// True when [path]'s extension is in the [enabled] allowlist.
+  /// True when [path]'s extension is in the [enabled] allowlist, or belongs to
+  /// the console whose folder it is in (see [ConsoleMap.extraExtensions]).
   static bool hasEnabledExtension(String path, Set<String> enabled) {
-    return enabled.contains(bareExtension(path));
+    final ext = bareExtension(path);
+    if (enabled.contains(ext)) return true;
+    return ConsoleMap.extraExtensions.entries.any((e) =>
+        e.value.contains(ext) &&
+        p.split(p.dirname(path)).any((f) => ConsoleMap.idForFolder(f) == e.key));
   }
 
   /// True when a folder's name matches one of [ignoredLower] (already lowercased).

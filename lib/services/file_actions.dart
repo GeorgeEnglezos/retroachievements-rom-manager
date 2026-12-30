@@ -18,6 +18,9 @@ class FileActions {
   static String raGameUrl(int gameId) =>
       'https://retroachievements.org/game/$gameId';
 
+  /// The ROM versions RA accepts for a game, with any patch they need.
+  static String raHashesUrl(int gameId) => '${raGameUrl(gameId)}/hashes';
+
   /// Supported-games list for a console; full game list when unknown.
   static String raSupportedListUrl(int? consoleId) => consoleId == null
       ? 'https://retroachievements.org/gameList.php'

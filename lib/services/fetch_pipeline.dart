@@ -93,6 +93,7 @@ Future<void> applyFetchResultToRom({
   rom.md5Hash = res.md5;
   rom.hashConsoleId = consoleId;
   rom.gameId = res.gameId;
+  rom.version = res.version;
   if (res.matched && res.gameId != null && res.md5 != null) {
     // Show basic offline-cache info immediately so the row populates.
     final basic = await raCache.entryForGame(res.gameId!, consoleId);

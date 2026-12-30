@@ -1,6 +1,7 @@
 import '../services/ra_service.dart' show RaAward;
 import 'folder_stats.dart' show formatBytes;
 import '../strings.dart';
+import 'rom_version.dart';
 
 enum RomStatus {
   notFetched,
@@ -52,6 +53,8 @@ class RomResult {
   int? hashConsoleId;
   int? consoleId;
   int? gameId;
+  // Whether RA accepts this file for [gameId].
+  RomVersion version = RomVersion.supported;
   String? gameTitle;
   String? consoleName;
   int? achievementCount;
@@ -84,6 +87,14 @@ class RomResult {
     final s = fileSize;
     return s == null ? null : formatBytes(s);
   }
+
+  /// RA knows the game, but its achievements can't be earned with this file.
+  /// Without a set another version wouldn't help, so it is a plain game with no
+  /// achievements.
+  bool get wrongVersion =>
+      status == RomStatus.supported &&
+      version != RomVersion.supported &&
+      achievementCount != 0;
 
   bool get isLocalOnly => status == RomStatus.localOnly;
 

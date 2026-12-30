@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 import '../models/game_entry.dart';
 import '../models/rom_result.dart';
+import '../models/rom_version.dart';
 import '../models/user_progress.dart';
 import 'console_map.dart';
 import 'credentials.dart';
@@ -114,6 +115,7 @@ RomResult romFromEntry(GameEntry entry, {int? consoleId, String? consoleName}) {
     ..md5Hash = entry.md5
     ..hashConsoleId = entry.hashConsoleId
     ..gameId = entry.gameId
+    ..version = entry.version
     ..consoleId = consoleId;
   if (entry.matched && entry.gameInfo != null) {
     applyGameInfo(rom, entry.gameInfo);
@@ -194,6 +196,39 @@ Future<void> saveGameDetail(
   final games = [...data.games];
   games[i] = games[i].copyWith(gameInfo: info, progress: progress);
   await library.save(data.copyWith(games: games));
+}
+
+/// Asks RA again whether it accepts [rom]'s file and stores the answer. False
+/// when the lookup fails; [rom] then keeps the version it had.
+Future<bool> recheckRomVersion(
+  RomResult rom, {
+  required Library library,
+  RaService? service,
+}) async {
+  final md5 = rom.md5Hash;
+  if (md5 == null) return false;
+  try {
+    // The hash lookup is public, so it needs no credentials.
+    final id = await (service ?? RaService(username: '', apiKey: ''))
+        .getGameIdByHash(md5);
+    if (id == null) return true;
+    final (gameId, version) = splitGameId(id);
+    rom.gameId = gameId;
+    rom.version = version;
+    final systemPath = await _systemPathFor(rom.filePath, library);
+    if (systemPath == null) return true;
+    final data = await library.load(systemPath);
+    await library.save(data.copyWith(games: [
+      for (final g in data.games)
+        g.filePath == rom.filePath
+            ? g.copyWith(gameId: gameId, version: version)
+            : g,
+    ]));
+    return true;
+  } catch (e) {
+    LogService.error('recheckRomVersion', '${rom.fileName}: $e');
+    return false;
+  }
 }
 
 /// Live-fetches [rom]'s full RA detail (box art, screenshots, genre, progress),

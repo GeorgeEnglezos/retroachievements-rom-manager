@@ -51,6 +51,43 @@ class ConsoleMap {
     62: 'Nintendo 3DS',
     77: 'Atari Jaguar CD',
     81: 'Famicom Disk System',
+    23: 'Magnavox Odyssey 2',
+    29: 'MSX / MSX2',
+    37: 'Amstrad CPC',
+    38: 'Apple II',
+    47: 'NEC PC-8000 / 8800',
+    63: 'Watara Supervision',
+    69: 'Mega Duck',
+    71: 'Arduboy',
+    72: 'WASM-4',
+    73: 'Arcadia 2001',
+    74: 'Interton VC 4000',
+    75: 'Elektor TV Games Computer',
+    80: 'Uzebox',
+  };
+
+  /// File types that only count as ROMs inside a console's own folder: too
+  /// ordinary elsewhere (a .po is a translation, a .voc a sound) or of no use
+  /// there. Applied on top of the user's own list, see
+  /// [ScanSettings.hasEnabledExtension].
+  static const Map<int, Set<String>> extraExtensions = {
+    29: {'ri', 'mx1', 'mx2', 'cas'},
+    37: {'cpr', 'sna', 'cdt', 'tap', 'voc'},
+    38: {'do', 'po', 'nib', 'woz', '2mg', 'hdv'},
+    44: {'col'},
+    45: {'int'},
+    47: {'d88', 'u88'},
+    57: {'chf'},
+    63: {'sv'},
+    69: {'duck'},
+    71: {'hex', 'arduboy'},
+    72: {'wasm'},
+    73: {'tvc'},
+    74: {'tvc'},
+    75: {'tvc'},
+    80: {'uze'},
+    -8: {'nup'},
+    -9: {'exfat', 'zar'},
   };
 
   /// Display-only systems RetroAchievements can't hash/validate. Given stable
@@ -64,6 +101,8 @@ class ConsoleMap {
     -5: 'PlayStation Vita',
     -6: 'Xbox',
     -7: 'Xbox 360',
+    -8: 'Nintendo Switch 2',
+    -9: 'PlayStation 5',
   };
 
   /// Console name for any id (hashable or display-only), or null if unknown.
@@ -81,17 +120,20 @@ class ConsoleMap {
     6: 'Nintendo', 7: 'Nintendo', 16: 'Nintendo', 18: 'Nintendo',
     24: 'Nintendo', 28: 'Nintendo', 19: 'Nintendo', 78: 'Nintendo',
     62: 'Nintendo', 81: 'Nintendo', -1: 'Nintendo', -2: 'Nintendo',
+    -8: 'Nintendo',
     // Sega
     1: 'Sega', 9: 'Sega', 10: 'Sega', 11: 'Sega',
     15: 'Sega', 39: 'Sega', 40: 'Sega', 33: 'Sega',
     // Sony
     12: 'Sony', 21: 'Sony', 41: 'Sony', -3: 'Sony', -4: 'Sony', -5: 'Sony',
+    -9: 'Sony',
     // Microsoft
     -6: 'Microsoft', -7: 'Microsoft',
     // Atari
     13: 'Atari', 17: 'Atari', 25: 'Atari', 51: 'Atari', 77: 'Atari',
     // NEC / Hudson
     8: 'NEC / Hudson', 76: 'NEC / Hudson', 49: 'NEC / Hudson',
+    47: 'NEC / Hudson',
     // SNK
     14: 'SNK', 56: 'SNK',
     // Panasonic
@@ -140,13 +182,29 @@ class ConsoleMap {
     // high so multi-word names win over the shorter base aliases below
     // ('wii u' before 'wii', 'jaguar cd' before 'jaguar', 'xbox 360' before
     // 'xbox'). Kept below the CPS guard so 'cps3' stays Arcade, not PS3.
+    (aliases: ['switch 2', 'switch2'], id: -8),
     (aliases: ['nintendo switch', 'switch'], id: -1),
     (aliases: ['nintendo wii u', 'wii u', 'wiiu'], id: -2),
+    (aliases: ['playstation 5', 'playstation5', 'ps5'], id: -9),
     (aliases: ['playstation 3', 'ps3'], id: -3),
     (aliases: ['playstation 4', 'ps4'], id: -4),
     (aliases: ['playstation vita', 'ps vita', 'psvita', 'vita'], id: -5),
     (aliases: ['xbox 360', 'xbox360'], id: -7),
     (aliases: ['xbox'], id: -6),
+    // 'amstradcpc' contains the Dreamcast 'dc', 'mega duck' the 'md'.
+    (aliases: ['amstrad'], id: 37),
+    (aliases: ['mega duck', 'megaduck'], id: 69),
+    (aliases: ['odyssey 2', 'odyssey2', 'videopac'], id: 23),
+    (aliases: ['msx'], id: 29),
+    (aliases: ['apple ii', 'apple 2', 'apple2', 'apple - ii'], id: 38),
+    (aliases: ['pc-88', 'pc88', 'pc-80', 'pc80'], id: 47),
+    (aliases: ['supervision'], id: 63),
+    (aliases: ['arduboy'], id: 71),
+    (aliases: ['wasm-4', 'wasm4'], id: 72),
+    (aliases: ['arcadia'], id: 73),
+    (aliases: ['interton', 'vc 4000', 'vc4000'], id: 74),
+    (aliases: ['elektor'], id: 75),
+    (aliases: ['uzebox'], id: 80),
     (aliases: ['nintendo 3ds', '3ds'], id: 62),
     (aliases: ['famicom disk system', 'famicom disk', 'fds', 'disk system'], id: 81),
     (aliases: ['atari jaguar cd', 'jaguar cd', 'jaguarcd'], id: 77),
@@ -169,6 +227,8 @@ class ConsoleMap {
     (aliases: ['pc engine', 'pcengine', 'turbografx', 'tg16', 'tg-16', 'pce'], id: 8),
     (aliases: ['3do'], id: 43),
     (aliases: ['super nintendo', 'super famicom', 'snes', 'sfc'], id: 3),
+    // RetroArch's name for it; 'nes' alone would hit 'genesis', see below.
+    (aliases: ['nintendo entertainment system'], id: 7),
     (aliases: ['nintendo 64', 'n64'], id: 2),
     (aliases: ['nintendo dsi', 'dsi'], id: 78),
     (aliases: ['nintendo ds', 'nds'], id: 18),
@@ -200,8 +260,8 @@ class ConsoleMap {
   /// Best-effort console id for a folder name, or null if unrecognized.
   static int? idForFolder(String folderName) {
     final name = p.basename(folderName).toLowerCase();
-    // Not a supported system, and 'amstradcpc' contains the Dreamcast 'dc'.
-    if (name.contains('amstrad')) return null;
+    // Not a supported system, and it contains 'apple ii'.
+    if (RegExp(r'apple ?(ii|2) ?gs').hasMatch(name)) return null;
     for (final entry in _aliases) {
       for (final alias in entry.aliases) {
         if (name.contains(alias)) return entry.id;

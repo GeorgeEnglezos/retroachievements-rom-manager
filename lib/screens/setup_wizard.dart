@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/log_service.dart';
 import '../services/console_map.dart';
 import '../services/credentials.dart';
 import '../services/library_folder.dart';
@@ -12,10 +13,10 @@ import '../services/pref_keys.dart';
 import '../services/ra_service.dart';
 import '../services/rom_file_lister.dart';
 import '../services/scan_settings.dart';
-import '../services/scraper/gamelist_importer.dart';
-import '../services/scraper/scraped_store.dart';
+import '../services/scraper/frontend_import.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
+import '../widgets/found_artwork_list.dart';
 import '../widgets/app_mode_toggle.dart';
 import '../widgets/phone_header.dart';
 import '../widgets/pick_library_folder.dart';
@@ -37,18 +38,9 @@ const kRaApiKeyUrl = 'https://retroachievements.org/settings?tab=applications';
 typedef CredentialVerifier =
     Future<String> Function(String username, String apiKey);
 
-/// Finds scrape sources under a root, matches them to [romPaths], and stores
-/// what matched.
-typedef ScrapedImporter =
-    Future<ImportResult> Function(String root, Set<String> romPaths);
-
-/// Detection and parsing run on a background isolate; only the matched games
-/// come back to be stored.
-Future<ImportResult> _importAndStore(String root, Set<String> romPaths) async {
-  final result = await importFromDirectory(root, romPaths);
-  await ScrapedStore.instance.putAll(result.matched);
-  return result;
-}
+/// Finds what other apps on this device have for [romPaths] under [root].
+typedef ArtworkFinder =
+    Future<List<FrontendImport>> Function(String root, Set<String> romPaths);
 
 /// Opens setup as a modal. Tapping outside does not close it; a half-finished
 /// setup is left by Skip, which still marks it handled.
@@ -73,15 +65,17 @@ class SetupWizard extends StatefulWidget {
   /// Injectable for tests: opens straight on a given step.
   final int initialStep;
 
-  /// Injectable for tests; defaults to a real scrape-source import.
-  final ScrapedImporter? importScrapedData;
+  /// Injectable for tests; default to the real search and store.
+  final ArtworkFinder findArtwork;
+  final Future<void> Function(Iterable<FrontendImport>) storeArtwork;
 
   const SetupWizard({
     super.key,
     this.verifyCredentials,
     this.initialFolder,
     this.initialStep = 0,
-    this.importScrapedData,
+    this.findArtwork = findFrontendImports,
+    this.storeArtwork = storeImports,
   });
 
   @override
@@ -142,7 +136,8 @@ class _SetupWizardState extends State<SetupWizard> {
     ),
     2 => _FolderStep(
       initialFolder: widget.initialFolder,
-      importScrapedData: widget.importScrapedData ?? _importAndStore,
+      findArtwork: widget.findArtwork,
+      storeArtwork: widget.storeArtwork,
       onFolderChanged: (f) => setState(() => _folder = f),
     ),
     3 => const _StyleStep(),
@@ -922,27 +917,34 @@ class _CredentialsStepState extends State<_CredentialsStep> {
   }
 }
 
-/// What the folder step found alongside the ROMs. Silent when there was
-/// nothing to find; a library with no scraped data should not be told so.
-class _ScrapedSummary extends StatelessWidget {
-  final bool importing;
-  final ImportResult? result;
+/// The artwork other apps have for this library, to tick and import. Silent
+/// when there is none; a library without any should not be told so.
+class _ArtworkFound extends StatelessWidget {
+  final bool looking;
+  final List<FrontendImport> found;
+  final int? imported;
+  final Future<void> Function(Iterable<FrontendImport>) store;
+  final ValueChanged<List<FrontendImport>> onImported;
 
-  const _ScrapedSummary({required this.importing, required this.result});
+  const _ArtworkFound({
+    required this.looking,
+    required this.found,
+    required this.imported,
+    required this.store,
+    required this.onImported,
+  });
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    if (importing) {
+    if (looking) {
       return Text(
-        WizardStrings.scrapedLooking,
+        ArtworkStrings.searching,
         style: ui.body.copyWith(color: ui.muted),
       );
     }
-    final r = result;
-    if (r == null || r.matched.isEmpty) return const SizedBox.shrink();
-    final games = r.matched.length;
-    final systems = r.systemCount;
+    final done = imported;
+    final heading = ui.body.copyWith(fontWeight: FontWeight.w600);
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
@@ -950,29 +952,31 @@ class _ScrapedSummary extends StatelessWidget {
         borderRadius: ui.roundMd,
         border: Border.all(color: ui.hairline),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(Icons.check, size: 16, color: ui.accent),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: done != null
+          ? Row(
               children: [
-                Text(
-                  WizardStrings.scrapedFound(games, systems),
-                  style: ui.body.copyWith(fontWeight: FontWeight.w600),
+                Icon(Icons.check, size: 16, color: ui.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(ArtworkStrings.imported(done), style: heading),
                 ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(ArtworkStrings.foundTitle, style: heading),
                 const SizedBox(height: 2),
-                const _Note(WizardStrings.scrapedExplainer),
+                const _Note(ArtworkStrings.explainer),
+                const SizedBox(height: 10),
+                FoundArtworkList(
+                  key: ObjectKey(found),
+                  found: found,
+                  store: store,
+                  onImported: onImported,
+                ),
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1003,11 +1007,13 @@ class _FolderStep extends StatefulWidget {
   /// Called with the chosen root so the shell can unlock Continue.
   final ValueChanged<String?> onFolderChanged;
   final String? initialFolder;
-  final ScrapedImporter importScrapedData;
+  final ArtworkFinder findArtwork;
+  final Future<void> Function(Iterable<FrontendImport>) storeArtwork;
 
   const _FolderStep({
     required this.onFolderChanged,
-    required this.importScrapedData,
+    required this.findArtwork,
+    required this.storeArtwork,
     this.initialFolder,
   });
 
@@ -1026,8 +1032,11 @@ class _FolderStepState extends State<_FolderStep> {
   // Every ROM the count walk saw, reused to match scraped data against.
   final _romPaths = <String>{};
 
-  bool _importing = false;
-  ImportResult? _imported;
+  bool _lookingForArtwork = false;
+  List<FrontendImport> _artwork = const [];
+
+  /// Games imported from [_artwork], once they are.
+  int? _imported;
 
   @override
   void initState() {
@@ -1084,6 +1093,7 @@ class _FolderStepState extends State<_FolderStep> {
       _rows = rows;
       // A different root means different ROMs and a different scrape.
       _romPaths.clear();
+      _artwork = const [];
       _imported = null;
     });
     widget.onFolderChanged(root);
@@ -1096,7 +1106,7 @@ class _FolderStepState extends State<_FolderStep> {
       if (rows[i].excluded) continue; // not scanned, so not worth walking
       if (!await _countFolder(i, rows)) return; // list replaced under us
     }
-    await _importScraped(root, generation);
+    await _findArtwork(root, generation);
   }
 
   /// Walks one folder and writes its ROM count back. Returns false when the
@@ -1123,23 +1133,23 @@ class _FolderStepState extends State<_FolderStep> {
     return true;
   }
 
-  // Skraper and friends leave gamelist.xml / .dat files beside the ROMs. Import
-  // them now that every ROM path is known; matching needs paths, not a
-  // finished scan, so this does not have to wait for the first RA sweep. What
-  // lands here only ever fills gaps RA leaves; RA wins wherever it has data.
-  Future<void> _importScraped(String root, int generation) async {
+  // Every ROM path is known now, and matching needs no more than that, so this
+  // does not have to wait for the first RA sweep. What is imported only ever
+  // fills gaps RA leaves.
+  Future<void> _findArtwork(String root, int generation) async {
     if (_romPaths.isEmpty) return;
-    setState(() => _importing = true);
-    ImportResult? result;
+    setState(() => _lookingForArtwork = true);
+    var found = const <FrontendImport>[];
     try {
-      result = await widget.importScrapedData(root, Set.of(_romPaths));
-    } catch (_) {
-      // Scraped data is a bonus; a bad file must not derail setup.
+      found = await widget.findArtwork(root, Set.of(_romPaths));
+    } catch (e) {
+      // Artwork is a bonus; a bad file must not derail setup.
+      LogService.error('SetupWizard/findArtwork', 'search failed', err: e);
     }
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
-      _importing = false;
-      _imported = result;
+      _lookingForArtwork = false;
+      _artwork = found;
     });
   }
 
@@ -1262,9 +1272,15 @@ class _FolderStepState extends State<_FolderStep> {
               pick,
             ],
           ),
-        if (_importing || _imported != null) ...[
+        if (_lookingForArtwork || _artwork.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _ScrapedSummary(importing: _importing, result: _imported),
+          _ArtworkFound(
+            looking: _lookingForArtwork,
+            found: _artwork,
+            imported: _imported,
+            store: widget.storeArtwork,
+            onImported: (i) => setState(() => _imported = gamesIn(i)),
+          ),
         ],
         const SizedBox(height: 20),
         if (_rows.isNotEmpty) ...[
@@ -1285,12 +1301,16 @@ class _FolderStepState extends State<_FolderStep> {
           ),
           const SizedBox(height: 8),
         ],
-        phone ? folders : Expanded(child: folders),
+        _stepScrolls ? folders : Expanded(child: folders),
       ],
     );
-    // On a phone the whole step scrolls; the list alone would get a sliver.
-    return phone ? SingleChildScrollView(child: body) : body;
+    return _stepScrolls ? SingleChildScrollView(child: body) : body;
   }
+
+  /// Whether the whole step scrolls: on a phone, and while there is artwork to
+  /// tick. The folder list alone would get a sliver.
+  bool get _stepScrolls =>
+      !context.hasSideMenuLayout || (_artwork.isNotEmpty && _imported == null);
 
   // The column header scrolls with the rows, so a short window shrinks the
   // list instead of overflowing it.
@@ -1305,10 +1325,9 @@ class _FolderStepState extends State<_FolderStep> {
     final rule = BoxDecoration(
       border: Border(top: BorderSide(color: ui.hairline)),
     );
-    final phone = !context.hasSideMenuLayout;
     return ListView.builder(
-      shrinkWrap: phone,
-      physics: phone ? const NeverScrollableScrollPhysics() : null,
+      shrinkWrap: _stepScrolls,
+      physics: _stepScrolls ? const NeverScrollableScrollPhysics() : null,
       padding: EdgeInsets.zero,
       itemCount: _rows.length + 1,
       itemBuilder: (_, item) {

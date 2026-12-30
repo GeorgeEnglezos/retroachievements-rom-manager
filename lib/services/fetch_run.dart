@@ -249,6 +249,7 @@ Future<FolderRunResult> runFolderFetch({
                         : null) ??
                     prev?.progress,
         hashConsoleId: folderConsoleId,
+        version: res.version,
       );
       entryByPath[res.filePath] = updated;
       onEntry?.call(updated);

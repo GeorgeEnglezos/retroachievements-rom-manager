@@ -106,7 +106,8 @@ Future<(List<RomResult>, List<SystemSummary>)> loadMatchedGames(
       folderPaths: [s.systemPath],
     );
     for (final e in data.games) {
-      if (e.matched && e.gameInfo != null) {
+      // Nothing to suggest for a file no achievement can be earned with.
+      if (e.earnable && e.gameInfo != null) {
         games.add(romFromEntry(e, consoleName: name));
       }
     }
@@ -180,7 +181,7 @@ Future<void> fetchSpotlightArt(
 /// hero outright.
 RomResult? _firstEligible(Iterable<RomResult> games, Set<String> ignoredKeys) {
   for (final r in games) {
-    if (!ignoredKeys.contains(memberKeyFor(gameId: r.gameId, filePath: r.filePath))) {
+    if (!ignoredKeys.contains(memberKeyFor(gameId: r.gameId, version: r.version, filePath: r.filePath))) {
       return r;
     }
   }

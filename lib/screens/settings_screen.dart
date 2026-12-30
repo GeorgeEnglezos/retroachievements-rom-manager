@@ -1,5 +1,6 @@
 import 'dart:ui' show PathMetric;
 
+import '../widgets/artwork_import_section.dart';
 import '../widgets/save_file_as.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -797,6 +798,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final left = [
           _accountSection(),
           _libraryFolderSection(),
+          _Section(
+            title: ArtworkStrings.sectionTitle,
+            child: ArtworkImportSection(library: widget.library),
+          ),
           _scanFiltersSection(),
         ];
         final right = [_displaySection(), _modeSection(), _romTapSection()];

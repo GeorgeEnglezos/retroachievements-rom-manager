@@ -76,6 +76,13 @@ void main() {
     expect(ext, containsAll(['rvz', 'gcm', 'wbfs', 'min', '7z']));
   });
 
+  test('a console\'s own file types count only in its folder', () {
+    bool rom(String path) => ScanSettings.hasEnabledExtension(path, {'dsk'});
+    expect(rom('/roms/amstradcpc/tapes/Racer.voc'), isTrue);
+    expect(rom('/roms/dos/Racer/engine.voc'), isFalse);
+    expect(rom('/roms/dos/Racer.dsk'), isTrue);
+  });
+
   test('text round-trips one path per line', () async {
     await ScanSettings.setExcludedFilesFromText('C:\\roms\\a.nes\n C:\\roms\\b.nes \n\n');
     expect(await ScanSettings.excludedFiles(), [r'C:\roms\a.nes', r'C:\roms\b.nes']);

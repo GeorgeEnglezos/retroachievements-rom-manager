@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
+import 'package:rarm/models/rom_version.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/play_view.dart';
@@ -63,6 +64,46 @@ void main() {
     // No single-ROM dialog opened (onOpen took precedence).
     expect(find.byType(Dialog), findsNothing);
   });
+
+  for (final (version, label) in [
+    (RomVersion.wrong, RomVersionStrings.wrongShort),
+    (RomVersion.untested, RomVersionStrings.untestedShort),
+    (RomVersion.needsPatch, RomVersionStrings.needsPatch),
+  ]) {
+    testWidgets('$version warns in place of the progress bar', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final rom =
+          RomResult(
+              filePath: 'md/courier (Europe).md',
+              fileName: 'courier (Europe).md',
+            )
+            ..status = RomStatus.supported
+            ..version = version
+            ..gameTitle = 'Star Courier'
+            ..achievementCount = 45
+            ..earnedAchievements = 45;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: _cell(
+              RomGridItem(
+                rom: rom,
+                store: PlaylistStore(),
+                listingExtras: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('EUR'), findsOneWidget);
+      expect(find.byType(UiProgressBar), findsNothing);
+      expect(find.byIcon(Icons.emoji_events), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('local-only rom is tappable and opens the detail dialog', (
     tester,

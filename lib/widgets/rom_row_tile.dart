@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
 import '../services/disc_formats.dart';
@@ -92,7 +93,11 @@ class RomRowTile extends StatelessWidget {
   bool get _isFavorite =>
       row.rom != null &&
       store.isFavorite(
-        memberKeyFor(gameId: row.rom!.gameId, filePath: row.rom!.filePath),
+        memberKeyFor(
+          gameId: row.rom!.gameId,
+          version: row.rom!.version,
+          filePath: row.rom!.filePath,
+        ),
       );
 
   Widget _withMenu(BuildContext context, Widget body) {
@@ -124,9 +129,7 @@ class RomRowTile extends StatelessWidget {
     final fg = isFavorite ? ui.favoriteInk : null;
     final chips = phone ? const <Widget>[] : _chips(ui);
     final title = MarqueeText(
-      phone && rom != null
-          ? phoneTitle(row.title, rom.fileName)
-          : row.title,
+      phone && rom != null ? phoneTitle(row.title, rom.fileName) : row.title,
       style: ui.body.copyWith(
         fontWeight: FontWeight.w600,
         height: 18 / 14,
@@ -213,7 +216,25 @@ class RomRowTile extends StatelessWidget {
                   ),
                 ),
               ],
-              if (rom != null && phone && compact) ...[
+              if (rom != null && rom.wrongVersion) ...[
+                if ((rom.achievementCount ?? 0) > 0 &&
+                    playView.achievementCount) ...[
+                  SizedBox(width: gap),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * 0.35),
+                    child: Text(
+                      RomVersionStrings.achievements(rom.achievementCount!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.body.copyWith(
+                        fontSize: 13,
+                        height: 18 / 13,
+                        color: fg ?? ui.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ] else if (rom != null && phone && compact) ...[
                 SizedBox(width: gap),
                 if (rom.status == RomStatus.notFetched && !gamingMode)
                   ConstrainedBox(
@@ -230,7 +251,12 @@ class RomRowTile extends StatelessWidget {
                     ),
                   )
                 else
-                  RomMiniBar(rom: rom, showBar: false, countSize: 13, color: fg),
+                  RomMiniBar(
+                    rom: rom,
+                    showBar: false,
+                    countSize: 13,
+                    color: fg,
+                  ),
               ] else if (rom != null) ...[
                 SizedBox(width: gap),
                 SizedBox(
@@ -278,9 +304,10 @@ class RomRowTile extends StatelessWidget {
     if (rom == null) return _secondLine(ui, fg);
     // "Not fetched" stands where the count would, so the line keeps the name.
     final Widget? text;
-    if (rom.status == RomStatus.supported ||
-        rom.isLocalOnly ||
-        rom.status == RomStatus.notFetched) {
+    if (!rom.wrongVersion &&
+        (rom.status == RomStatus.supported ||
+            rom.isLocalOnly ||
+            rom.status == RomStatus.notFetched)) {
       text = gamingMode || rom.fileName == phoneTitle(row.title, rom.fileName)
           ? null
           : _greyLine(ui, rom.fileName, fg);
@@ -353,6 +380,9 @@ class RomRowTile extends StatelessWidget {
     final rom = row.rom;
     String? text;
     var warn = false;
+    if (rom != null && rom.wrongVersion) {
+      return VersionWarning(rom: rom, color: fg);
+    }
     if (rom == null) {
       text = row.subtitle;
     } else if (rom.status == RomStatus.supported || rom.isLocalOnly) {
@@ -631,7 +661,8 @@ class RomRowTile extends StatelessWidget {
 
     // localOnly renders like a supported row minus RA data: filename title,
     // size, no achievements/progress and no "Not fetched" status text.
-    if (rom.status == RomStatus.supported || rom.isLocalOnly) {
+    if (!rom.wrongVersion &&
+        (rom.status == RomStatus.supported || rom.isLocalOnly)) {
       final fileName =
           !gamingMode && row.subtitle != null && row.subtitle != row.title
           ? row.subtitle
@@ -659,6 +690,7 @@ class RomRowTile extends StatelessWidget {
       fg: fg,
       firstColor:
           rom.status == RomStatus.error ||
+              rom.wrongVersion ||
               rom.status == RomStatus.unsupportedFormat
           ? ui.warning
           : null,

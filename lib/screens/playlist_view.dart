@@ -79,7 +79,7 @@ class _PlaylistViewState extends State<PlaylistView> {
 
     final rows = await _lib.searchIndex();
     final members = rows.where((r) =>
-        pl.members.contains(memberKeyFor(gameId: r.gameId, filePath: r.filePath)));
+        pl.members.contains(memberKeyFor(gameId: r.gameId, version: r.version, filePath: r.filePath)));
 
     final bySystem = <String, List<String>>{};
     for (final r in members) {

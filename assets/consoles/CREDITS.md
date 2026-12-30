@@ -22,3 +22,7 @@ Exceptions:
   Pokémon logo as a stand-in.
 - Systems still without a logo fall back to the default folder icon. Nintendo
   Switch is not a RetroAchievements console, so it has no id and no card.
+- Odyssey 2 (23), MSX (29), Amstrad CPC (37), Apple II (38), PC-8800 (47),
+  Supervision (63), Mega Duck (69), Arduboy (71), WASM-4 (72), Arcadia 2001 (73),
+  VC 4000 (74), Elektor TV Games (75), Uzebox (80), Switch 2 and PS5 show their
+  name set in Hanken Grotesk, not a brand logo.

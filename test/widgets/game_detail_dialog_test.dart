@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
+import 'package:rarm/models/rom_version.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/playlist_store.dart';
@@ -137,6 +138,57 @@ void main() {
     await tester.pump(); // start the dialog route
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
+  for (final (version, body) in [
+    (RomVersion.wrong, RomVersionStrings.wrongBody),
+    (RomVersion.untested, RomVersionStrings.untestedBody),
+    (RomVersion.needsPatch, RomVersionStrings.needsPatchBody),
+  ]) {
+    for (final size in const [Size(1200, 900), Size(360, 800)]) {
+      testWidgets('$version at $size says why nothing can be earned', (
+        tester,
+      ) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        final rom = RomResult(filePath: 'md/courier.md', fileName: 'courier.md')
+          ..status = RomStatus.supported
+          ..version = version
+          ..gameId = 42
+          ..gameTitle = 'Star Courier'
+          ..achievementCount = 45
+          ..earnedAchievements = 5;
+        await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
+        await tester.pump();
+
+        expect(find.text(RomVersionStrings.title), findsOneWidget);
+        expect(find.text(body), findsOneWidget);
+        expect(find.text(RomVersionStrings.seeVersions), findsOneWidget);
+        expect(find.text(RomVersionStrings.checkAgain), findsOneWidget);
+        expect(
+          find.text('45 achievements with a supported version'),
+          findsOneWidget,
+        );
+        // No progress towards a set this file can't earn.
+        expect(find.text(GameStrings.yourProgress), findsNothing);
+        expect(find.byType(UiProgressBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('a supported file has no version notice', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final rom = RomResult(filePath: 'md/courier.md', fileName: 'courier.md')
+      ..status = RomStatus.supported
+      ..gameId = 42
+      ..gameTitle = 'Star Courier';
+    await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
+    await tester.pump();
+    expect(find.byKey(const Key('versionNotice')), findsNothing);
   });
 
   testWidgets('wide window splits the dialog into two panels', (tester) async {

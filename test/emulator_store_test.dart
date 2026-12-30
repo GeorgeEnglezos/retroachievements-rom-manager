@@ -131,7 +131,7 @@ void main() {
     expect((await EmulatorStore.emulators()).single.extraArgs, '--bar');
   });
 
-  test('Switch lists all three emulators, Ryujinx first, without connecting',
+  test('Switch lists all three emulators and keeps the one added first',
       () async {
     await EmulatorStore.addEmulator(Emulator(
         id: 'c1', name: 'Citron', exePath: r'C:\e\citron.exe', kindId: 'citron'));
@@ -141,10 +141,10 @@ void main() {
     await EmulatorStore.addEmulator(Emulator(
         id: 'e1', name: 'Eden', exePath: r'C:\e\eden.exe', kindId: 'eden'));
 
-    // Default kind first, then the alternates; Ryujinx alone holds console -1.
+    // Default kind first, then the alternates, whichever one is connected.
     expect((await EmulatorStore.emulatorsForConsole(-1)).map((e) => e.id),
         ['r1', 'c1', 'e1']);
-    expect((await EmulatorStore.connections())[-1]!.emulatorId, 'r1');
+    expect((await EmulatorStore.connections())[-1]!.emulatorId, 'c1');
   });
 
   test('commandForEmulator uses the yuzu-fork args and leaves -1 connected',

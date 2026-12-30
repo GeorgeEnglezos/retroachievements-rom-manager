@@ -22,7 +22,7 @@ SystemSummary buildSummary(
   DateTime? last;
   for (final g in games) {
     if (g.matched || g.noMatch) scanned++;
-    if (g.matched) withAch++;
+    if (g.earnable) withAch++;
     bytes += g.fileSize ?? 0;
     if (last == null || g.lastScanned.isAfter(last)) last = g.lastScanned;
   }
@@ -37,7 +37,7 @@ SystemSummary buildSummary(
     gamesWithAchievements: withAch,
     matchedTitles: gameCount([
       for (final g in games)
-        if (g.matched) g.filePath,
+        if (g.earnable) g.filePath,
     ]),
     totalSizeBytes: bytes,
     lastScanned: games.isEmpty ? null : last,
@@ -68,6 +68,7 @@ List<SearchIndexEntry> buildSearchRows(
         earnedAchievements: g.progress?.earnedAchievements,
         achievementCount: g.gameInfo?.achievementCount,
         fileSize: g.fileSize,
+        version: g.version,
       ),
   ];
 }

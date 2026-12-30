@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:rarm/services/console_map.dart';
 import 'package:rarm/services/emulator_catalog.dart';
+
+String? flag(String kind, {String exe = 'emu.exe', bool fullscreen = true}) =>
+    EmulatorCatalog.screenFlag(kind, exe, fullscreen: fullscreen);
 
 void main() {
   group('detectKind', () {
@@ -30,6 +34,28 @@ void main() {
       };
       cases.forEach((path, kind) =>
           expect(EmulatorCatalog.detectKind(path), kind, reason: path));
+    });
+    test('matches the newer additions and not their downloads or launchers', () {
+      const programs = {
+        'eglantine.exe': 'eglantine',
+        'lichii.exe': 'lichii',
+        'SharpEmu.exe': 'sharpemu',
+        'kyty_emulator.exe': 'kytyps5',
+        'kyty_launcher.exe': 'custom',
+        'mGBA.exe': 'mgba',
+        'flycast.exe': 'flycast',
+        'snes9x-x64.exe': 'snes9x',
+        'RASnes9x.exe': 'snes9x',
+        'EmuHawk.exe': 'bizhawk',
+        'mednafen.exe': 'mednafen',
+        'mednaffe.exe': 'custom',
+        'mame.exe': 'mame',
+        'mame0273b_64bit.exe': 'custom',
+        'RALibretro.exe': 'ralibretro',
+      };
+      for (final MapEntry(key: name, value: kind) in programs.entries) {
+        expect(EmulatorCatalog.detectKind('C:\\e\\$name'), kind, reason: name);
+      }
     });
     test('matches AppImages, whose names carry a version', () {
       const cases = {
@@ -159,12 +185,12 @@ void main() {
     test('Cemu boots with -g and goes fullscreen with -f', () {
       expect(EmulatorCatalog.defaultArgsFor(-2, 'cemu', r'C:\e\Cemu.exe'),
           '-g "{file.path}"');
-      expect(EmulatorCatalog.fullscreenFlag('cemu'), '-f');
+      expect(flag('cemu'), '-f');
     });
     test('xemu boots an ISO with -dvd_path and -full-screen', () {
       expect(EmulatorCatalog.defaultArgsFor(-6, 'xemu', r'C:\e\xemu.exe'),
           '-dvd_path "{file.path}"');
-      expect(EmulatorCatalog.fullscreenFlag('xemu'), '-full-screen');
+      expect(flag('xemu'), '-full-screen');
     });
     test('path-only kinds pass just the quoted ROM', () {
       for (final kind in ['rpcs3', 'xenia', 'vita3k', 'azahar', 'ryujinx']) {
@@ -174,15 +200,64 @@ void main() {
     });
   });
 
+  group('emulators that differ per console', () {
+    test('Mednafen is told the module', () {
+      expect(EmulatorCatalog.defaultArgsFor(7, 'mednafen', 'mednafen.exe'),
+          '-force_module nes "{file.path}"');
+      expect(EmulatorCatalog.defaultArgsFor(2, 'mednafen', 'mednafen.exe'),
+          isNull); // no N64
+    });
+    test('RALibretro is told the core and the console', () {
+      expect(EmulatorCatalog.defaultArgsFor(29, 'ralibretro', 'RALibretro.exe'),
+          '--core bluemsx_libretro --system 29 --game "{file.path}"');
+    });
+    test('every console a kind is offered for has a start command', () {
+      for (final kind in EmulatorCatalog.kinds) {
+        for (final id in EmulatorCatalog.consolesForKind(kind.id)) {
+          expect(EmulatorCatalog.defaultArgsFor(id, kind.id, 'emu.exe'),
+              isNotNull, reason: '${kind.id} for $id');
+        }
+      }
+    });
+  });
+
+  test('every console has an emulator to start it with', () {
+    expect([
+      for (final id in [
+        ...ConsoleMap.consoleNames.keys,
+        ...ConsoleMap.displayNames.keys,
+      ])
+        if (EmulatorCatalog.kindsForConsole(id).isEmpty) id,
+    ], isEmpty);
+  });
+
+  test('every emulator can be picked for some console', () {
+    expect([
+      for (final kind in EmulatorCatalog.kinds)
+        if (EmulatorCatalog.consolesForKind(kind.id).isEmpty) kind.id,
+    ], isEmpty);
+    // melonDS is the default for DSi only, so the check above misses DS.
+    expect(EmulatorCatalog.kindsForConsole(18), contains('melonds'));
+  });
+
   group('fullscreenFlag', () {
+    test('MAME needs telling to stay in a window instead', () {
+      expect(flag('mame'), isNull);
+      expect(flag('mame', fullscreen: false), '-window');
+      expect(flag('mgba', fullscreen: false), isNull);
+    });
+    test('Snes9x has one only on Windows', () {
+      expect(flag('snes9x', exe: r'C:\e\snes9x-x64.exe'), '-fullscreen');
+      expect(flag('snes9x', exe: '/usr/bin/snes9x-gtk'), isNull);
+    });
     test('returns the per-kind flag', () {
-      expect(EmulatorCatalog.fullscreenFlag('retroarch'), '-f');
-      expect(EmulatorCatalog.fullscreenFlag('pcsx2'), '-fullscreen');
-      expect(EmulatorCatalog.fullscreenFlag('ppsspp'), '--fullscreen');
+      expect(flag('retroarch'), '-f');
+      expect(flag('pcsx2'), '-fullscreen');
+      expect(flag('ppsspp'), '--fullscreen');
     });
     test('is null for kinds without a CLI fullscreen flag', () {
-      expect(EmulatorCatalog.fullscreenFlag('dolphin'), isNull);
-      expect(EmulatorCatalog.fullscreenFlag('custom'), isNull);
+      expect(flag('dolphin'), isNull);
+      expect(flag('custom'), isNull);
     });
 
     test('the flag is never baked into the default args', () {

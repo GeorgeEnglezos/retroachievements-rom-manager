@@ -1,20 +1,21 @@
-/// One game's imported (Skraper / gamelist.xml) metadata, matched to a local
+/// One game's details and artwork imported from another app, matched to a local
 /// ROM by absolute file path. Separate from RA's [GameInfo]:
 /// this only fills RA's gaps and supplies extra local images (reference-in-place:
 /// [images] values are absolute paths on disk, rendered with Image.file).
 class ScrapedGame {
   final String romPath; // absolute path of the matched ROM; the store key
-  final String title;
+  final String title; // empty when the app only had pictures
   final String? desc;
   final String? developer;
   final String? publisher;
   final String? genre;
   final String? releaseDate; // display string: 'YYYY' or 'YYYY-MM-DD'
   final String? players;
-  final String? rating;
+  final String? rating; // 0 to 1, as EmulationStation writes it
 
   /// image type -> absolute local file path. Keys: boxart, screenshot,
-  /// marquee, title, fanart, video. Only present-and-existing files included.
+  /// marquee, title, fanart, miximage, box3d, media, support, video, or the
+  /// name of a Skraper media folder. Only files that exist.
   final Map<String, String> images;
 
   /// Best image for a list/grid thumbnail: the physical-media shot first
@@ -42,6 +43,39 @@ class ScrapedGame {
     this.rating,
     this.images = const {},
   });
+
+  /// A game an app has pictures of and no details.
+  const ScrapedGame.untitled(String romPath, {Map<String, String> images = const {}})
+      : this(romPath: romPath, title: '', images: images);
+
+  ScrapedGame copyWith({String? romPath, Map<String, String>? images}) =>
+      ScrapedGame(
+        romPath: romPath ?? this.romPath,
+        title: title,
+        desc: desc,
+        developer: developer,
+        publisher: publisher,
+        genre: genre,
+        releaseDate: releaseDate,
+        players: players,
+        rating: rating,
+        images: images ?? this.images,
+      );
+
+  /// This game with whatever it is missing taken from [other]: each detail and
+  /// each type of picture on its own.
+  ScrapedGame filledFrom(ScrapedGame other) => ScrapedGame(
+        romPath: romPath,
+        title: title.isEmpty ? other.title : title,
+        desc: desc ?? other.desc,
+        developer: developer ?? other.developer,
+        publisher: publisher ?? other.publisher,
+        genre: genre ?? other.genre,
+        releaseDate: releaseDate ?? other.releaseDate,
+        players: players ?? other.players,
+        rating: rating ?? other.rating,
+        images: {...other.images, ...images},
+      );
 
   factory ScrapedGame.fromJson(Map<String, dynamic> j) => ScrapedGame(
         romPath: j['romPath'] as String,

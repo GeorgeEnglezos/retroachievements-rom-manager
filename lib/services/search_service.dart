@@ -41,6 +41,7 @@ List<SearchHit> buildSearchHits(
     final rom = RomResult(filePath: r.filePath, fileName: r.fileName)
       ..md5Hash = r.md5
       ..gameId = r.gameId
+      ..version = r.version
       ..gameTitle = r.title
       ..imageIcon = realArt(r.icon)
       ..earnedAchievements = r.earnedAchievements

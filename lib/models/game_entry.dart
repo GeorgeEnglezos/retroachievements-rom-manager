@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 import '../services/ra_service.dart';
+import 'rom_version.dart';
 import 'user_progress.dart';
 
 /// One ROM's complete persisted state: the scan result plus, when matched, the
@@ -21,6 +22,9 @@ class GameEntry {
   /// the hash; scans re-hash on mismatch. Null (legacy) counts as stale.
   final int? hashConsoleId;
 
+  /// Whether RetroAchievements accepts this file for [gameId].
+  final RomVersion version;
+
   GameEntry({
     required this.filePath,
     required this.fileName,
@@ -33,6 +37,7 @@ class GameEntry {
     required this.gameInfo,
     required this.progress,
     this.hashConsoleId,
+    this.version = RomVersion.supported,
   });
 
   /// A file that was listed but never hashed/matched.
@@ -51,6 +56,13 @@ class GameEntry {
         progress: null,
       );
 
+  /// Achievements can be earned with this file.
+  bool get earnable => matched && version == RomVersion.supported;
+
+  /// RA knows the game, but nothing about it is stored: up to 0.1.0 the lookup
+  /// always failed for a version RA doesn't accept.
+  bool get missesInfo => version != RomVersion.supported && gameInfo == null;
+
   GameEntry copyWith({
     int? fileSize,
     String? md5,
@@ -61,6 +73,7 @@ class GameEntry {
     GameInfo? gameInfo,
     UserProgress? progress,
     int? hashConsoleId,
+    RomVersion? version,
   }) =>
       GameEntry(
         filePath: filePath,
@@ -76,14 +89,20 @@ class GameEntry {
             progress?.keepingAwardDate(this.progress?.highestAwardDate) ??
                 this.progress,
         hashConsoleId: hashConsoleId ?? this.hashConsoleId,
+        version: version ?? this.version,
       );
 
-  factory GameEntry.fromJson(Map<String, dynamic> j) => GameEntry(
+  factory GameEntry.fromJson(Map<String, dynamic> j) {
+    // Up to 0.1.0 the lookup's id was stored as it came, version included.
+    final rawId = (j['gameId'] as num?)?.toInt();
+    final (gameId, version) =
+        rawId == null ? (null, RomVersion.supported) : splitGameId(rawId);
+    return GameEntry(
         filePath: j['filePath'] as String,
         fileName: j['fileName'] as String,
         fileSize: (j['fileSize'] as num?)?.toInt(),
         md5: j['md5'] as String?,
-        gameId: (j['gameId'] as num?)?.toInt(),
+        gameId: gameId,
         matched: j['matched'] as bool? ?? false,
         noMatch: j['noMatch'] as bool? ?? false,
         lastScanned: DateTime.parse(j['lastScanned'] as String),
@@ -94,7 +113,9 @@ class GameEntry {
             ? null
             : UserProgress.fromJson(j['progress'] as Map<String, dynamic>),
         hashConsoleId: (j['hashConsoleId'] as num?)?.toInt(),
+        version: RomVersion.values.asNameMap()[j['version']] ?? version,
       );
+  }
 
   Map<String, dynamic> toJson() => {
         'filePath': filePath,
@@ -108,5 +129,6 @@ class GameEntry {
         'gameInfo': gameInfo?.toJson(),
         'progress': progress?.toJson(),
         'hashConsoleId': hashConsoleId,
+        if (version != RomVersion.supported) 'version': version.name,
       };
 }

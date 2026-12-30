@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../services/emulator_catalog.dart';
 import '../services/emulator_store.dart';
 import '../strings.dart';
+import 'pick_folder.dart';
 import 'app_picker_dialog.dart';
 
 /// Picks a new emulator: Android chooses an installed app, desktop browses for
@@ -49,16 +50,5 @@ Future<Emulator?> pickNewEmulator(BuildContext context,
 
 /// Desktop: browses for the folder to search for emulators. Null on cancel, or
 /// when the picker fails (snackbar shown).
-Future<String?> pickEmulatorFolder(BuildContext context) async {
-  try {
-    final uri = await FilePicker.pickDirectory(
-        dialogTitle: SettingsStrings.emulatorFolderDialog);
-    return uri?.toFilePath();
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(SettingsStrings.folderPickerFailed)));
-    }
-    return null;
-  }
-}
+Future<String?> pickEmulatorFolder(BuildContext context) =>
+    pickFolder(context, title: SettingsStrings.emulatorFolderDialog);

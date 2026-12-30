@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../strings.dart';
 
 import '../models/rom_result.dart';
+import '../models/rom_version.dart';
 import '../models/rom_tags.dart';
 import '../services/app_mode.dart';
 import '../services/hotness.dart';
@@ -122,9 +123,11 @@ RomTag? coverTag(String fileName) {
 }
 
 /// The fetch status line under a ROM, or null where there is none to report:
-/// the error message for errors, the plain status label otherwise.
+/// the error message for errors, the plain status label otherwise. A matched
+/// game only has one when RA doesn't accept this version of the file.
 String? romStatusText(RomResult rom) => switch (rom.status) {
-  RomStatus.supported || RomStatus.localOnly => null,
+  RomStatus.supported => rom.wrongVersion ? romVersionLabel(rom.version) : null,
+  RomStatus.localOnly => null,
   RomStatus.error => rom.errorMessage ?? statusLabel(rom.status),
   final s => statusLabel(s),
 };
@@ -174,6 +177,49 @@ class RomMoreButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The line under a game whose file RA doesn't accept: a triangle and why.
+class VersionWarning extends StatelessWidget {
+  final RomResult rom;
+  /// A grid tile's shorter, smaller line.
+  final bool short;
+
+  /// Overrides the warning colour (a favorite row's favoriteInk).
+  final Color? color;
+
+  const VersionWarning({
+    super.key,
+    required this.rom,
+    this.short = false,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final fontSize = short ? 12.0 : 13.0;
+    final ink = color ?? ui.warning;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.warning_amber_rounded, size: fontSize + 2, color: ink),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            romVersionLabel(rom.version, short: short) ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ui.body.copyWith(
+              fontSize: fontSize,
+              height: (fontSize + 4) / fontSize,
+              color: ink,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

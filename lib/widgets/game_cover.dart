@@ -227,7 +227,7 @@ class GameMetaRow extends StatelessWidget {
     final total = rom.achievementCount ?? 0;
     final earned = rom.earnedAchievements ?? 0;
     final items = <Widget>[
-      if (total > 0 && playView.achievementCount)
+      if (total > 0 && !rom.wrongVersion && playView.achievementCount)
         Text(CommonStrings.fraction(earned, total),
             style: ui.mono
                 .copyWith(fontSize: 11, color: numberColor ?? ui.accentGames)),

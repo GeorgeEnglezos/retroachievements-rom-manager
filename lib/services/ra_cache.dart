@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import '../models/rom_version.dart';
 import 'atomic_write.dart';
 import 'log_service.dart';
 import 'ra_service.dart';
@@ -168,7 +169,9 @@ class RaCache {
     // Fall back to dorequest, caching hits in memory.
     try {
       final online = await service.getGameIdByHash(md5);
-      if (online != null) {
+      // A version RA doesn't accept is asked again: it can be added any day.
+      if (online != null &&
+          splitGameId(online).$2 == RomVersion.supported) {
         (_hashIndex[consoleId] ??= {})[md5.toLowerCase()] = online;
         await _persistOnlineHit(consoleId, online, md5.toLowerCase());
       }

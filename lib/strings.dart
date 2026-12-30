@@ -135,14 +135,6 @@ abstract final class WizardStrings {
   static String signedInAs(String username) => 'Signed in as $username.';
 
   // -- Folder step
-  static const scrapedLooking = 'Looking for Skraper media and details…';
-  static String scrapedFound(int games, int systems) =>
-      'Found Skraper media and details for $games '
-      'game${games == 1 ? '' : 's'} across $systems '
-      'system${systems == 1 ? '' : 's'}.';
-  static const scrapedExplainer =
-      'RARM uses their box art, screenshots and descriptions for games that are '
-      'missing them. It changes nothing in the folder.';
   static const autoDetect = 'Auto-detect';
   static const folderTitle = 'Your library';
   static const folderBody =
@@ -371,15 +363,6 @@ abstract final class LibraryStrings {
       '$n game${n == 1 ? '' : 's'} gained new achievements on RA: '
       '$sample${n > 3 ? '…' : ''}';
 
-  // -- Scraped import
-  static const scrapedDataTitle = 'Scraped data found';
-  static String scrapedDataBody(int found) =>
-      'Found a Skraper gamelist.xml in $found '
-      '${found == 1 ? 'folder' : 'folders'}. Import its artwork and details '
-      'for games that are missing them?';
-  static const skipButton = 'Skip';
-  static const importButton = 'Import';
-
   // -- Search
   static const searchHint = 'Search games…';
   static const excludeHint = 'Exclude results containing… (Enter to add)';
@@ -419,6 +402,43 @@ abstract final class LibraryStrings {
 
   static String _n(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
   static String syncProgressFailed(Object e) => 'Failed to sync progress: $e';
+}
+
+/// Importing other apps' artwork: Settings, setup, and after a scan.
+abstract final class ArtworkStrings {
+  static const sectionTitle = 'Artwork import';
+  static const foundTitle = 'Artwork found';
+  static const explainer =
+      'Fills in missing covers and details from other apps. RetroAchievements '
+      'data stays first.';
+  static const search = 'Search this device';
+  static const searchAgain = 'Search again';
+  static const chooseFolder = 'Choose folder';
+  static const folderDialog = 'Select the folder the artwork app keeps its data in';
+  static const searching = 'Looking for artwork and details…';
+  static const importing = 'Importing…';
+  static const skip = 'Skip';
+  static const needsScan =
+      'Scan your library first, so RARM knows which games to look for.';
+  static const nothingFound =
+      'Found nothing for your games. If an app keeps its data somewhere else, '
+      'choose its folder.';
+  static String nothingInFolder(String folder) =>
+      'Found nothing for your games in $folder.';
+  static const searchFailed = 'The search failed. The Logs tab has the details.';
+  static String importFrom(int apps) =>
+      apps == 0 ? 'Import' : 'Import from ${_count(apps, 'app')}';
+  static String contents(int games, int systems) =>
+      '${_count(games, 'game')} in ${_count(systems, 'system')}';
+  static String imported(int games) =>
+      'Imported artwork and details for ${_count(games, 'game')}.';
+
+  /// "1 game", "1,007 games".
+  static String _count(int n, String noun) {
+    final digits = '$n'.replaceAllMapped(
+        RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+    return '$digits $noun${n == 1 ? '' : 's'}';
+  }
 }
 
 /// Fetch FAB, fetch tasks dialog, Android disc hashing dialog.
@@ -1283,10 +1303,10 @@ abstract final class SettingsStrings {
   static const clearCullVerdictsCost =
       'The games you have already judged in Cull. They come back to the deck. '
       'Playlists keep what Cull put there.';
-  static const clearScrapedData = 'Imported Skraper metadata';
+  static const clearScrapedData = 'Imported artwork and details';
   static const clearScrapedDataCost =
-      'Box art and descriptions from gamelist.xml (Skraper). Re-importable from '
-      'the same folder.';
+      'Covers and descriptions taken from other apps, like Skraper or ES-DE. '
+      'You can import them again.';
   static const clearRaData = 'Downloaded RetroAchievements data';
   static const clearRaDataCost =
       'Cached game lists. Re-downloaded on the next fetch, so clear this '
@@ -1370,6 +1390,36 @@ abstract final class RomStatusStrings {
   static String switchDlcNumbered(int n) => 'DLC $n';
   static const switchUpdate = 'Update';
   static String switchUpdateVersion(String version) => 'Update $version';
+}
+
+/// Files RetroAchievements knows but doesn't accept for achievements.
+abstract final class RomVersionStrings {
+  static const wrong = 'Wrong ROM version';
+  static const untested = 'Untested ROM version';
+  // Where a tile has no room for the whole line.
+  static const wrongShort = 'Wrong version';
+  static const untestedShort = 'Untested version';
+  static const needsPatch = 'Needs a patch';
+  static String achievements(int n) =>
+      n == 1 ? '1 achievement' : '$n achievements';
+
+  // -- Notice in the game details
+  static const title = "You can't earn achievements with this ROM";
+  static const wrongBody =
+      'RetroAchievements has this game, but not this version of it.';
+  static const untestedBody =
+      'RetroAchievements has this game, but nobody has tested this version '
+      'of it yet.';
+  static const needsPatchBody =
+      'RetroAchievements has this game, but this version needs a patch first.';
+  static const seeVersions = 'See supported versions';
+  static const checkAgain = 'Check again';
+  static String withSupported(int n) =>
+      '${achievements(n)} with a supported version';
+  static const nowSupported = 'This ROM works with achievements now.';
+  static const stillUnsupported = 'No change on RetroAchievements yet.';
+  static const checkFailed =
+      "Couldn't check. Are you connected to the internet?";
 }
 
 /// Built-in playlists and the favorites toggle message.

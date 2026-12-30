@@ -6,11 +6,14 @@ import 'package:path_provider/path_provider.dart';
 import '../../models/scraped_game.dart';
 import '../atomic_write.dart';
 import '../log_service.dart';
+import 'frontend.dart';
 import 'rom_path_key.dart';
+import 'scraper_lists.dart';
 
 /// Path-keyed store of imported [ScrapedGame]s (one JSON file). Separate from RA
 /// persistence. Keys are normalized+lowercased ROM paths so lookups survive case
-/// differences. Pass [baseDir] in tests.
+/// differences. What each app said is kept apart, so importing from one never
+/// loses what another had; [get] returns them combined. Pass [baseDir] in tests.
 class ScrapedStore extends ChangeNotifier {
   ScrapedStore({this._baseDir});
 
@@ -19,6 +22,10 @@ class ScrapedStore extends ChangeNotifier {
 
   final Directory? _baseDir;
 
+  /// ROM key -> [Frontend.id] -> what that app has.
+  final Map<String, Map<String, ScrapedGame>> _byApp = {};
+
+  /// ROM key -> everything known, combined.
   final Map<String, ScrapedGame> _mem = {};
   bool _loaded = false;
 
@@ -38,8 +45,15 @@ class ScrapedStore extends ChangeNotifier {
       if (!await f.exists()) return;
       final data = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
       for (final e in data.entries) {
-        _mem[e.key] =
-            ScrapedGame.fromJson(Map<String, dynamic>.from(e.value as Map));
+        final saved = e.value as Map<String, dynamic>;
+        // Up to 0.1.0 only these lists were read, one plain game per ROM.
+        final apps = saved['apps'] as Map<String, dynamic>? ??
+            {const ScraperLists().id: saved};
+        _byApp[e.key] = {
+          for (final app in apps.entries)
+            app.key: ScrapedGame.fromJson(app.value as Map<String, dynamic>),
+        };
+        _combine(e.key);
       }
     } catch (e) {
       LogService.error('ScrapedStore', 'load failed', err: e);
@@ -47,8 +61,21 @@ class ScrapedStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _combine(String key) {
+    final apps = _byApp[key]!;
+    _mem[key] = [for (final f in frontends) ?apps[f.id]]
+        .reduce((game, next) => game.filledFrom(next));
+  }
+
   /// Imported data for a ROM path, or null. Call [load] first.
   ScrapedGame? get(String romPath) => _mem[romPathKey(romPath)];
+
+  /// Whether every one of [games] was imported from [app] before.
+  Future<bool> hasAll(String app, Iterable<ScrapedGame> games) async {
+    await load();
+    return games
+        .every((g) => _byApp[romPathKey(g.romPath)]?.containsKey(app) ?? false);
+  }
 
   /// Puts [g] straight into memory, for widget tests to seed the shared
   /// [instance] without touching path_provider or disk. Not for app code.
@@ -58,21 +85,34 @@ class ScrapedStore extends ChangeNotifier {
   /// Empties the store. Used by a data wipe, and by tests so seeds don't leak
   /// between cases. The next [load] re-reads from disk.
   void clear() {
+    _byApp.clear();
     _mem.clear();
     _loaded = false;
     notifyListeners();
   }
 
-  /// Merges [games] in and persists. Loads first so existing entries survive.
-  Future<void> putAll(Iterable<ScrapedGame> games) async {
+  /// Adds what each app has ([Frontend.id] -> games) and persists. A second
+  /// import from an app updates its first one, keeping what only that one had.
+  Future<void> putAll(Map<String, Iterable<ScrapedGame>> byApp) async {
     await load();
-    for (final g in games) {
-      _mem[romPathKey(g.romPath)] = g;
+    for (final MapEntry(key: app, value: games) in byApp.entries) {
+      for (final g in games) {
+        final key = romPathKey(g.romPath);
+        final apps = _byApp[key] ??= {};
+        final before = apps[app];
+        apps[app] = before == null ? g : g.filledFrom(before);
+        _combine(key);
+      }
     }
     try {
       final f = await _file();
       await writeAtomic(f,
-          jsonEncode({for (final e in _mem.entries) e.key: e.value.toJson()}));
+          jsonEncode({
+            for (final e in _byApp.entries)
+              e.key: {
+                'apps': {for (final a in e.value.entries) a.key: a.value.toJson()},
+              },
+          }));
     } catch (e) {
       LogService.error('ScrapedStore', 'write failed', err: e);
     }

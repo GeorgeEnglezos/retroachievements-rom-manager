@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/folder_stats.dart' show formatBytes;
 import '../models/home_index.dart';
+import '../models/rom_version.dart';
 import '../models/rom_result.dart';
 import '../strings.dart';
 import 'scan_health.dart';
@@ -27,7 +28,7 @@ class LibraryExport {
   LibraryExport._();
 
   static String _status(SearchIndexEntry e) => e.matched
-      ? 'supported'
+      ? romVersionLabel(e.version)?.toLowerCase() ?? 'supported'
       : e.noMatch
           ? 'unsupported'
           : 'not fetched';

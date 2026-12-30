@@ -32,7 +32,20 @@ void main() {
       expect(ConsoleMap.idForFolder('sega32x'), 10);
       expect(ConsoleMap.idForFolder('pcenginecd'), 76); // not PC Engine (8)
       expect(ConsoleMap.idForFolder('pcengine'), 8);
-      expect(ConsoleMap.idForFolder('amstradcpc'), isNull); // not Dreamcast
+      expect(ConsoleMap.idForFolder('amstradcpc'), 37); // not Dreamcast
+      expect(ConsoleMap.idForFolder('megaduck'), 69); // not Mega Drive
+      expect(ConsoleMap.idForFolder('Switch 2'), -8); // not Switch
+      expect(ConsoleMap.idForFolder('Nintendo Switch 2'), -8);
+      expect(ConsoleMap.idForFolder('PlayStation 5'), -9); // not PlayStation
+      expect(ConsoleMap.idForFolder('apple2'), 38);
+      expect(ConsoleMap.idForFolder('apple2gs'), isNull); // another computer
+      // RetroArch's names for these two.
+      expect(
+          ConsoleMap.idForFolder('Nintendo - Nintendo Entertainment System'), 7);
+      expect(
+          ConsoleMap.idForFolder(
+              'Nintendo - Super Nintendo Entertainment System'),
+          3);
       expect(ConsoleMap.idForFolder('dc'), 40);
     });
 

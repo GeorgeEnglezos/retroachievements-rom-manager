@@ -7,6 +7,7 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:raw_hash/raw_hash.dart';
 
+import 'console_map.dart';
 import 'disc_decompressor.dart';
 import 'disc_formats.dart';
 import 'disc_reader.dart';
@@ -18,7 +19,7 @@ const _romExtensions = {
   'nds', 'ndd', 'md', 'gen', 'smd', 'iso', 'bin', 'img', 'chd',
   'a26', 'a52', 'a78', 'lnx', 'ngp', 'ngc', 'gg', 'pce',
   'fds', 'unf', 'unif', 'vb', 'vec', 'wsc', 'ws', 'rom', 'j64', 'jag', '32x',
-  'min',
+  'min', 'dsk',
 };
 
 // Arcade ROMs are identified by the archive's filename, never unpacked.
@@ -157,7 +158,10 @@ class HashService {
     for (final entry in archive) {
       if (!entry.isFile) continue;
       final ext = bareExtension(entry.name);
-      if (!_romExtensions.contains(ext)) continue;
+      if (!_romExtensions.contains(ext) &&
+          !(ConsoleMap.extraExtensions[consoleId]?.contains(ext) ?? false)) {
+        continue;
+      }
 
       // Temp file keeps the extension; rcheevos picks the algorithm from it.
       final tmp = p.join(

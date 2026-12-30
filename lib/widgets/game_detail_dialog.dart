@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -6,10 +7,12 @@ import 'package:path/path.dart' as p;
 import '../strings.dart';
 import '../models/folder_stats.dart' show groupedCount;
 import '../models/rom_result.dart';
+import '../models/rom_version.dart';
 import '../models/scraped_game.dart';
 import '../services/achievement_stats.dart';
 import '../services/credentials.dart';
 import '../services/disc_grouping.dart';
+import '../services/file_actions.dart';
 import '../services/switch_grouping.dart';
 import '../services/app_mode.dart';
 import '../services/game_lookup.dart';
@@ -171,9 +174,15 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   bool _achievementsLoading = false;
   String? _achievementsError;
   bool _isFavorite = false;
+  bool _checkingVersion = false;
+  // What "Check again" found, when nothing changed.
+  String? _versionResult;
 
-  String get _memberKey =>
-      memberKeyFor(gameId: rom.gameId, filePath: rom.filePath);
+  String get _memberKey => memberKeyFor(
+    gameId: rom.gameId,
+    version: rom.version,
+    filePath: rom.filePath,
+  );
 
   @override
   void initState() {
@@ -191,6 +200,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       _achievements = null;
       _achievementsError = null;
       _achievementsLoading = false;
+      _versionResult = null;
       _isFavorite = widget.store?.isFavorite(_memberKey) ?? false;
     });
     _loadAchievements();
@@ -263,6 +273,38 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     }
   }
 
+  Future<void> _checkVersion() async {
+    final checked = rom;
+    setState(() {
+      _checkingVersion = true;
+      _versionResult = null;
+    });
+    final ok = await recheckRomVersion(checked, library: Library.instance);
+    if (!mounted) return;
+    setState(() {
+      _checkingVersion = false;
+      if (checked.wrongVersion && identical(checked, rom)) {
+        _versionResult = ok
+            ? RomVersionStrings.stillUnsupported
+            : RomVersionStrings.checkFailed;
+      }
+    });
+    if (!checked.wrongVersion) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(RomVersionStrings.nowSupported)),
+      );
+    }
+  }
+
+  Future<void> _openVersions() async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await FileActions.openUrl(FileActions.raHashesUrl(rom.gameId!))) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text(GameActionStrings.browserFailed)),
+      );
+    }
+  }
+
   Future<void> _handle(String choice) async {
     switch (choice) {
       case 'fetch':
@@ -279,8 +321,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         navigator.pop();
         // The page is gone, so the sync reports from the screen under it.
         if (syncHere) {
-          await syncRomProgress(navigator.context, rom,
-              library: Library.instance);
+          await syncRomProgress(
+            navigator.context,
+            rom,
+            library: Library.instance,
+          );
         }
       case 'delete':
         // Multi-disc aware, so it can't go through RomActions.
@@ -355,8 +400,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   // Below the desktop breakpoint the dialog drops its wide margins and fills
   // the screen, which is the only way two columns fit on a landscape phone.
-  static bool _isFullBleed(BuildContext context) =>
-      !context.hasSideMenuLayout;
+  static bool _isFullBleed(BuildContext context) => !context.hasSideMenuLayout;
 
   // Two columns need a landscape phone's width at least; held upright a phone
   // gets a page of its own.
@@ -609,7 +653,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
             full ? 12 : 32,
             0,
           ),
-          child: _progressHeader(),
+          child: rom.wrongVersion
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _versionNotice()),
+                    const SizedBox(width: 12),
+                    const _CloseButton(),
+                  ],
+                )
+              : _progressHeader(),
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -818,36 +871,36 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     // A 104px label gutter leaves nothing for the value in a column that is
     // half a phone wide, so below that the label moves above its value.
     return LayoutBuilder(
-        builder: (context, c) {
-          final stacked = c.maxWidth < 240;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (label, value) in rows)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3.5),
-                    child: stacked
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(label, style: labelStyle),
-                              Text(value, style: ui.body),
-                            ],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(
-                                width: 104,
-                                child: Text(label, style: labelStyle),
-                              ),
-                              Expanded(child: Text(value, style: ui.body)),
-                            ],
+      builder: (context, c) {
+        final stacked = c.maxWidth < 240;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (label, value) in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3.5),
+                child: stacked
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(label, style: labelStyle),
+                          Text(value, style: ui.body),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 104,
+                            child: Text(label, style: labelStyle),
                           ),
-                  ),
-            ],
-          );
-        },
+                          Expanded(child: Text(value, style: ui.body)),
+                        ],
+                      ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -978,7 +1031,9 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          Positioned.fill(child: Center(child: _buildBoxArt(height: side))),
+          Positioned.fill(
+            child: Center(child: _buildBoxArt(height: side)),
+          ),
           if (zoom != null)
             Positioned(
               right: 6,
@@ -1224,6 +1279,74 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
+  // Why no achievement can be earned with this file, and what to do about it.
+  Widget _versionNotice() {
+    final ui = context.ui;
+    final result = _versionResult;
+    return Container(
+      key: const Key('versionNotice'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(ui.warning.withValues(alpha: 0.1), ui.surface),
+        borderRadius: ui.roundMd,
+        border: Border.all(color: ui.warning.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, size: 20, color: ui.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  RomVersionStrings.title,
+                  style: ui.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: ui.warning,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(switch (rom.version) {
+                  RomVersion.untested => RomVersionStrings.untestedBody,
+                  RomVersion.needsPatch => RomVersionStrings.needsPatchBody,
+                  _ => RomVersionStrings.wrongBody,
+                }, style: ui.body),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UiButton(
+                      variant: UiButtonVariant.secondary,
+                      icon: Icons.open_in_new,
+                      label: RomVersionStrings.seeVersions,
+                      onPressed: _openVersions,
+                    ),
+                    if (!gamingMode)
+                      UiButton(
+                        variant: UiButtonVariant.secondary,
+                        icon: Icons.refresh,
+                        label: _checkingVersion
+                            ? RomStatusStrings.checking
+                            : RomVersionStrings.checkAgain,
+                        onPressed: _checkingVersion ? null : _checkVersion,
+                      ),
+                  ],
+                ),
+                if (result != null) ...[
+                  const SizedBox(height: 8),
+                  Text(result, style: ui.body.copyWith(color: ui.muted)),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   String? get _awardLabel => raAwardLabel(rom.highestAward);
 
   // "Your progress", the award, last played, Sync progress and the close
@@ -1308,7 +1431,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               const _CloseButton(),
             ],
           )
-        else ...[const SizedBox(width: 18), const _CloseButton()],
+        else ...[
+          const SizedBox(width: 18),
+          const _CloseButton(),
+        ],
       ],
     );
   }
@@ -1322,6 +1448,19 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
     final soft = ui.body.copyWith(color: ui.muted);
     final phone = _isPhone(context);
+    if (rom.wrongVersion) {
+      return [
+        if (!sidePanel) ...[_versionNotice(), const SizedBox(height: 18)],
+        if ((rom.achievementCount ?? 0) > 0) ...[
+          Text(
+            RomVersionStrings.withSupported(rom.achievementCount!),
+            style: strong,
+          ),
+          const SizedBox(height: 10),
+        ],
+        _achievementsSection(sidePanel: sidePanel),
+      ];
+    }
     return [
       if (!sidePanel)
         Padding(
@@ -1473,10 +1612,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           ),
           Text(
             cells[i].$2,
-            style: ui.body.copyWith(
-              fontSize: phone ? 12 : 13,
-              color: ui.muted,
-            ),
+            style: ui.body.copyWith(fontSize: phone ? 12 : 13, color: ui.muted),
           ),
         ],
       ),
@@ -1526,9 +1662,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           : const SizedBox.shrink();
     }
     return AchievementPanel(
-      key: ValueKey(rom.filePath),
+      key: ValueKey((rom.filePath, rom.version)),
       achievements: list,
       players: rom.numPlayersCasual,
+      locked: rom.wrongVersion,
     );
   }
 }

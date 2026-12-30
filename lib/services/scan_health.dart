@@ -27,14 +27,14 @@ class ScanHealth {
   ) {
     var supported = 0, unsupported = 0, notFetched = 0, withProgress = 0;
     for (final e in searchIndex) {
-      if (e.matched) {
+      if (e.earnable) {
         supported++;
-      } else if (e.noMatch) {
+      } else if (e.matched || e.noMatch) {
         unsupported++;
       } else {
         notFetched++;
       }
-      if ((e.earnedAchievements ?? 0) > 0) withProgress++;
+      if (e.earnable && (e.earnedAchievements ?? 0) > 0) withProgress++;
     }
     return ScanHealth(
       totalRoms: searchIndex.length,

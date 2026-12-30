@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 import '../../models/scraped_game.dart';
 import 'gamelist_parser.dart';
+import 'media_files.dart';
 
 /// Skraper's "DAT + media folder" recipe: a Logiqx/clrmamepro `.dat` of text
 /// metadata plus a sibling `media/<type>/<rom basename>.png` tree, matched to
@@ -32,8 +33,6 @@ const Map<String, String> _mediaFolderTypes = {
   'videos': 'video',
 };
 
-const _imageExts = ['png', 'jpg', 'jpeg'];
-
 /// Parses a Logiqx DAT into [ScrapedGame]s. Text comes from each `<game>`; the
 /// ROM path resolves against the DAT's own folder (ROMs sit beside it, so the
 /// resolved path matches a scanned ROM directly); images are discovered by
@@ -50,10 +49,10 @@ List<ScrapedGame> parseDat(File datFile) {
   if (root.name.local != 'datafile') return const [];
 
   final base = datFile.parent.path;
-  final mediaDir = Directory(p.join(base, 'media'));
-  final mediaSubs = mediaDir.existsSync()
-      ? mediaDir.listSync(followLinks: false).whereType<Directory>().toList()
-      : const <Directory>[];
+  final media = [
+    for (final folder in foldersIn(p.join(base, 'media')))
+      (type: p.basename(folder).toLowerCase(), pictures: picturesIn(folder)),
+  ];
 
   final games = <ScrapedGame>[];
   for (final g in root.findElements('game')) {
@@ -63,16 +62,9 @@ List<ScrapedGame> parseDat(File datFile) {
     final stem = p.basenameWithoutExtension(romName);
 
     final images = <String, String>{};
-    for (final sub in mediaSubs) {
-      final folder = p.basename(sub.path).toLowerCase();
-      final type = _mediaFolderTypes[folder] ?? folder;
-      for (final ext in _imageExts) {
-        final f = File(p.join(sub.path, '$stem.$ext'));
-        if (f.existsSync()) {
-          images[type] = f.path;
-          break;
-        }
-      }
+    for (final (:type, :pictures) in media) {
+      final picture = pictures[mediaKey(stem)];
+      if (picture != null) images[_mediaFolderTypes[type] ?? type] = picture;
     }
 
     games.add(ScrapedGame(

@@ -153,7 +153,9 @@ class RomMiniBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final total = rom.achievementCount ?? 0;
-    if (total <= 0 || !playView.achievementCount) return const SizedBox.shrink();
+    if (total <= 0 || rom.wrongVersion || !playView.achievementCount) {
+      return const SizedBox.shrink();
+    }
     final earned = rom.earnedAchievements ?? 0;
     final phone = !context.hasSideMenuLayout;
     final count = Text(

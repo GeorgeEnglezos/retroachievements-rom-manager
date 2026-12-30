@@ -38,6 +38,7 @@ GameEntry entryFromRom(RomResult r, GameEntry? stored) {
     noMatch: r.status == RomStatus.unsupported,
     lastScanned: stored?.lastScanned ?? DateTime.now(),
     hashConsoleId: r.hashConsoleId,
+    version: r.version,
     gameInfo: _gameInfo(r),
     // Progress belongs to a game: a row with no game id has none to keep.
     // A matched game with no info (detail call failed) still has progress, but

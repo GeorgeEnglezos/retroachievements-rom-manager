@@ -8,9 +8,10 @@ class EmulatorKind {
   final RegExp exePattern; // matched against the file name, extension removed
   final String? standaloneArgs; // null for RetroArch (core-based, per system)
   final String? fullscreenFlag; // CLI flag for fullscreen, or null if none
+  final String? windowedFlag; // for a kind that is fullscreen unless told not to
 
   const EmulatorKind(this.id, this.name, this.exePattern, this.standaloneArgs,
-      this.fullscreenFlag);
+      this.fullscreenFlag, {this.windowedFlag});
 }
 
 /// Pure catalog: which emulator/core each console defaults to, and how to build
@@ -45,7 +46,7 @@ class EmulatorCatalog {
     // AppImage names go on with a version ("Cemu-2.6-x86_64").
     // Beta: not all launch end to end yet — the connection args are editable.
     EmulatorKind('azahar', 'Azahar', // 3DS (Citra fork)
-        RegExp(r'^azahar([-_. ]|$)', caseSensitive: false), '"{file.path}"', null),
+        RegExp(r'^azahar([-_. ]|$)', caseSensitive: false), '"{file.path}"', '-f'),
     EmulatorKind('melonds', 'melonDS', // DS / DSi
         RegExp(r'^melonds([-_. ]|$)', caseSensitive: false), '"{file.path}"', '-f'),
     EmulatorKind('cemu', 'Cemu', // Wii U
@@ -72,7 +73,51 @@ class EmulatorCatalog {
         '-dvd_path "{file.path}"', '-full-screen'),
     EmulatorKind('xenia', 'Xenia', // Xbox 360
         RegExp(r'^xenia', caseSensitive: false), '"{file.path}"', null),
+    EmulatorKind('eglantine', 'Eglantine', // Switch 2 (Eden fork)
+        RegExp(r'^eglantine([-_. ]|$)', caseSensitive: false),
+        '-g "{file.path}"', '-f'),
+    EmulatorKind('lichii', 'Lichii', // Switch 2 (Eglantine fork)
+        RegExp(r'^lichii([-_. ]|$)', caseSensitive: false),
+        '-g "{file.path}"', '-f'),
+    EmulatorKind('sharpemu', 'SharpEmu', // PS5
+        RegExp(r'^sharpemu([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', '--window-mode=borderless'),
+    // PS5. Takes the game's folder; its launcher (kyty_launcher) can't be told
+    // what to start.
+    EmulatorKind('kytyps5', 'KytyPS5',
+        RegExp(r'^kyty_emulator([-_. ]|$)', caseSensitive: false),
+        '--game "{file.dir}"', '--fullscreen'),
+    EmulatorKind('mgba', 'mGBA', // Game Boy, Color, Advance
+        RegExp(r'^mgba([-_. ]|$)', caseSensitive: false), '"{file.path}"', '-f'),
+    EmulatorKind('flycast', 'Flycast', // Dreamcast
+        RegExp(r'^flycast([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', '-config window:fullscreen=yes'),
+    // SNES; also RASnes9x, the build with achievements.
+    EmulatorKind('snes9x', 'Snes9x',
+        RegExp(r'^(ra)?snes9x', caseSensitive: false),
+        '"{file.path}"', '-fullscreen'),
+    EmulatorKind('bizhawk', 'BizHawk',
+        RegExp(r'^emuhawk$', caseSensitive: false),
+        '"{file.path}"', '--fullscreen'),
+    // Started with a module per console, see [mednafenModule].
+    EmulatorKind('mednafen', 'Mednafen',
+        RegExp(r'^mednafen([-_. ]|$)', caseSensitive: false),
+        null, '-video.fs 1'),
+    // Whole name: the downloads are named mame0273b_64bit.exe and unpack it.
+    EmulatorKind('mame', 'MAME',
+        RegExp(r'^mame(64)?$', caseSensitive: false),
+        '-rompath "{file.dir}" "{file.path}"', null, windowedFlag: '-window'),
+    // Started with a libretro core and RetroAchievements' console id.
+    EmulatorKind('ralibretro', 'RALibretro',
+        RegExp(r'^ralibretro$', caseSensitive: false), null, null),
   ];
+
+  /// Console id -> the Mednafen module that runs it.
+  static const Map<int, String> mednafenModule = {
+    1: 'md', 3: 'snes', 4: 'gb', 5: 'gba', 6: 'gb', 7: 'nes', 8: 'pce',
+    11: 'sms', 12: 'psx', 13: 'lynx', 14: 'ngp', 15: 'gg', 28: 'vb',
+    38: 'apple2', 39: 'ss', 49: 'pcfx', 53: 'wswan', 76: 'pce', 81: 'nes',
+  };
 
   /// RA console id -> default emulator kind id.
   static const Map<int, String> defaultKind = {
@@ -84,12 +129,19 @@ class EmulatorCatalog {
     25: 'retroarch', 27: 'retroarch', 28: 'retroarch', 39: 'retroarch',
     40: 'retroarch', 41: 'ppsspp', 43: 'retroarch', 19: 'dolphin',
     51: 'retroarch', 53: 'retroarch', 76: 'retroarch',
+    23: 'retroarch', 29: 'retroarch', 33: 'retroarch', 37: 'retroarch',
+    38: 'retroarch', 44: 'retroarch', 45: 'retroarch', 46: 'retroarch',
+    47: 'retroarch', 49: 'retroarch', 56: 'retroarch', 57: 'retroarch',
+    63: 'retroarch', 69: 'retroarch', 71: 'retroarch', 72: 'retroarch',
+    73: 'retroarch', 74: 'retroarch', 75: 'retroarch', 80: 'retroarch',
+    81: 'retroarch',
+    77: 'bizhawk', // the libretro core has no Jaguar CD, by RA's own list
     // Standalone-only systems. 62 (3DS) has no libretro core; the negative ids
     // are the non-RA display consoles (see ConsoleMap.displayNames). DS (18)
     // stays on RetroArch's melonDS core; standalone melonDS defaults DSi (78).
     62: 'azahar', 78: 'melonds',
     -2: 'cemu', -1: 'ryujinx', -3: 'rpcs3', -4: 'shadps4',
-    -5: 'vita3k', -6: 'xemu', -7: 'xenia',
+    -5: 'vita3k', -6: 'xemu', -7: 'xenia', -8: 'eglantine', -9: 'sharpemu',
   };
 
   /// RA console id -> RetroArch core base name (gets `_libretro.dll`).
@@ -101,11 +153,25 @@ class EmulatorCatalog {
     17: 'virtualjaguar', 18: 'melonds', 24: 'pokemini', 25: 'stella',
     27: 'fbneo', 28: 'mednafen_vb', 39: 'mednafen_saturn', 40: 'flycast',
     43: 'opera', 51: 'prosystem', 53: 'mednafen_wswan', 76: 'mednafen_pce',
+    23: 'o2em', 29: 'bluemsx', 33: 'genesis_plus_gx', 37: 'cap32',
+    38: 'applewin', 44: 'gearcoleco', 45: 'freeintv', 46: 'vecx',
+    47: 'quasi88', 49: 'mednafen_pcfx', 56: 'neocd', 57: 'freechaf',
+    63: 'potator', 69: 'sameduck', 71: 'ardens', 72: 'wasm4',
+    73: 'amiarcadia', 74: 'amiarcadia', 75: 'amiarcadia', 80: 'uzem',
+    81: 'fceumm',
   };
 
-  /// The CLI flag that makes [kindId] launch fullscreen, or null when the kind
-  /// has none (Dolphin, custom).
-  static String? fullscreenFlag(String kindId) => kindById(kindId)?.fullscreenFlag;
+  /// The CLI flag that makes the [kindId] at [exePath] start fullscreen, or in
+  /// a window when not [fullscreen]. Null when it has none (Dolphin, custom).
+  static String? screenFlag(String kindId, String exePath,
+      {required bool fullscreen}) {
+    // Only the Windows build of Snes9x has one.
+    if (kindId == 'snes9x' && !exePath.toLowerCase().endsWith('.exe')) {
+      return null;
+    }
+    final kind = kindById(kindId);
+    return fullscreen ? kind?.fullscreenFlag : kind?.windowedFlag;
+  }
 
   static EmulatorKind? kindById(String id) {
     for (final k in kinds) {
@@ -197,6 +263,10 @@ class EmulatorCatalog {
     'net.shadps4.shadps4': 'shadps4',
     'app.xemu.xemu': 'xemu',
     'dev.eden_emu.eden': 'eden',
+    'io.mgba.mgba': 'mgba',
+    'org.flycast.flycast': 'flycast',
+    'com.snes9x.snes9x': 'snes9x',
+    'org.mamedev.mame': 'mame',
     'retroarch': 'retroarch',
     'dolphin-emu': 'dolphin',
     'pcsx2': 'pcsx2',
@@ -216,6 +286,16 @@ class EmulatorCatalog {
     'shadps4': 'shadps4',
     'vita3k': 'vita3k',
     'xemu': 'xemu',
+    'eglantine': 'eglantine',
+    'lichii': 'lichii',
+    'sharpemu': 'sharpemu',
+    'kyty_emulator': 'kytyps5',
+    'mgba': 'mgba',
+    'mgba-qt': 'mgba',
+    'flycast': 'flycast',
+    'snes9x-gtk': 'snes9x',
+    'mednafen': 'mednafen',
+    'mame': 'mame',
   };
 
   /// Words in the names of helpers that sit beside an emulator or install it:
@@ -262,26 +342,52 @@ class EmulatorCatalog {
           p.windows.join(p.windows.dirname(exePath), 'cores', '${core}_libretro.dll');
       return '-L "$dll" "{file.path}"';
     }
+    if (kindId == 'mednafen') {
+      final module = mednafenModule[consoleId];
+      return module == null ? null : '-force_module $module "{file.path}"';
+    }
+    if (kindId == 'ralibretro') {
+      final core = retroArchCore[consoleId];
+      return core == null
+          ? null
+          : '--core ${core}_libretro --system $consoleId --game "{file.path}"';
+    }
     return kindById(kindId)?.standaloneArgs;
   }
 
-  /// Kinds that can run a console besides its [defaultKind] entry. Switch is
-  /// the only system with several maintained emulators today; add a console
-  /// here when a second one is worth offering.
-  static const Map<int, List<String>> _alsoRunKinds = {
-    -1: ['citron', 'eden'],
+  /// Kinds that can run consoles besides those they are the [defaultKind] of,
+  /// the likeliest pick first.
+  static final Map<String, Set<int>> _alsoRuns = {
+    'citron': {-1},
+    'eden': {-1},
+    'lichii': {-8},
+    'kytyps5': {-9},
+    'melonds': {18},
+    'duckstation': {12},
+    'mgba': {4, 5, 6},
+    'flycast': {40},
+    'snes9x': {3},
+    'mame': {27},
+    'ralibretro': retroArchCore.keys.toSet(),
+    'bizhawk': {
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 23, 25, 28,
+      29, 39, 44, 45, 46, 49, 51, 53, 57, 76, 80, 81, //
+    },
+    'mednafen': mednafenModule.keys.toSet(),
   };
 
   /// Every kind that can run [consoleId], the default first. Drives the
   /// "Play with…" picker; [defaultKind] still decides auto-connect.
   static List<String> kindsForConsole(int consoleId) => [
         if (defaultKind[consoleId] != null) defaultKind[consoleId]!,
-        ...?_alsoRunKinds[consoleId],
+        for (final e in _alsoRuns.entries)
+          if (e.value.contains(consoleId)) e.key,
       ];
 
-  /// Console ids whose default kind is [kindId] (used for auto-connect).
-  static List<int> consolesForKind(String kindId) => defaultKind.entries
-      .where((e) => e.value == kindId)
-      .map((e) => e.key)
-      .toList();
+  /// Every console [kindId] can run (used for auto-connect).
+  static List<int> consolesForKind(String kindId) => [
+        for (final e in defaultKind.entries)
+          if (e.value == kindId) e.key,
+        ...?_alsoRuns[kindId],
+      ];
 }
