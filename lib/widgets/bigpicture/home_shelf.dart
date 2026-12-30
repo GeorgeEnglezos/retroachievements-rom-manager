@@ -6,6 +6,7 @@ import '../../services/playlist_store.dart';
 import '../../theme/ui_tokens.dart';
 import '../rom_actions.dart';
 import '../rom_thumb.dart';
+import '../ui/marquee_text.dart';
 import '../ui/ui_focusable.dart';
 import '../ui/ui_progress_bar.dart';
 import '../ui/ui_section_title.dart';
@@ -195,9 +196,7 @@ class HomeTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(listingTitle(rom.gameTitle, rom.fileName),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              MarqueeText(listingTitle(rom.gameTitle, rom.fileName),
                   style: ui.body.copyWith(
                       fontSize: 13, height: 17 / 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 1),

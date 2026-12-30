@@ -389,10 +389,11 @@ void main() {
     });
   });
 
-  // Portrait, and the same phone on its side.
-  for (final size in const [Size(360, 740), Size(740, 360)]) {
+  // Portrait: one row under the card. On its side: two by two beside it, so
+  // the height goes to the card.
+  for (final (size, rows) in const [(Size(360, 740), 1), (Size(740, 360), 2)]) {
     testWidgets('a ${size.width} x ${size.height} phone gets four equal '
-        'buttons in one row, no key hints', (tester) async {
+        'buttons in $rows row(s), no key hints', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -409,7 +410,8 @@ void main() {
           (e.size!, tester.getTopLeft(find.byWidget(e.widget)).dy),
       ];
       expect(sizes, hasLength(4));
-      expect(sizes.toSet(), hasLength(1));
+      expect({for (final s in sizes) s.$1}, hasLength(1));
+      expect({for (final s in sizes) s.$2}, hasLength(rows));
       expect(
           tester
               .widgetList<CullVerdictButton>(find.byType(CullVerdictButton))

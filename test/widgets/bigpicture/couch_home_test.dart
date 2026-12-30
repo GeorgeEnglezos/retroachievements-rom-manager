@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/rom_result.dart';
@@ -68,7 +69,7 @@ void main() {
     });
   });
 
-  testWidgets('a long name wraps on a phone card without overflow', (
+  testWidgets('a long name keeps a phone card at the same height', (
     tester,
   ) async {
     size(tester, const Size(360, 800));
@@ -90,7 +91,46 @@ void main() {
     final short = height();
     await tester.pumpWidget(card('The Remarkably Long Voyage Of Alpha'));
     expect(tester.takeException(), isNull);
-    expect(height(), greaterThan(short));
+    expect(height(), short);
+  });
+
+  testWidgets('hovering the big card anywhere rolls a long name', (
+    tester,
+  ) async {
+    size(tester, const Size(420, 800));
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    const name = 'The Remarkably Long Voyage Of Alpha And Beta';
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.windows),
+      home: Scaffold(
+        body: CouchHero(
+          rom: _g('/l.sfc', name),
+          title: 'Closest to beat',
+          onPlay: () {},
+          onDetails: () {},
+          onIgnore: () {},
+        ),
+      ),
+    ));
+    expect(find.text(name), findsOneWidget);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    // Beside the buttons, well away from the name.
+    await mouse.moveTo(
+        tester.getCenter(find.byIcon(Icons.play_arrow)) + const Offset(250, 0));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    // Two copies: the name and the one following it round.
+    expect(find.text(name), findsNWidgets(2));
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
   });
 
   group('rows', () {

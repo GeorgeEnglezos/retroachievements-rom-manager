@@ -20,19 +20,19 @@ import 'rom_row_tile.dart';
 import 'row_display.dart';
 import '../strings.dart';
 
-/// The text block under each cover in the games grid: 8 gap, the two-line
-/// name (34), 3 gap and the bar line (16), plus the file line a [touch] tile
+/// The text block under each cover in the games grid: 8 gap, the
+/// one-line name (17), 3 gap and the bar line (16), plus the file line a [touch] tile
 /// keeps under it while cleaning. A grid cell is the square cover plus this.
 ///
 /// ponytail: fixed line heights plus a 4px margin; ignores text scaling. The
 /// cell-fit test in rom_grid_item_test catches an overflow if a line changes.
-double gridTextBlock(bool touch) => 65 + (touch && !gamingMode ? 17 : 0);
+double gridTextBlock(bool touch) => 48 + (touch && !gamingMode ? 17 : 0);
 
-/// The same block under a phone's cover: 7 gap, the two-line name, 4 gap and
+/// The same block under a phone's cover: 7 gap, the name, 4 gap and
 /// the bar line, all growing with the text size.
 double phoneGridTextBlock(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
-  return 11 + scaler.scale(13) * 34 / 13 + scaler.scale(12) * 16 / 12;
+  return 11 + scaler.scale(13) * 17 / 13 + scaler.scale(12) * 16 / 12;
 }
 
 /// A phone's tile target for the shared tile size setting: its default gives

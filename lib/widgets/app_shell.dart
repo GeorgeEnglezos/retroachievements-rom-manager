@@ -275,8 +275,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final ui = context.ui;
     final nav = shellNavFor(mode);
     final active = _active(mode);
-    final dests = [for (final i in nav) kShellDests[i]];
-    final pos = nav.indexOf(active);
     // Deliberately MediaQuery, not a LayoutBuilder: the shell's body is the
     // whole window, so the two widths agree, but a LayoutBuilder would build
     // every screen inside its layout callback. Anything that then landed a
@@ -299,11 +297,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         body: SafeArea(
           child: Row(
             children: [
-              _Rail(
+              LandscapeRail(
                 key: const Key('landscape_rail'),
-                dests: dests,
-                index: pos,
-                onSelect: (p) => _select(nav[p]),
+                nav: nav,
+                active: active,
+                onSelect: _select,
               ),
               Expanded(
                 child: Column(
@@ -494,57 +492,75 @@ class _BottomNavItem extends StatelessWidget {
 }
 
 /// The landscape-phone navigation rail: a slim icon-only column down the left,
-/// replacing both the portrait bottom bar and its top title strip. Icons scroll
-/// if a tall nav (cleaning's seven) outgrows a short landscape height.
-class _Rail extends StatelessWidget {
-  final List<(String, IconData)> dests;
-  final int index;
+/// replacing both the portrait bottom bar and its top title strip. A pushed
+/// route (a FolderView) puts its own [leading] buttons above the tabs.
+class LandscapeRail extends StatelessWidget {
+  final List<int> nav;
+
+  /// The open tab, or null on a pushed route.
+  final int? active;
   final ValueChanged<int> onSelect;
-  const _Rail(
-      {super.key,
-      required this.dests,
-      required this.index,
-      required this.onSelect});
+  final List<Widget> leading;
+  const LandscapeRail({
+    super.key,
+    required this.nav,
+    this.active,
+    required this.onSelect,
+    this.leading = const [],
+  });
+
+  // The buttons share the height so every tab shows on a short phone; below
+  // the smallest slot a thumb can hit the rail scrolls instead.
+  static const _minSlot = 36.0;
+  static const _maxSlot = 50.0;
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final rule = leading.isEmpty ? 0.0 : 1.0;
     return _NavSurface(
       width: 64,
       border: Border(right: BorderSide(color: ui.border, width: ui.borderWidth)),
-      // Scrolls if a tall nav (cleaning's seven) outgrows a short landscape.
-      child: SingleChildScrollView(
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            for (int i = 0; i < dests.length; i++)
-              ShellRailTile(
-                label: dests[i].$1,
-                icon: dests[i].$2,
-                selected: i == index,
-                onTap: () => onSelect(i),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final slot = ((c.maxHeight - rule) / (nav.length + leading.length))
+              .clamp(_minSlot, _maxSlot);
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                for (final w in leading) SizedBox(height: slot, child: w),
+                if (leading.isNotEmpty) Container(height: 1, color: ui.border),
+                for (final i in nav)
+                  SizedBox(
+                    height: slot,
+                    child: _RailTile(
+                      label: kShellDests[i].$1,
+                      icon: kShellDests[i].$2,
+                      selected: i == active,
+                      onTap: () => onSelect(i),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-/// A single icon-only tile in a landscape nav rail. Public so a pushed route
-/// (a FolderView's rail) can render nav tiles that match the shell's.
-class ShellRailTile extends StatelessWidget {
+/// A single icon-only tile in the landscape rail.
+class _RailTile extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
-  const ShellRailTile(
-      {super.key,
-      required this.label,
-      required this.icon,
-      required this.selected,
-      required this.onTap});
+  const _RailTile({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +581,6 @@ class ShellRailTile extends StatelessWidget {
               onTap: onTap,
               borderRadius: ui.roundMd,
               child: Container(
-                height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected ? ui.navSelectedBg : Colors.transparent,

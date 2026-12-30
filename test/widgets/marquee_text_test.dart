@@ -8,8 +8,9 @@ import 'package:rarm/widgets/ui/ui_focusable.dart';
 
 const _long = 'An Extremely Long Invented Title That Cannot Fit In The Tile';
 
-Widget _host(String text) => MaterialApp(
-  theme: uiTheme(UiTokens.standard),
+Widget _host(String text, {TargetPlatform on = TargetPlatform.windows}) =>
+    MaterialApp(
+  theme: uiTheme(UiTokens.standard).copyWith(platform: on),
   home: Scaffold(
     body: Center(
       child: UiFocusable(
@@ -66,6 +67,31 @@ void main() {
     expect(t.widget<Text>(find.text(_long)).overflow, TextOverflow.ellipsis);
     expect(_dx(t), 0);
     await t.pumpAndSettle();
+  });
+
+  testWidgets('a touch screen has no hover: a clipped title rolls by itself, '
+      'then rests on the ellipsis', (t) async {
+    await t.pumpWidget(_host(_long, on: TargetPlatform.android));
+    await t.pump();
+    // It rests first, so the start can be read.
+    expect(_dx(t), 0);
+    await t.pump(const Duration(seconds: 3));
+    expect(_dx(t), lessThan(0));
+
+    await t.pumpAndSettle();
+    expect(_dx(t), 0);
+    expect(t.widget<Text>(find.text(_long)).overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('a touch title stays still when animations are turned off', (
+    t,
+  ) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await t.pumpWidget(_host(_long, on: TargetPlatform.android));
+    await t.pump(const Duration(seconds: 3));
+    expect(_dx(t), 0);
   });
 
   testWidgets('a title that fits stays still on hover', (t) async {

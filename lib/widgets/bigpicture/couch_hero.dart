@@ -6,6 +6,7 @@ import '../../theme/ui_tokens.dart';
 import '../positioned_menu.dart';
 import '../ra_image.dart';
 import '../ui/ui_button.dart';
+import '../ui/marquee_text.dart';
 import '../ui/ui_focusable.dart';
 import '../ui/ui_progress_bar.dart';
 import '../ui/ui_section_title.dart';
@@ -67,8 +68,6 @@ class CouchHero extends StatelessWidget {
     ].join(CommonStrings.listSep);
     final art = rom.heroArt;
 
-    // A phone card is too narrow for most names on one line.
-    final phone = !context.hasSideMenuLayout;
     final content = LayoutBuilder(builder: (context, c) {
       final textWidth = textWidthFor(c.maxWidth);
       final nameStyle = ui.body.copyWith(
@@ -77,16 +76,8 @@ class CouchHero extends StatelessWidget {
           fontWeight: FontWeight.w600,
           letterSpacing: -0.24,
           color: kOnScrim);
-      final wraps = phone &&
-          (TextPainter(
-            text: TextSpan(text: name, style: nameStyle),
-            maxLines: 1,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout(maxWidth: c.maxWidth - _menuRoom))
-              .didExceedMaxLines;
       return SizedBox(
-        height: wraps ? 194 : 164,
+        height: 164,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -96,10 +87,7 @@ class CouchHero extends StatelessWidget {
               padding: const EdgeInsets.only(right: _menuRoom),
               child: GestureDetector(
                 onTap: onDetails,
-                child: Text(name,
-                    maxLines: phone ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: nameStyle),
+                child: MarqueeText(name, style: nameStyle),
               ),
             ),
             if (meta.isNotEmpty)
@@ -167,54 +155,59 @@ class CouchHero extends StatelessWidget {
       children: [
         UiSectionTitle(title),
         const SizedBox(height: 10),
-        GestureDetector(
-          onSecondaryTapDown: (d) => _showMenu(context, d.globalPosition),
-          onLongPressStart: (d) => _showMenu(context, d.globalPosition),
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: kScrim,
-              border: Border.all(color: ui.hairline),
-              borderRadius: ui.roundLg,
-            ),
-            child: Stack(
-              children: [
-                if (art != null)
+        // No zoom: it only tells the name to roll while the card is hovered or
+        // one of its buttons has the focus.
+        UiFocusZoom(
+          scale: 1,
+          child: GestureDetector(
+            onSecondaryTapDown: (d) => _showMenu(context, d.globalPosition),
+            onLongPressStart: (d) => _showMenu(context, d.globalPosition),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: kScrim,
+                border: Border.all(color: ui.hairline),
+                borderRadius: ui.roundLg,
+              ),
+              child: Stack(
+                children: [
+                  if (art != null)
+                    Positioned.fill(
+                      child: RaImage(url: raImageUrl(art), fit: BoxFit.cover),
+                    ),
                   Positioned.fill(
-                    child: RaImage(url: raImageUrl(art), fit: BoxFit.cover),
-                  ),
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          kScrim,
-                          kScrim,
-                          kScrim.withValues(alpha: 0.5),
-                          kScrim.withValues(alpha: 0.18),
-                        ],
-                        stops: const [0, 0.45, 0.78, 1],
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            kScrim,
+                            kScrim,
+                            kScrim.withValues(alpha: 0.5),
+                            kScrim.withValues(alpha: 0.18),
+                          ],
+                          stops: const [0, 0.45, 0.78, 1],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Padding(padding: const EdgeInsets.all(18), child: content),
-                // Level with the name's first line, the same inset as the
-                // padding's top, so it sits in the corner.
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Builder(
-                    builder: (context) => _MoreButton(
-                      onPressed: () {
-                        final box = context.findRenderObject() as RenderBox;
-                        _showMenu(context,
-                            box.localToGlobal(box.size.bottomLeft(Offset.zero)));
-                      },
+                  Padding(padding: const EdgeInsets.all(18), child: content),
+                  // Level with the name's first line, the same inset as the
+                  // padding's top, so it sits in the corner.
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Builder(
+                      builder: (context) => _MoreButton(
+                        onPressed: () {
+                          final box = context.findRenderObject() as RenderBox;
+                          _showMenu(context,
+                              box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                        },
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

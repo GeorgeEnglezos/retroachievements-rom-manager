@@ -10,6 +10,7 @@ import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
+import 'package:rarm/widgets/ui/ui_button.dart';
 import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -308,6 +309,30 @@ void main() {
     expect(right.right, 792);
     expect(left.height, right.height);
     expect(left.height, greaterThan(300));
+  });
+
+  testWidgets('a landscape phone shows Play without scrolling', (tester) async {
+    tester.view.physicalSize = const Size(800, 336);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final rom = RomResult(filePath: 'psx/a.chd', fileName: 'a.chd')
+      ..status = RomStatus.supported
+      ..gameId = 123
+      ..consoleId = 12
+      ..consoleName = 'PlayStation'
+      ..gameTitle = 'Invented Quest';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.android),
+        home: GameDetailDialog(rom: rom),
+      ),
+    );
+    await tester.pump();
+
+    final play = find.widgetWithIcon(UiButton, Icons.play_arrow);
+    expect(play.hitTestable(), findsOneWidget);
+    expect(tester.getRect(play).bottom, lessThan(328));
   });
 
   testWidgets(

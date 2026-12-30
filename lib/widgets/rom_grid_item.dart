@@ -13,6 +13,7 @@ import '../theme/ui_tokens.dart';
 import 'game_cover.dart';
 import 'game_detail_dialog.dart';
 import 'ui/ui_card.dart';
+import 'ui/marquee_text.dart';
 import 'ui/ui_focusable.dart';
 import 'rom_actions.dart';
 import 'rom_badges.dart';
@@ -47,14 +48,6 @@ class _WholeChips extends FlowDelegate {
   @override
   bool shouldRepaint(_WholeChips oldDelegate) => false;
 }
-
-/// Touch-first platforms, where nothing hovers: the games grid keeps a tile's
-/// file line on show there. Read from the theme so a test can pick one.
-bool isTouchPlatform(BuildContext context) =>
-    switch (Theme.of(context).platform) {
-      TargetPlatform.android || TargetPlatform.iOS => true,
-      _ => false,
-    };
 
 /// The one game tile. The games grid asks for [listingExtras], its own tile;
 /// the default is a
@@ -196,7 +189,8 @@ class RomGridItem extends StatelessWidget {
     }
   }
 
-  /// The games grid tile, as drawn: the square icon, the name on two lines,
+  /// The games grid tile, as drawn: the square icon, the name on one line that
+  /// rolls when it is too long,
   /// then the tags and the segmented bar with its count (or the status where
   /// there is no set). A check marks a selected tile. Hover or focus brings up
   /// the "..." game menu and, over the art's foot, the file name and size;
@@ -345,11 +339,9 @@ class RomGridItem extends StatelessWidget {
                 ),
                 SizedBox(height: phone ? 7 : 8),
                 SizedBox(
-                  height: line(13, 34),
-                  child: Text(
+                  height: line(13, 17),
+                  child: MarqueeText(
                     title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: ui.body.copyWith(
                       fontSize: 13,
                       height: 17 / 13,

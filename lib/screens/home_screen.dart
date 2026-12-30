@@ -1184,7 +1184,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       // The scan/sync button is on the Library tab even before a folder is
       // picked; Kiosk leaves library upkeep to Cleaning mode.
-      floatingActionButton: gamingMode
+      floatingActionButton: gamingMode ||
+              (context.isLandscapePhone && _rootPath != null)
           ? null
           : HideWhileTyping(child: _buildSyncControls()),
     );
@@ -1348,15 +1349,37 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(summary, style: muted),
                   const SizedBox(height: 10),
                 ],
-                searchField,
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Text(LibraryStrings.sortFolders, style: muted),
-                    const SizedBox(width: 10),
-                    Expanded(child: _sortDropdown(expand: true)),
-                  ],
-                ),
+                // On its side the round button joins this row: floating, it
+                // sat on the right column's counts and menus.
+                if (context.isLandscapePhone)
+                  Row(
+                    children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: 12),
+                      Text(LibraryStrings.sortFolders, style: muted),
+                      const SizedBox(width: 10),
+                      _sortDropdown(),
+                      if (!gamingMode) ...[
+                        const SizedBox(width: 12),
+                        // As high as the search field beside it.
+                        SizedBox.square(
+                          dimension: context.controlHeight,
+                          child: FittedBox(child: _buildSyncControls()),
+                        ),
+                      ],
+                    ],
+                  )
+                else ...[
+                  searchField,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(LibraryStrings.sortFolders, style: muted),
+                      const SizedBox(width: 10),
+                      Expanded(child: _sortDropdown(expand: true)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1386,10 +1409,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               for (var r = 0; r < tiles.length; r += columns)
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (var i = r; i < r + columns; i++)
                       Expanded(
-                        child: i < tiles.length ? tiles[i] : const SizedBox(),
+                        // An empty place still carries the row's line across.
+                        child: i < tiles.length
+                            ? tiles[i]
+                            : Container(height: 1, color: ui.hairline),
                       ),
                   ],
                 ),

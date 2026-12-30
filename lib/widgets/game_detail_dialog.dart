@@ -356,7 +356,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Below the desktop breakpoint the dialog drops its wide margins and fills
   // the screen, which is the only way two columns fit on a landscape phone.
   static bool _isFullBleed(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < kBreakWide;
+      !context.hasSideMenuLayout;
 
   // Two columns need a landscape phone's width at least; held upright a phone
   // gets a page of its own.
@@ -564,6 +564,9 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final ui = context.ui;
     final full = _isFullBleed(context);
     final pad = full ? 12.0 : 28.0;
+    // A phone on its side is too short to give Delete a row of its own: it
+    // covered Play.
+    final pinDelete = !context.isLandscapePhone;
     final left = Container(
       key: const Key('gameDetailPanel'),
       decoration: BoxDecoration(
@@ -578,12 +581,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               padding: EdgeInsets.fromLTRB(pad, _gap(pad), pad, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_artRow(), ..._gameColumn(withFetch: false)],
+                children: [
+                  _artRow(),
+                  ..._gameColumn(withFetch: false),
+                  if (!gamingMode && !pinDelete) _deleteAction(),
+                ],
               ),
             ),
           ),
           // Pinned under the scrolling column, as on the board.
-          if (!gamingMode)
+          if (!gamingMode && pinDelete)
             Padding(
               padding: EdgeInsets.fromLTRB(pad, 0, pad, full ? 8 : 18),
               child: _deleteAction(),
@@ -959,7 +966,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final ui = context.ui;
     final shots = _thumbTiles(width: null, height: null, fit: BoxFit.contain);
     final zoom = _boxArtProvider();
-    final side = _short ? 160.0 : 212.0;
+    final side = context.isLandscapePhone
+        ? 112.0
+        : _short
+        ? 160.0
+        : 212.0;
     final box = Container(
       width: side,
       height: side,
@@ -1263,7 +1274,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 GameStrings.lastPlayed(GameStrings.shortDate(rom.lastPlayed!)),
                 style: ui.body.copyWith(color: ui.muted),
               ),
-            if (_showFetch) ...[
+            if (_showFetch && !context.isLandscapePhone) ...[
               const SizedBox(width: 14),
               UiButton(
                 variant: UiButtonVariant.secondary,
@@ -1285,8 +1296,19 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
             child: runs,
           ),
         ),
-        const SizedBox(width: 18),
-        const _CloseButton(),
+        // Half a sideways phone has no room for the labelled button.
+        if (_showFetch && context.isLandscapePhone)
+          Row(
+            children: [
+              PhoneIconButton(
+                icon: Icons.sync,
+                tooltip: _fetchLabel,
+                onPressed: () => _handle('fetch'),
+              ),
+              const _CloseButton(),
+            ],
+          )
+        else ...[const SizedBox(width: 18), const _CloseButton()],
       ],
     );
   }
@@ -1402,7 +1424,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Achievements, points earned and players, between two hairlines.
   Widget _statsStrip() {
     final ui = context.ui;
-    final phone = _isPhone(context);
+    final phone = _isPhone(context) || context.isLandscapePhone;
     final list = _achievements;
     final points = list == null || list.isEmpty ? null : pointsEarned(list);
     // Only the figures RA has sent; an unknown one is left out, not shown as 0.

@@ -44,7 +44,7 @@ class _UiFocusZoomState extends State<UiFocusZoom> {
         scale: _focused || _hovered ? widget.scale : 1.0,
         duration: UiMotion.fast,
         curve: UiMotion.curve,
-        child: widget.child,
+        child: _LitScope(lit: _focused || _hovered, child: widget.child),
       ),
     ),
   );
@@ -115,7 +115,8 @@ class UiFocusable extends StatefulWidget {
     this.showShadow = true,
   });
 
-  /// Whether the nearest enclosing [UiFocusable] is focused or hovered, so a
+  /// Whether the nearest enclosing [UiFocusable] or [UiFocusZoom] is focused
+  /// or hovered, so a
   /// descendant (the tile's scrolling title) can react to the same state.
   static bool litOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LitScope>()?.lit ?? false;

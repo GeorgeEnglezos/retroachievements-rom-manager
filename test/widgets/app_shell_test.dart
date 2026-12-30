@@ -183,6 +183,21 @@ void main() {
     expect(tester.widget<IndexedStack>(find.byType(IndexedStack)).index, 1);
   });
 
+  testWidgets('every tab fits in the landscape rail without scrolling', (
+    tester,
+  ) async {
+    // The Realme on its side: 360 less the status bar.
+    tester.view.physicalSize = const Size(800, 336);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(androidShell());
+    await tester.pump();
+
+    final rail = tester.getRect(find.byKey(const Key('landscape_rail')));
+    final last = tester.getRect(find.byTooltip('Settings').first);
+    expect(last.bottom, lessThanOrEqualTo(rail.bottom));
+  });
+
   testWidgets('first run opens setup as a modal over the shell', (
     tester,
   ) async {

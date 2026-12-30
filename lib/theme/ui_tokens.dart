@@ -675,6 +675,14 @@ class UiTokens extends ThemeExtension<UiTokens> {
   static double _lerpDouble(double a, double b, double t) => a + (b - a) * t;
 }
 
+/// Touch-first platforms, where nothing hovers: the games grid keeps a tile's
+/// file line on show there. Read from the theme so a test can pick one.
+bool isTouchPlatform(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+
 extension UiContext on BuildContext {
   UiTokens get ui => Theme.of(this).extension<UiTokens>() ?? UiTokens.standard;
 

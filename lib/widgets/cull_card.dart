@@ -16,6 +16,7 @@ import 'image_viewer.dart';
 import 'ra_image.dart';
 import 'rom_badges.dart';
 import 'rom_thumb.dart';
+import 'ui/marquee_text.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_card.dart';
 import 'ui/ui_progress_bar.dart';
@@ -262,11 +263,9 @@ class _CullCardView extends StatelessWidget {
             Container(height: 1, color: ui.hairline),
             const SizedBox(height: 14),
           ],
-          Text(card.title,
+          MarqueeText(card.title,
               style: ui.body.copyWith(
-                  fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis),
+                  fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           // One line however many badges there are: they slide in their part
           // of it, so they can't starve the art above.
@@ -355,8 +354,8 @@ class _CullCardView extends StatelessWidget {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(flex: 2, child: art),
-          Expanded(flex: 3, child: SingleChildScrollView(child: info)),
+          Expanded(child: art),
+          Expanded(flex: 2, child: SingleChildScrollView(child: info)),
         ],
       );
     }

@@ -13,6 +13,7 @@ import '../services/rom_name.dart';
 import '../services/rom_tap.dart';
 import '../theme/ui_tokens.dart';
 import 'game_detail_dialog.dart';
+import 'ui/marquee_text.dart';
 import 'ui/ui_focusable.dart';
 import 'rom_actions.dart';
 import 'rom_badges.dart';
@@ -122,12 +123,10 @@ class RomRowTile extends StatelessWidget {
     // (the ground colour) to read against the fill.
     final fg = isFavorite ? ui.favoriteInk : null;
     final chips = phone ? const <Widget>[] : _chips(ui);
-    final title = Text(
+    final title = MarqueeText(
       phone && rom != null
           ? phoneTitle(row.title, rom.fileName)
           : row.title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       style: ui.body.copyWith(
         fontWeight: FontWeight.w600,
         height: 18 / 14,

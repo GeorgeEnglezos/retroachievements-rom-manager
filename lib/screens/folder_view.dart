@@ -52,10 +52,8 @@ import '../widgets/fetch_tasks_dialog.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/row_display.dart';
 import '../widgets/require_credentials.dart';
-import '../widgets/rom_grid_item.dart' show isTouchPlatform;
 import '../widgets/rom_list_view.dart';
 import '../theme/ui_tokens.dart';
-import '../widgets/ui/ui_focusable.dart';
 import '../strings.dart';
 
 /// The header width from which the RA game list link shows its full label
@@ -989,49 +987,20 @@ class _FolderViewState extends State<FolderView> {
           ? SafeArea(
               child: Row(
                 children: [
-                  Container(
-                    width: 64,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        right: BorderSide(
-                          color: ui.border,
-                          width: ui.borderWidth,
-                        ),
+                  // The shell's tabs, so you can jump to any section from a
+                  // system's game list: a tap pops back and switches. None is
+                  // marked selected (this is a pushed route).
+                  LandscapeRail(
+                    nav: shellNavFor(appModeListenable.value),
+                    onSelect: (i) => shellNavigate?.call(i),
+                    leading: [
+                      PhoneIconButton(
+                        icon: Icons.arrow_back,
+                        tooltip: FolderStrings.backTooltip,
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                    ),
-                    // Scrolls if the full nav (cleaning's seven) outgrows a
-                    // short landscape height.
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          UiFocusZoom(
-                            child: IconButton(
-                              icon: const Icon(Icons.arrow_back),
-                              tooltip: FolderStrings.backTooltip,
-                              onPressed: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
-                          ?raSystemButton,
-                          Divider(
-                            height: 8,
-                            color: ui.border,
-                            thickness: ui.borderWidth,
-                          ),
-                          // The shell's tabs, so you can jump to any section from
-                          // a system's game list. Tapping pops back to the shell
-                          // and switches tabs; none is marked selected (this is
-                          // a pushed route, not one of the shell's tabs).
-                          for (final i in shellNavFor(appModeListenable.value))
-                            ShellRailTile(
-                              label: kShellDests[i].$1,
-                              icon: kShellDests[i].$2,
-                              selected: false,
-                              onTap: () => shellNavigate?.call(i),
-                            ),
-                          const SizedBox(height: 8),
-                        ],
-                      ),
-                    ),
+                      ?raSystemButton,
+                    ],
                   ),
                   Expanded(child: content),
                 ],

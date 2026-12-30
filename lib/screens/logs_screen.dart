@@ -460,22 +460,27 @@ class _SessionPicker extends StatelessWidget {
                       const _LiveDot(),
                       const SizedBox(width: 10),
                     ],
-                    Flexible(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              ui.body.copyWith(fontWeight: FontWeight.w600)),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ui.body
+                                    .copyWith(fontWeight: FontWeight.w600)),
+                          ),
+                          if (live) ...[
+                            const SizedBox(width: 10),
+                            Text(LogsStrings.live,
+                                style: ui.body.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: ui.accent)),
+                          ],
+                        ],
+                      ),
                     ),
-                    if (live) ...[
-                      const SizedBox(width: 10),
-                      Text(LogsStrings.live,
-                          style: ui.body.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: ui.accent)),
-                    ],
-                    const Spacer(),
                     Icon(Icons.expand_more, size: 20, color: ui.muted),
                   ],
                 ),

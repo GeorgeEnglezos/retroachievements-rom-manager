@@ -9,6 +9,7 @@ import '../phone_header.dart' show PhoneGroupTitle;
 import '../rom_thumb.dart';
 import '../ui/console_card.dart';
 import '../ui/ui_card.dart';
+import '../ui/marquee_text.dart';
 import '../ui/ui_focusable.dart';
 import '../../strings.dart';
 
@@ -413,10 +414,8 @@ class _GameRow extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      MarqueeText(
                         rom.gameTitle ?? rom.fileName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: ui.body.copyWith(fontWeight: FontWeight.w600),
                       ),
                       if (rom.consoleName != null)

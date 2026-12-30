@@ -182,6 +182,13 @@ class _CullDeckState extends State<CullDeck> {
       ],
     );
     if (!wide) {
+      final sideways = context.isLandscapePhone;
+      final bar = UiProgressBar.count(
+        earned: _done,
+        total: _total,
+        color: ui.primary,
+      );
+      final count = _DecidedCount(done: _done, total: _total);
       return Scaffold(
         backgroundColor: ui.background,
         body: Column(
@@ -192,6 +199,14 @@ class _CullDeckState extends State<CullDeck> {
               eyebrow: ShellStrings.navCull,
               onBack: () => Navigator.of(context).maybePop(),
               actions: [
+                // On its side the progress shares the header's line, so the
+                // card keeps the height.
+                if (sideways) ...[
+                  SizedBox(width: 160, child: bar),
+                  const SizedBox(width: 6),
+                  count,
+                  const SizedBox(width: 12),
+                ],
                 UiButton(
                   label: CullStrings.startOver,
                   icon: Icons.refresh,
@@ -200,22 +215,19 @@ class _CullDeckState extends State<CullDeck> {
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: UiProgressBar.count(
-                      earned: _done,
-                      total: _total,
-                      color: ui.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _DecidedCount(done: _done, total: _total),
-                ],
+            if (sideways)
+              const SizedBox(height: 10)
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(child: bar),
+                    const SizedBox(width: 10),
+                    count,
+                  ],
+                ),
               ),
-            ),
             Expanded(child: body),
           ],
         ),
@@ -389,6 +401,19 @@ class _CullDeckState extends State<CullDeck> {
           ),
         ),
       );
+    } else if (context.isLandscapePhone) {
+      // On its side the height goes to the card, the verdicts beside it.
+      main = Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: stack),
+            const SizedBox(width: 16),
+            SizedBox(width: 168, child: _phoneButtons(ui, top, columns: 2)),
+          ],
+        ),
+      );
     } else {
       main = Column(
         children: [
@@ -403,12 +428,10 @@ class _CullDeckState extends State<CullDeck> {
               ),
             ),
           ),
-          // A phone on its side needs the height for the card.
-          if (!context.isLandscapePhone)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: _SwipeHintRow(),
-            ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: _SwipeHintRow(),
+          ),
           SafeArea(
             top: false,
             child: Padding(
@@ -481,7 +504,7 @@ class _CullDeckState extends State<CullDeck> {
       );
 
   // The same four verdicts as equal thumb-sized buttons.
-  Widget _phoneButtons(UiTokens ui, CullCardData top) {
+  Widget _phoneButtons(UiTokens ui, CullCardData top, {int columns = 4}) {
     final favorite = PlaylistStore().isFavorite(top.memberKey);
     final buttons = [
       CullVerdictButton(
@@ -512,11 +535,20 @@ class _CullDeckState extends State<CullDeck> {
         onPressed: () => _decide(CullVerdict.keep),
       ),
     ];
-    return Row(
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: columns == 4 ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        for (final (i, b) in buttons.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(child: b),
+        for (var r = 0; r < buttons.length; r += columns) ...[
+          if (r > 0) const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = r; i < r + columns; i++) ...[
+                if (i > r) const SizedBox(width: 8),
+                Expanded(child: buttons[i]),
+              ],
+            ],
+          ),
         ],
       ],
     );
