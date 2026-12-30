@@ -25,6 +25,17 @@ void main() {
       expect(ConsoleMap.idForFolder('CPS3'), 27); // Arcade
     });
 
+    test('a short alias inside a longer name does not win', () {
+      expect(ConsoleMap.idForFolder('genesis'), 1); // not NES (7)
+      expect(ConsoleMap.idForFolder('Sega Genesis'), 1);
+      expect(ConsoleMap.idForFolder('nes'), 7);
+      expect(ConsoleMap.idForFolder('sega32x'), 10);
+      expect(ConsoleMap.idForFolder('pcenginecd'), 76); // not PC Engine (8)
+      expect(ConsoleMap.idForFolder('pcengine'), 8);
+      expect(ConsoleMap.idForFolder('amstradcpc'), isNull); // not Dreamcast
+      expect(ConsoleMap.idForFolder('dc'), 40);
+    });
+
     test('case-insensitive and path basename', () {
       expect(ConsoleMap.idForFolder(r'C:\roms\snes'), 3);
       expect(ConsoleMap.idForFolder('NiNtEnDo 64'), 2);

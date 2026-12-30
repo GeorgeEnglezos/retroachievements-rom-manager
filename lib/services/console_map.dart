@@ -165,7 +165,7 @@ class ConsoleMap {
     (aliases: ['saturn'], id: 39),
     (aliases: ['dreamcast', 'dc'], id: 40),
     (aliases: ['mega cd', 'megacd', 'sega cd', 'segacd'], id: 9),
-    (aliases: ['pc engine cd', 'pcecd', 'turbografx cd', 'turbografx-cd'], id: 76),
+    (aliases: ['pc engine cd', 'pcenginecd', 'pcecd', 'turbografx cd', 'turbografx-cd'], id: 76),
     (aliases: ['pc engine', 'pcengine', 'turbografx', 'tg16', 'tg-16', 'pce'], id: 8),
     (aliases: ['3do'], id: 43),
     (aliases: ['super nintendo', 'super famicom', 'snes', 'sfc'], id: 3),
@@ -177,9 +177,10 @@ class ConsoleMap {
     (aliases: ['game boy color', 'gameboy color', 'gbc'], id: 6),
     (aliases: ['game boy', 'gameboy', 'gb'], id: 4),
     (aliases: ['virtual boy', 'virtualboy', 'vb'], id: 28),
-    (aliases: ['nes', 'famicom'], id: 7),
+    // Must precede NES: 'genesis' contains 'nes'.
     (aliases: ['sega 32x', '32x'], id: 10),
     (aliases: ['mega drive', 'megadrive', 'genesis', 'md'], id: 1),
+    (aliases: ['nes', 'famicom'], id: 7),
     (aliases: ['master system', 'mastersystem', 'sms'], id: 11),
     (aliases: ['game gear', 'gamegear', 'gg'], id: 15),
     (aliases: ['atari lynx', 'lynx'], id: 13),
@@ -199,6 +200,8 @@ class ConsoleMap {
   /// Best-effort console id for a folder name, or null if unrecognized.
   static int? idForFolder(String folderName) {
     final name = p.basename(folderName).toLowerCase();
+    // Not a supported system, and 'amstradcpc' contains the Dreamcast 'dc'.
+    if (name.contains('amstrad')) return null;
     for (final entry in _aliases) {
       for (final alias in entry.aliases) {
         if (name.contains(alias)) return entry.id;
