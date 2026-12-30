@@ -155,4 +155,31 @@ void main() {
       expect(FileActions.tokenizeCommand(r'"C:\Program Files\emu.exe'), isEmpty);
     });
   });
+
+  test('resolves shortcuts in any alphabet, in order', () async {
+    final dir = Directory.systemTemp.createTempSync('rarm_lnk');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final folder = Directory(p.join(dir.path, 'Παιχνίδια 日本'))..createSync();
+    final exe = File(p.join(folder.path, 'xemu.exe'))..writeAsStringSync('');
+    // WScript.Shell makes the file, Shell.Application can point it at a path
+    // outside the system's alphabet.
+    final made = Process.runSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      r'''$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:D\a.lnk")
+$s.TargetPath = 'C:\Windows\explorer.exe'; $s.Save()
+Copy-Item "$env:D\a.lnk" "$env:F\é.lnk"
+$l = (New-Object -ComObject Shell.Application).NameSpace($env:F).ParseName('é.lnk').GetLink
+$l.Path = $env:T; $l.Save()''',
+    ], environment: {'D': dir.path, 'F': folder.path, 'T': exe.path});
+    expect(made.exitCode, 0, reason: '${made.stderr}');
+
+    final broken = p.join(dir.path, 'none.lnk');
+    final plain = p.join(dir.path, 'a.lnk');
+    final foreign = p.join(folder.path, 'é.lnk');
+    expect(await FileActions.resolveShortcuts([broken, foreign, plain]), {
+      foreign: exe.path,
+      plain: r'C:\Windows\explorer.exe',
+    });
+  }, skip: Platform.isWindows ? false : 'Windows shortcuts');
 }

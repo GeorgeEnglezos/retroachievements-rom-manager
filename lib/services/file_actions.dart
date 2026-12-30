@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -365,14 +366,27 @@ class FileActions {
       listFile = File(p.join(Directory.systemTemp.path,
           'rarm_lnk_${DateTime.now().microsecondsSinceEpoch}.txt'));
       await listFile.writeAsString(lnkPaths.join('\n'));
+      // UTF-8 both ways, or a path in another alphabet comes back garbled.
+      // WScript.Shell only knows the system's own alphabet (blank or ? for
+      // the rest); Shell.Application reads those but is slower and blind to
+      // some installers' shortcuts, so it only fills the gaps.
       const script = r'''
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ws = New-Object -ComObject WScript.Shell
-Get-Content -LiteralPath $env:RARM_LNK_LIST | ForEach-Object {
-  if ($_ -ne '') { try { $ws.CreateShortcut($_).TargetPath } catch { '' } }
+$sh = New-Object -ComObject Shell.Application
+Get-Content -LiteralPath $env:RARM_LNK_LIST -Encoding UTF8 | ForEach-Object {
+  if ($_ -ne '') {
+    $t = try { $ws.CreateShortcut($_).TargetPath } catch { '' }
+    if (-not $t -or $t.Contains('?')) {
+      $t = try { $sh.NameSpace([IO.Path]::GetDirectoryName($_)).ParseName([IO.Path]::GetFileName($_)).GetLink.Path } catch { '' }
+    }
+    "$t"
+  }
 }''';
       final result = await Process.run(
           'powershell', ['-NoProfile', '-Command', script],
-          environment: {'RARM_LNK_LIST': listFile.path});
+          environment: {'RARM_LNK_LIST': listFile.path},
+          stdoutEncoding: utf8);
       if (result.exitCode != 0) {
         LogService.error('FileActions/resolveShortcuts',
             'exit=${result.exitCode}: ${result.stderr}');

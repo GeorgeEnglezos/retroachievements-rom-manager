@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 class EmulatorKind {
   final String id;
   final String name;
-  final RegExp exePattern; // matched against the exe file name
+  final RegExp exePattern; // matched against the file name, extension removed
   final String? standaloneArgs; // null for RetroArch (core-based, per system)
   final String? fullscreenFlag; // CLI flag for fullscreen, or null if none
 
@@ -25,9 +25,10 @@ class EmulatorCatalog {
     EmulatorKind('retroarch', 'RetroArch',
         RegExp(r'retroarch', caseSensitive: false), null, '-f'),
     // Anchored (unlike the others) because "dolphin" is a common word; covers
-    // both Dolphin.exe and the Qt build DolphinQt.exe. No CLI fullscreen flag.
+    // Dolphin.exe, DolphinQt.exe and Dolphin_Emulator-*.AppImage. No CLI
+    // fullscreen flag.
     EmulatorKind('dolphin', 'Dolphin',
-        RegExp(r'^dolphin(qt)?\.exe$', caseSensitive: false),
+        RegExp(r'^dolphin((qt)?$|[-_ ]emu)', caseSensitive: false),
         '--exec="{file.path}" --batch', null),
     EmulatorKind('pcsx2', 'PCSX2',
         RegExp(r'pcsx2', caseSensitive: false),
@@ -40,36 +41,37 @@ class EmulatorCatalog {
         '"{file.path}" --pause-menu-exit', '--fullscreen'),
     // Standalone emulators for systems RetroArch doesn't cover. Args from
     // Playnite's emulator database (or the emulator's own docs for the newer
-    // forks). Exe patterns anchored, since these names are short and generic.
+    // forks). Exe patterns anchored, since these names are short and generic;
+    // AppImage names go on with a version ("Cemu-2.6-x86_64").
     // Beta: not all launch end to end yet — the connection args are editable.
     EmulatorKind('azahar', 'Azahar', // 3DS (Citra fork)
-        RegExp(r'^azahar\.exe$', caseSensitive: false), '"{file.path}"', null),
+        RegExp(r'^azahar([-_. ]|$)', caseSensitive: false), '"{file.path}"', null),
     EmulatorKind('melonds', 'melonDS', // DS / DSi
-        RegExp(r'^melonds\.exe$', caseSensitive: false), '"{file.path}"', '-f'),
+        RegExp(r'^melonds([-_. ]|$)', caseSensitive: false), '"{file.path}"', '-f'),
     EmulatorKind('cemu', 'Cemu', // Wii U
-        RegExp(r'^cemu.*\.exe$', caseSensitive: false),
+        RegExp(r'^cemu([-_. ]|$)', caseSensitive: false),
         '-g "{file.path}"', '-f'),
     EmulatorKind('ryujinx', 'Ryujinx', // Switch
-        RegExp(r'^ryujinx(\.ava)?\.exe$', caseSensitive: false),
+        RegExp(r'^ryujinx([-_. ]|$)', caseSensitive: false),
         '"{file.path}"', '--fullscreen'),
     // yuzu forks: args read off their own shortcut builder (`-g "<path>"`,
     // `-f` for fullscreen), not the bare positional path.
     EmulatorKind('citron', 'Citron', // Switch (yuzu fork)
-        RegExp(r'^citron\.exe$', caseSensitive: false), '-g "{file.path}"', '-f'),
+        RegExp(r'^citron([-_. ]|$)', caseSensitive: false), '-g "{file.path}"', '-f'),
     EmulatorKind('eden', 'Eden', // Switch (yuzu fork)
-        RegExp(r'^eden\.exe$', caseSensitive: false), '-g "{file.path}"', '-f'),
+        RegExp(r'^eden([-_. ]|$)', caseSensitive: false), '-g "{file.path}"', '-f'),
     EmulatorKind('rpcs3', 'RPCS3', // PS3
-        RegExp(r'^rpcs3.*\.exe$', caseSensitive: false), '"{file.path}"', null),
+        RegExp(r'^rpcs3', caseSensitive: false), '"{file.path}"', null),
     EmulatorKind('shadps4', 'shadPS4', // PS4
-        RegExp(r'^shadps4.*\.exe$', caseSensitive: false),
+        RegExp(r'^shadps4', caseSensitive: false),
         '"{file.path}"', null),
     EmulatorKind('vita3k', 'Vita3K', // PS Vita
-        RegExp(r'^vita3k.*\.exe$', caseSensitive: false), '"{file.path}"', null),
+        RegExp(r'^vita3k', caseSensitive: false), '"{file.path}"', null),
     EmulatorKind('xemu', 'xemu', // Original Xbox
-        RegExp(r'^xemu\.exe$', caseSensitive: false),
+        RegExp(r'^xemu([-_. ]|$)', caseSensitive: false),
         '-dvd_path "{file.path}"', '-full-screen'),
     EmulatorKind('xenia', 'Xenia', // Xbox 360
-        RegExp(r'^xenia.*\.exe$', caseSensitive: false), '"{file.path}"', null),
+        RegExp(r'^xenia', caseSensitive: false), '"{file.path}"', null),
   ];
 
   /// RA console id -> default emulator kind id.
@@ -175,13 +177,68 @@ class EmulatorCatalog {
     return customKindId;
   }
 
+  /// Linux programs without an extension, lower case, matched whole: Flathub
+  /// app ids (Flatpak names its launch scripts after them) and the names
+  /// distributions install. Never by pattern: `dolphin` and `org.kde.dolphin`
+  /// are KDE's file manager.
+  static const _linuxPrograms = {
+    'org.libretro.retroarch': 'retroarch',
+    'org.dolphinemu.dolphin-emu': 'dolphin',
+    'io.github.shiiion.primehack': 'dolphin',
+    'net.pcsx2.pcsx2': 'pcsx2',
+    'org.duckstation.duckstation': 'duckstation',
+    'org.ppsspp.ppsspp': 'ppsspp',
+    'org.azahar_emu.azahar': 'azahar',
+    'net.kuribo64.melonds': 'melonds',
+    'info.cemu.cemu': 'cemu',
+    'app.ryujinx.ryujinx': 'ryujinx',
+    'net.rpcs3.rpcs3': 'rpcs3',
+    'net.shadps4.shadps4': 'shadps4',
+    'app.xemu.xemu': 'xemu',
+    'dev.eden_emu.eden': 'eden',
+    'retroarch': 'retroarch',
+    'dolphin-emu': 'dolphin',
+    'pcsx2': 'pcsx2',
+    'pcsx2-qt': 'pcsx2',
+    'duckstation': 'duckstation',
+    'duckstation-qt': 'duckstation',
+    'ppsspp': 'ppsspp',
+    'ppssppsdl': 'ppsspp',
+    'ppssppqt': 'ppsspp',
+    'azahar': 'azahar',
+    'melonds': 'melonds',
+    'cemu': 'cemu',
+    'ryujinx': 'ryujinx',
+    'citron': 'citron',
+    'eden': 'eden',
+    'rpcs3': 'rpcs3',
+    'shadps4': 'shadps4',
+    'vita3k': 'vita3k',
+    'xemu': 'xemu',
+  };
+
+  /// Words in the names of helpers that sit beside an emulator or install it:
+  /// eden-cli.exe, azahar-room.exe, pcsx2-v2-windows-x64-installer.exe.
+  static const _helperWords = {
+    'cmd', 'cli', 'room', 'headless', 'tool', 'installer', 'setup',
+    'uninstall', 'updater', 'crash', 'dump',
+  };
+
+  static final _programExtension =
+      RegExp(r'\.(exe|appimage|app)$', caseSensitive: false);
+  static final _wordBreak = RegExp(r'[-_. ]+');
+
   /// Best-effort emulator kind id from an exe path; [customKindId] if none match.
   static String detectKind(String exePath) {
-    // Windows-only app: parse with the windows context so backslash paths are
-    // split correctly even when this runs on a non-Windows host (e.g. CI).
+    // Parse with the windows context so backslash paths are split correctly
+    // even on a non-Windows host (e.g. CI); it takes forward slashes too.
     final name = p.windows.basename(exePath);
+    final stem = name.replaceFirst(_programExtension, '');
+    final lower = stem.toLowerCase();
+    if (stem == name) return _linuxPrograms[lower] ?? customKindId;
+    if (lower.split(_wordBreak).any(_helperWords.contains)) return customKindId;
     for (final k in kinds) {
-      if (k.exePattern.hasMatch(name)) return k.id;
+      if (k.exePattern.hasMatch(stem)) return k.id;
     }
     return customKindId;
   }
@@ -193,8 +250,13 @@ class EmulatorCatalog {
     if (kindId == 'retroarch') {
       final core = retroArchCore[consoleId];
       if (core == null) return null;
-      // Windows-only app: cores are `<exeDir>\cores\<core>_libretro.dll`.
-      // Use the windows context so parsing works off-Windows (CI) too.
+      // Elsewhere the cores folder depends on how RetroArch was installed;
+      // given a bare name it looks in the one it is set up with.
+      if (!exePath.toLowerCase().endsWith('.exe')) {
+        return '-L $core "{file.path}"';
+      }
+      // On Windows cores are `<exeDir>\cores\<core>_libretro.dll`. Use the
+      // windows context so parsing works off-Windows (CI) too.
       final dll =
           p.windows.join(p.windows.dirname(exePath), 'cores', '${core}_libretro.dll');
       return '-L "$dll" "{file.path}"';

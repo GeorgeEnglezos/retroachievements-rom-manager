@@ -31,6 +31,51 @@ void main() {
       cases.forEach((path, kind) =>
           expect(EmulatorCatalog.detectKind(path), kind, reason: path));
     });
+    test('matches AppImages, whose names carry a version', () {
+      const cases = {
+        'pcsx2-v2.9.275-linux-appimage-x64-Qt.AppImage': 'pcsx2',
+        'DuckStation-x64.AppImage': 'duckstation',
+        'PPSSPP-v2.0.2-anylinux-x86_64.AppImage': 'ppsspp',
+        'azahar.AppImage': 'azahar',
+        'Cemu-2.6-x86_64.AppImage': 'cemu',
+        'Vita3K-x86_64.AppImage': 'vita3k',
+        'xemu-0.8.141-8-gaebf21894f-x86_64.AppImage': 'xemu',
+        'rpcs3-v0.0.30-1-abcdef12_linux64.AppImage': 'rpcs3',
+        'Dolphin_Emulator-2512-x86_64.AppImage': 'dolphin',
+        'Eden-Linux-v0.0.3-amd64.AppImage': 'eden',
+      };
+      cases.forEach((name, kind) => expect(
+          EmulatorCatalog.detectKind('/home/user/Applications/$name'), kind,
+          reason: name));
+    });
+    test('matches Flatpak ids and Linux program names whole', () {
+      const cases = {
+        'org.libretro.RetroArch': 'retroarch',
+        'org.DolphinEmu.dolphin-emu': 'dolphin',
+        'net.kuribo64.melonDS': 'melonds',
+        'PPSSPPSDL': 'ppsspp',
+        'dolphin-emu': 'dolphin',
+      };
+      cases.forEach((name, kind) => expect(
+          EmulatorCatalog.detectKind('/usr/bin/$name'), kind,
+          reason: name));
+    });
+    test('leaves namesakes and helper programs alone', () {
+      for (final path in [
+        '/usr/bin/dolphin', // KDE's file manager
+        '/var/lib/flatpak/exports/bin/org.kde.dolphin',
+        '/usr/bin/retroarch-cg2glsl',
+        '/home/user/Applications/edenred.AppImage',
+        r'C:\e\citron\citron-cmd.exe',
+        r'C:\e\eden\eden-cli.exe',
+        r'C:\e\azahar\azahar-room.exe',
+        r'C:\e\Dolphin-x64\DolphinTool.exe',
+        r'C:\e\duckstation-windows-x64-installer.exe',
+        r'C:\e\CemuHook.exe',
+      ]) {
+        expect(EmulatorCatalog.detectKind(path), 'custom', reason: path);
+      }
+    });
   });
 
   group('detectKindFromPackage', () {
@@ -90,6 +135,14 @@ void main() {
       final dll =
           p.windows.join(r'C:\RetroArch-Win64', 'cores', 'gambatte_libretro.dll');
       expect(args, '-L "$dll" "{file.path}"');
+    });
+    test('RetroArch gets a bare core name off Windows', () {
+      // It looks that up in its own cores folder, wherever its Flatpak,
+      // AppImage or distribution put it.
+      expect(
+          EmulatorCatalog.defaultArgsFor(4, 'retroarch',
+              '/var/lib/flatpak/exports/bin/org.libretro.RetroArch'),
+          '-L gambatte "{file.path}"');
     });
     test('RetroArch returns null for a console with no core', () {
       expect(EmulatorCatalog.defaultArgsFor(999, 'retroarch', r'C:\r\ra.exe'),

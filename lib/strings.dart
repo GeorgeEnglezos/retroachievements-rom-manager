@@ -1192,13 +1192,33 @@ abstract final class SettingsStrings {
   static const addEmulatorApp = 'Add emulator (pick app)';
   static const addEmulatorExe = 'Add emulator';
   static const scanning = 'Scanning…';
-  static const detectEmulatorApps = 'Detect installed emulators';
-  static const scanEmulatorFolder = 'Scan a folder for emulators';
+  static const detectEmulators = 'Detect installed emulators';
+  static const scanEmulatorFolder = 'Scan a folder';
   static String emulatorAdded(String name) =>
       'Added $name. Connected its default systems below.';
   static const noNewEmulatorApps = 'No new emulator apps found.';
   static const noNewEmulatorsInFolder =
       'No new emulators found in that folder.';
+  static const noNewEmulatorsInstalled =
+      'No new emulators found in the usual places. If you keep one somewhere '
+      'else, scan its folder or add it by hand.';
+  static const foundEmulatorsTitle = 'Found on this PC';
+  static const foundInFolderTitle = 'Found in that folder';
+  static const foundInShortcut = 'Shortcut';
+  static const foundInEmuDeck = 'EmuDeck';
+  static const foundInSteam = 'Steam';
+  static const foundInFlatpak = 'Flatpak';
+  static const foundInAppImage = 'AppImage';
+  static String foundAt(String? source, String path) =>
+      source == null ? path : '$source: $path';
+  static String savedPathGone(String found) =>
+      'Saved path is gone. Found $found';
+  static const savedDriveMissing =
+      'The one you added is on a drive that is not connected. Adding this one '
+      'keeps both.';
+  static const useThisPath = 'Use this path';
+  static const addFound = 'Add';
+  static const dismissFound = 'Dismiss';
   static String emulatorsAdded(Iterable<String> names) =>
       'Added ${names.join(', ')}. '
       'Connected their default systems below.';
