@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'emulator_catalog.dart';
+import 'flatpak_host.dart';
 import 'log_service.dart';
 
 /// Where a found emulator turned up. [folder] covers a plain program folder
@@ -153,7 +154,7 @@ List<EmulatorPlace> linuxEmulatorPlaces(Map<String, String> env) {
 /// The usual places on this computer. Empty on macOS, where programs are .app
 /// folders that RARM can't start yet.
 Future<List<EmulatorPlace>> installedEmulatorPlaces() async {
-  if (Platform.isLinux) return linuxEmulatorPlaces(Platform.environment);
+  if (Platform.isLinux) return linuxEmulatorPlaces(await hostEnvironment());
   if (!Platform.isWindows) return const [];
   final folders = await WindowsFolders.read();
   var libraries = const <String>[];
@@ -183,7 +184,7 @@ enum ExeState { present, missing, driveMissing }
 Future<ExeState> exeState(String exePath) async {
   try {
     const patience = Duration(seconds: 2);
-    if (await File(exePath).exists().timeout(patience)) return ExeState.present;
+    if (await programExists(exePath).timeout(patience)) return ExeState.present;
     final mount = mountOf(exePath);
     if (mount == null) return ExeState.missing;
     // An unmounted Linux folder can stay behind empty.

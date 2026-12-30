@@ -9,6 +9,7 @@ import 'emulator_catalog.dart';
 import 'emulator_places.dart';
 import 'emulator_store.dart';
 import 'file_actions.dart';
+import 'flatpak_host.dart';
 
 /// A program recognised as an emulator, not yet added.
 class FoundEmulator {
@@ -71,7 +72,9 @@ Future<List<FoundEmulator>> searchPlaces(
   for (final place in places) {
     var seen = 0;
     // Nearest folders first, so a limit cuts off the deepest ones.
-    final queue = Queue.of([(Directory(place.path), 0)]);
+    final queue = Queue.of([
+      (Directory(inFlatpak ? sandboxPath(place.path) : place.path), 0),
+    ]);
     walk:
     while (queue.isNotEmpty) {
       final (dir, level) = queue.removeFirst();
@@ -96,13 +99,13 @@ Future<List<FoundEmulator>> searchPlaces(
         // ponytail: a flat file cap per place, so pointing the folder scan at
         // a whole drive still finishes. Raise it if real layouts hit it.
         if (++seen > maxFiles) break walk;
-        final path = entity.path;
+        final path = inFlatpak ? hostPath(entity.path) : entity.path;
         if (p.windows.extension(path).toLowerCase() == '.lnk') {
           shortcuts.add(path);
         } else {
           final kind = emulatorKindAt(path, place);
           // Flatpak and Snap programs are links; a dead one is no program.
-          if (kind == null || (entity is Link && !await File(path).exists())) {
+          if (kind == null || (entity is Link && !await programExists(path))) {
             continue;
           }
           // A program kept among the shortcuts is just a program in a folder.
@@ -164,8 +167,8 @@ String _identity(String path) {
     return p.windows.normalize(p.windows.dirname(path)).toLowerCase();
   }
   try {
-    return File(path).resolveSymbolicLinksSync();
-  } on FileSystemException {
+    return resolveProgram(path);
+  } on IOException {
     return path;
   }
 }

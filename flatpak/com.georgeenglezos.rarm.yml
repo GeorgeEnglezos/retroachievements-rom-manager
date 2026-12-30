@@ -26,6 +26,13 @@ finish-args:
   # is why the manifest is fine for self-distribution but would be rejected by
   # Flathub. File-manager "reveal" and "open URL" go through xdg-desktop-portal.
   - --filesystem=host
+  # Emulators are installed outside the sandbox, so they are looked up and
+  # started with `flatpak-spawn --host`. This lets the app run any program on
+  # the computer.
+  - --talk-name=org.freedesktop.Flatpak
+  # Where Flatpak emulators put their launch scripts; `host` leaves both out.
+  - --filesystem=/var/lib/flatpak:ro
+  - --filesystem=xdg-data/flatpak:ro
 
 modules:
   - name: rarm

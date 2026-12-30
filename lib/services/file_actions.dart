@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'flatpak_host.dart';
 import 'log_service.dart';
 
 /// File-system and shell actions for a single ROM, plus pure URL builders.
@@ -194,6 +195,7 @@ class FileActions {
             'Empty command from template: $template');
         return false;
       }
+      if (inFlatpak) return await startOnHost(tokens.first, tokens.sublist(1));
       // Run from the emulator's folder; many resolve config/cores relative
       // to the working directory.
       final program = tokens.first;
