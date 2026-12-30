@@ -64,6 +64,7 @@ class CouchHome extends StatelessWidget {
 
   Widget _desktop() {
     final heroes = _heroes();
+    final rows = _rows();
     return LayoutBuilder(
       builder: (context, c) {
         final heroSpace = heroes == null ? 0.0 : _heroBlockHeight + _gap;
@@ -85,13 +86,16 @@ class CouchHome extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            for (final (i, r) in _rows().indexed) ...[
+                            for (final (i, r) in rows.indexed) ...[
                               if (i > 0) const SizedBox(height: 18),
                               HomeShelf(
                                 title: r.title,
                                 games: r.games,
                                 store: store,
                                 onOpen: onOpen,
+                                shortestRow: rows
+                                    .map((r) => r.games.length)
+                                    .reduce(math.min),
                               ),
                             ],
                           ],

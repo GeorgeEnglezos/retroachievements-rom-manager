@@ -22,6 +22,10 @@ class HomeShelf extends StatelessWidget {
   final void Function(RomResult rom) onOpen;
   final bool scrolls;
 
+  /// The game count of Home's shortest row. Every row shows that many, so the
+  /// columns line up and all rows end flush (see [columnsFor]).
+  final int? shortestRow;
+
   const HomeShelf({
     super.key,
     required this.title,
@@ -29,13 +33,22 @@ class HomeShelf extends StatelessWidget {
     required this.store,
     required this.onOpen,
     this.scrolls = false,
+    this.shortestRow,
   });
 
   static const double gap = 16;
 
-  /// How many tiles fit [width], at least one.
-  static int tilesFor(double width) =>
-      ((width + gap) / (HomeTile.naturalSize + gap)).floor().clamp(1, 1 << 30);
+  // Tiles grow at most to this; past it a short row leaves its end empty.
+  static const double _maxTile = 140;
+
+  /// How many tiles of [tile] width fit [width], at least one.
+  static int tilesFor(double width, [double tile = HomeTile.naturalSize]) =>
+      ((width + gap) / (tile + gap)).floor().clamp(1, 1 << 30);
+
+  /// The columns every row shares: as many as the [shortest] row has games,
+  /// within what the smallest and largest tile allow.
+  static int columnsFor(double width, int shortest) =>
+      shortest.clamp(tilesFor(width, _maxTile), tilesFor(width));
 
   @override
   Widget build(BuildContext context) {
@@ -48,13 +61,11 @@ class HomeShelf extends StatelessWidget {
         const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, c) {
-            final slots = tilesFor(c.maxWidth);
-            final shown = games.take(slots).toList();
-            // A full row stretches its tiles to end flush with the row (board
-            // Y-01); a short one keeps the natural size.
-            final size = shown.length < slots
-                ? HomeTile.naturalSize
-                : (c.maxWidth - gap * (slots - 1)) / slots;
+            final columns =
+                columnsFor(c.maxWidth, shortestRow ?? games.length);
+            final shown = games.take(columns).toList();
+            // Tiles stretch to end flush with the row (board Y-01).
+            final size = (c.maxWidth - gap * (columns - 1)) / columns;
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

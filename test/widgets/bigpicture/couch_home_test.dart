@@ -14,12 +14,15 @@ RomResult _g(String path, String title) =>
       ..earnedAchievements = 3
       ..achievementCount = 10;
 
-HomeDashboard _dashboard({List<RomResult> row = const []}) => HomeDashboard(
+HomeDashboard _dashboard({
+  List<RomResult> row = const [],
+  List<RomResult> unplayed = const [],
+}) => HomeDashboard(
   spotlight: _g('/a.sfc', 'Alpha'),
   beatSpotlight: _g('/b.sfc', 'Beta'),
   continuePlaying: row,
   closestToMastery: const [],
-  popularUnplayed: const [],
+  popularUnplayed: unplayed,
   stats: DashboardStats.empty,
 );
 
@@ -30,10 +33,13 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Widget app({List<RomResult> row = const []}) => MaterialApp(
+  Widget app({
+    List<RomResult> row = const [],
+    List<RomResult> unplayed = const [],
+  }) => MaterialApp(
     home: Scaffold(
       body: CouchHome(
-        dashboard: _dashboard(row: row),
+        dashboard: _dashboard(row: row, unplayed: unplayed),
         store: PlaylistStore(),
         onOpen: (_) {},
         onPlay: (_) {},
@@ -154,16 +160,40 @@ void main() {
       },
     );
 
-    testWidgets('a row with fewer games than slots keeps natural tiles', (
-      tester,
-    ) async {
-      size(tester, const Size(1210, 900));
-      await tester.pumpWidget(app(row: games.take(2).toList()));
-      await tester.pump();
+    // (games started, games in the unplayed row)
+    for (final (started, unplayed) in [(6, 12), (12, 6), (2, 12), (12, 12)]) {
+      testWidgets('$started started and $unplayed unplayed share the columns', (
+        tester,
+      ) async {
+        size(tester, const Size(1210, 900));
+        await tester.pumpWidget(app(
+          row: games.take(started).toList(),
+          unplayed: games.take(unplayed).toList(),
+        ));
+        await tester.pump();
 
-      expect(tester.getSize(find.byType(HomeTile).first).width,
-          HomeTile.naturalSize);
-    });
+        List<Rect> tiles(int row) => [
+              for (final e in find
+                  .descendant(
+                      of: find.byType(HomeShelf).at(row),
+                      matching: find.byType(HomeTile))
+                  .evaluate())
+                tester.getRect(find.byWidget(e.widget)),
+            ];
+        final (top, bottom) = (tiles(0), tiles(1));
+        if (started > 2) expect(top.length, bottom.length);
+        for (var i = 0; i < top.length; i++) {
+          expect(top[i].left, bottom[i].left);
+          expect(top[i].width, bottom[i].width);
+        }
+        // With only two started games the other row still fills the width.
+        expect(
+          bottom.last.right,
+          moreOrLessEquals(tester.getTopRight(find.byType(HomeShelf).last).dx,
+              epsilon: 0.5),
+        );
+      });
+    }
 
     // Overflow stripes don't show in profile builds, so the test is the
     // guard: the narrowest desktop, the board's window and a maximized one.
