@@ -43,7 +43,6 @@ id  console                     Wikimedia Commons file
 45  Intellivision               File:Intellivision-logo.svg
 46  Vectrex                     File:Vectrex vector logo.svg
 49  PC-FX                       File:PC-FX textlogo.svg
-50  Atari 5200                  File:Atari 5200 logo.svg
 51  Atari 7800                  File:Atari 7800 logo.svg
 53  WonderSwan                  File:WonderSwan logo.svg
 56  Neo Geo CD                  File:NEOGEO CD logo.svg
