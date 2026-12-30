@@ -21,7 +21,7 @@ on:
       platform:
         description: Platform to build
         type: choice
-        options: [all, windows, linux, macos, ios, android]
+        options: [all, windows, linux, macos, android]
         default: all
 
 permissions:
@@ -428,32 +428,35 @@ jobs:
           path: dist/
           retention-days: 7
 
+  # Turned off: there is no iPhone download. To bring it back, uncomment this
+  # job and add ios to the platform options at the top.
+  #
   # iOS compile-only verification. There is no iOS distribution channel here;
   # this proves the raw_hash Apple unity build (rcheevos + libchdr) links for
   # the iOS arch. --no-codesign skips needing signing certificates.
-  ios:
-    needs: check
-    if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'ios'
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get --enforce-lockfile
-
-      - name: Build
-        env:
-          ARGS: ${{ needs.check.outputs.args }}
-        run: flutter build ios --release --no-codesign $ARGS
+  # ios:
+  #   needs: check
+  #   if: github.event_name == 'release' || inputs.platform == 'all' || inputs.platform == 'ios'
+  #   runs-on: macos-latest
+  #   timeout-minutes: 60
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  #       with:
+  #         ref: ${{ inputs.tag }}
+  #         persist-credentials: false
+  #     - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+  #       with:
+  #         channel: stable
+  #         flutter-version: ${{ env.FLUTTER_VERSION }}
+  #         cache: true
+  #
+  #     - name: Install dependencies
+  #       run: flutter pub get --enforce-lockfile
+  #
+  #     - name: Build
+  #       env:
+  #         ARGS: ${{ needs.check.outputs.args }}
+  #       run: flutter build ios --release --no-codesign $ARGS
 
   android:
     needs: check
