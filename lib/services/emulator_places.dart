@@ -106,18 +106,20 @@ List<EmulatorPlace> windowsEmulatorPlaces(
     for (final library in steamLibraries)
       EmulatorPlace(w.join(library, 'steamapps', 'common', 'RetroArch'),
           depth: 0, source: EmulatorSource.steam),
+    for (final path in {
+      env['ProgramFiles'], env['ProgramFiles(x86)'],
+      if (local != null) w.join(local, 'Programs'),
+      roaming,
+    })
+      if (path != null && path.isNotEmpty) EmulatorPlace(path),
     for (final drive in folders.drives)
       for (final name in const [
         'RetroArch', 'RetroArch-Win64', 'Emulators', 'Emulation', 'EmuDeck',
         r'LaunchBox\Emulators',
       ])
         EmulatorPlace(w.join(drive, name)),
-    for (final path in {
-      env['ProgramFiles'], env['ProgramFiles(x86)'],
-      if (local != null) w.join(local, 'Programs'),
-      roaming, local,
-    })
-      if (path != null && path.isNotEmpty) EmulatorPlace(path),
+    // By far the most crowded one.
+    if (local != null) EmulatorPlace(local),
   ];
 }
 

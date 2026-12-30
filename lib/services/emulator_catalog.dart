@@ -192,6 +192,7 @@ class EmulatorCatalog {
     'net.kuribo64.melonds': 'melonds',
     'info.cemu.cemu': 'cemu',
     'app.ryujinx.ryujinx': 'ryujinx',
+    'io.github.ryubing.ryujinx': 'ryujinx',
     'net.rpcs3.rpcs3': 'rpcs3',
     'net.shadps4.shadps4': 'shadps4',
     'app.xemu.xemu': 'xemu',

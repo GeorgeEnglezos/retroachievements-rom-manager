@@ -54,7 +54,8 @@ Future<List<FoundEmulator>> findEmulators(Directory root) =>
     searchPlaces([EmulatorPlace(root.path, depth: null)]);
 
 /// Emulators in [places], best copy of each kind first. Folders that can't be
-/// read are skipped; hitting [timeLimit] or [maxFiles] keeps what was found.
+/// read are skipped; running out of [timeLimit], or of [maxFiles] in one place,
+/// keeps what was found.
 Future<List<FoundEmulator>> searchPlaces(
   List<EmulatorPlace> places, {
   Duration? timeLimit,
@@ -65,12 +66,13 @@ Future<List<FoundEmulator>> searchPlaces(
   final clock = Stopwatch()..start();
   final hits = <FoundEmulator>[];
   final shortcuts = <String>[]; // .lnk paths, resolved in one go at the end
-  var seen = 0;
 
   search:
   for (final place in places) {
+    var seen = 0;
     // Nearest folders first, so a limit cuts off the deepest ones.
     final queue = Queue.of([(Directory(place.path), 0)]);
+    walk:
     while (queue.isNotEmpty) {
       final (dir, level) = queue.removeFirst();
       final List<FileSystemEntity> entries;
@@ -91,9 +93,9 @@ Future<List<FoundEmulator>> searchPlaces(
           }
           continue;
         }
-        // ponytail: a flat file cap, so pointing the folder scan at a whole
-        // drive still finishes. Raise it if real layouts hit it.
-        if (++seen > maxFiles) break search;
+        // ponytail: a flat file cap per place, so pointing the folder scan at
+        // a whole drive still finishes. Raise it if real layouts hit it.
+        if (++seen > maxFiles) break walk;
         final path = entity.path;
         if (p.windows.extension(path).toLowerCase() == '.lnk') {
           shortcuts.add(path);
@@ -139,7 +141,7 @@ List<FoundEmulator> _bestFirst(List<FoundEmulator> hits) {
   };
   int rank(FoundEmulator f) =>
       (f.source == EmulatorSource.shortcut ? 0 : 1000) +
-      (f.exePath.contains('64') ? 0 : 100) +
+      (p.windows.basename(f.exePath).contains('64') ? 0 : 100) +
       p.windows.split(f.exePath).length;
   final sorted = [...hits]..sort((a, b) {
       final byKind = order[a.kindId]!.compareTo(order[b.kindId]!);

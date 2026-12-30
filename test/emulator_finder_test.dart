@@ -66,8 +66,9 @@ void main() {
     });
 
     test('builds side by side are one install, 64-bit preferred', () async {
-      touch('PPSSPP/PPSSPPWindows.exe');
-      touch('PPSSPP/PPSSPPWindows64.exe');
+      // The 64 in the folder says nothing about either build.
+      touch('Win64/PPSSPPWindows.exe');
+      touch('Win64/PPSSPPWindows64.exe');
 
       final found = await findEmulators(root);
 
@@ -101,6 +102,18 @@ void main() {
       touch('programs/xemu/xemu.exe');
 
       final found = await searchPlaces([place('nope'), place('programs')]);
+
+      expect(found, hasLength(1));
+    });
+
+    test('a crowded place does not use up the next one', () async {
+      for (var i = 0; i < 5; i++) {
+        touch('roms/game$i.bin');
+      }
+      touch('programs/xemu/xemu.exe');
+
+      final found = await searchPlaces([place('roms'), place('programs')],
+          maxFiles: 3);
 
       expect(found, hasLength(1));
     });
