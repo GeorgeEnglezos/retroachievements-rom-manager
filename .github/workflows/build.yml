@@ -5,8 +5,12 @@ name: Build Multi-Platform
 # builds that tag and uploads its files to the release as soon as they're ready.
 # Pushing or moving a tag on its own builds nothing.
 # Rebuild: Run workflow with the release's tag and a platform; the new files
-# replace the old ones, without running analyze and tests again. With no tag
-# it's a test build, kept as run artifacts.
+# replace the old ones, without running analyze and tests again. Pick the tag
+# under "Use workflow from" too, or the new files get no proof (see below).
+# With no tag it's a test build, kept as run artifacts.
+# Proof: every file gets a signed record of the commit and run that built it.
+# Anyone can check a download with:
+#   gh attestation verify FILE -R GeorgeEnglezos/retroachievements-rom-manager
 on:
   push:
     branches: [main]
@@ -101,6 +105,8 @@ jobs:
     # build steps never see it.
     permissions:
       contents: write
+      id-token: write # signs the proof
+      attestations: write # stores it
     # A newer build of the same tag cancels this one.
     concurrency:
       group: windows-${{ inputs.tag || github.ref }}
@@ -161,6 +167,13 @@ jobs:
           Move-Item build\windows\x64\runner\Release windows-build
           Compress-Archive windows-build "dist\rarm-windows-$env:LABEL.zip"
 
+      # Records the commit the run started from, so a rebuild started from
+      # another branch than its tag must not get one.
+      - name: Prove which commit built these files
+        if: ${{ !inputs.tag || github.ref == format('refs/tags/{0}', inputs.tag) }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Upload to release
         if: env.TAG
         env:
@@ -182,6 +195,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      id-token: write # signs the proof
+      attestations: write # stores it
     concurrency:
       group: linux-${{ inputs.tag || github.ref }}
       cancel-in-progress: true
@@ -227,6 +242,13 @@ jobs:
           mv artifacts/appimage/rarm-x86_64.AppImage "dist/rarm-$LABEL-x86_64.AppImage"
           mv artifacts/flatpak/rarm-x86_64.flatpak "dist/rarm-$LABEL-x86_64.flatpak"
 
+      # Records the commit the run started from, so a rebuild started from
+      # another branch than its tag must not get one.
+      - name: Prove which commit built these files
+        if: ${{ !inputs.tag || github.ref == format('refs/tags/{0}', inputs.tag) }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Upload to release
         if: env.TAG
         env:
@@ -248,6 +270,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      id-token: write # signs the proof
+      attestations: write # stores it
     concurrency:
       group: macos-${{ inputs.tag || github.ref }}
       cancel-in-progress: true
@@ -414,6 +438,13 @@ jobs:
           mkdir -p dist
           ( cd macos_package && zip -r "../dist/rarm-macos-$LABEL.zip" . )
 
+      # Records the commit the run started from, so a rebuild started from
+      # another branch than its tag must not get one.
+      - name: Prove which commit built these files
+        if: ${{ !inputs.tag || github.ref == format('refs/tags/{0}', inputs.tag) }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Upload to release
         if: env.TAG
         env:
@@ -465,6 +496,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      id-token: write # signs the proof
+      attestations: write # stores it
     concurrency:
       group: android-${{ inputs.tag || github.ref }}
       cancel-in-progress: true
@@ -532,6 +565,13 @@ jobs:
           [[ "$certs" == *"SHA-256 digest: $key"* ]] ||
             { echo "::error::The APK isn't signed with the release key"; exit 1; }
 
+      # Records the commit the run started from, so a rebuild started from
+      # another branch than its tag must not get one.
+      - name: Prove which commit built these files
+        if: ${{ !inputs.tag || github.ref == format('refs/tags/{0}', inputs.tag) }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Upload to release
         if: env.TAG
         env:
