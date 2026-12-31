@@ -339,6 +339,49 @@ class AndroidEmulators {
           'data': '{file.uri}',
           'clearTask': true,
         };
+      // The rest are as ES-DE starts them, not tried on a device yet.
+      case 'pizzaboyc' || 'pizzaboya' || 'pizzaboysc':
+        return {
+          'romPath': romPath,
+          'componentPkg': pkg,
+          'componentClass': '$pkg.MainActivity',
+          'extras': {'rom_uri': '{file.uri}'},
+          'clearTask': true,
+        };
+      case 'yabasanshiro':
+        return {
+          'romPath': romPath,
+          'componentPkg': pkg,
+          'componentClass': 'org.uoyabause.android.Yabause',
+          'action': 'android.intent.action.VIEW',
+          'extras': {'org.uoyabause.android.FileNameUri': '{file.uri}'},
+          'clearTask': true,
+        };
+      case 'linkboy':
+        return {
+          'romPath': romPath,
+          'componentPkg': pkg,
+          'componentClass': '$pkg.EmulatorActivity',
+          'action': 'android.intent.action.VIEW',
+          'data': '{file.uri}',
+        };
+      case 'droidarcadia':
+        return {
+          'romPath': romPath,
+          'componentPkg': pkg,
+          'componentClass': '$pkg.MainActivity',
+          'data': '{file.uri}',
+          'mimeType': 'application/zip',
+        };
+      case 'skyemu':
+        return {
+          'romPath': romPath,
+          'componentPkg': pkg,
+          'componentClass': '$pkg.EnhancedNativeActivity',
+          'action': 'android.intent.action.VIEW',
+          'data': '{file.uri}',
+          'clearTask': true,
+        };
     }
     // Unknown / uncatalogued app: best-effort generic open-file intent.
     return {

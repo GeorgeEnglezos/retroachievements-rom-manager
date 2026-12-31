@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/services/android_emulators.dart';
+import 'package:rarm/services/emulator_catalog.dart';
 
 void main() {
   group('installedApps', () {
@@ -150,6 +151,39 @@ void main() {
       expect(extras['LIBRETRO'],
           contains('snes9x_libretro_android.so'));
       expect(extras.containsKey('CONFIGFILE'), isTrue);
+    });
+
+    test('Pizza Boy, Yaba Sanshiro, Linkboy, DroidArcadia and SkyEmu', () {
+      // Component and where the ROM goes, both fixed by the apps themselves.
+      const cases = {
+        'it.dbtecno.pizzaboygbapro': (
+          'it.dbtecno.pizzaboygbapro.MainActivity',
+          'rom_uri'
+        ),
+        'org.devmiyax.yabasanshioro2': (
+          'org.uoyabause.android.Yabause',
+          'org.uoyabause.android.FileNameUri'
+        ),
+        'com.pixelrespawn.linkboy': (
+          'com.pixelrespawn.linkboy.EmulatorActivity',
+          null
+        ),
+        'com.amigan.droidarcadia': (
+          'com.amigan.droidarcadia.MainActivity',
+          null
+        ),
+        'com.sky.SkyEmu': ('com.sky.SkyEmu.EnhancedNativeActivity', null),
+      };
+      for (final MapEntry(key: pkg, value: (activity, extra))
+          in cases.entries) {
+        final spec = AndroidEmulators.buildLaunchSpec(
+            pkg, EmulatorCatalog.detectKindFromPackage(pkg), 5, '/roms/g.zip');
+        expect(spec['componentClass'], activity, reason: pkg);
+        expect(
+            extra == null ? spec['data'] : (spec['extras'] as Map)[extra],
+            '{file.uri}',
+            reason: pkg);
+      }
     });
 
     test('unknown app falls back to generic open-file intent', () {

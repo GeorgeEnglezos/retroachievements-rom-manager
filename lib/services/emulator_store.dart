@@ -205,13 +205,20 @@ class EmulatorStore {
 
   static Future<void> _autoConnect(Emulator emu) async {
     final conns = await connections();
+    final added = await emulators();
     for (final consoleId in EmulatorCatalog.consolesForKind(emu.kindId)) {
       if (conns.containsKey(consoleId)) continue;
+      // A console an update added has no connection yet. Its usual emulator, if
+      // the user has it, comes before the one being added.
+      final kind = EmulatorCatalog.defaultKind[consoleId];
+      final pick = emu.kindId == kind
+          ? emu
+          : added.where((e) => e.kindId == kind).firstOrNull ?? emu;
       final args =
-          EmulatorCatalog.defaultArgsFor(consoleId, emu.kindId, emu.exePath);
+          EmulatorCatalog.defaultArgsFor(consoleId, pick.kindId, pick.exePath);
       if (args == null) continue;
       conns[consoleId] =
-          EmulatorConnection(emulatorId: emu.id, args: args);
+          EmulatorConnection(emulatorId: pick.id, args: args);
     }
     await _saveConnections(conns);
   }

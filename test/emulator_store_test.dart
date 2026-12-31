@@ -42,6 +42,26 @@ void main() {
     expect((await EmulatorStore.connections())[4]!.emulatorId, 'manual');
   });
 
+  test('a console without a connection goes to its usual emulator, if added',
+      () async {
+    await EmulatorStore.addEmulator(Emulator(
+        id: 'e1', name: 'RetroArch', exePath: r'C:\ra\retroarch.exe',
+        kindId: 'retroarch'));
+    await EmulatorStore.clearConnection(29); // as after an update adds MSX
+    await EmulatorStore.addEmulator(Emulator(
+        id: 'r1', name: 'RALibretro', exePath: r'C:\ral\RALibretro.exe',
+        kindId: 'ralibretro'));
+    final msx = (await EmulatorStore.connections())[29]!;
+    expect(msx.emulatorId, 'e1');
+    expect(msx.args, startsWith('-L '));
+
+    await EmulatorStore.removeEmulator('e1');
+    await EmulatorStore.addEmulator(Emulator(
+        id: 'r1', name: 'RALibretro', exePath: r'C:\ral\RALibretro.exe',
+        kindId: 'ralibretro'));
+    expect((await EmulatorStore.connections())[29]!.emulatorId, 'r1');
+  });
+
   test('removing an emulator drops its connections', () async {
     await EmulatorStore.addEmulator(Emulator(
         id: 'e1', name: 'RetroArch', exePath: r'C:\ra\retroarch.exe',

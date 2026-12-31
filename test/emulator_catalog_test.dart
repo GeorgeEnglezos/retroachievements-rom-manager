@@ -52,6 +52,24 @@ void main() {
         'mame.exe': 'mame',
         'mame0273b_64bit.exe': 'custom',
         'RALibretro.exe': 'ralibretro',
+        'RANes.exe': 'ranes',
+        'RAVisualBoyAdvance-M.exe': 'ravba',
+        'RAProject64.exe': 'raproject64',
+        'RAmeka.exe': 'rameka',
+        'RAppleWin.exe': 'rapplewin',
+        'RAQUASI88.exe': 'raquasi88',
+        'WinArcadia-x64.exe': 'winarcadia',
+        'SkyEmu-v5-Windows.exe': 'skyemu',
+        'Mesen.exe': 'mesen',
+        'ares.exe': 'ares',
+        'Project64.exe': 'project64',
+        'visualboyadvance-m.exe': 'vbam',
+        'sameboy.exe': 'sameboy',
+        'DeSmuME_0.9.13_x64.exe': 'desmume',
+        'Stella.exe': 'stella',
+        'openmsx.exe': 'openmsx',
+        'Play.exe': 'play',
+        'playnite.exe': 'custom',
       };
       for (final MapEntry(key: name, value: kind) in programs.entries) {
         expect(EmulatorCatalog.detectKind('C:\\e\\$name'), kind, reason: name);
@@ -129,6 +147,14 @@ void main() {
         'io.github.azahar_emu.azahar': 'azahar',
         'org.dolphinemu.mmjr': 'dolphin',
         'org.ppsspp.ppssppgold.beta': 'ppsspp',
+        // Free and paid apps, and one family told apart by its suffix.
+        'it.dbtecno.pizzaboy': 'pizzaboyc',
+        'it.dbtecno.pizzaboypro': 'pizzaboyc',
+        'it.dbtecno.pizzaboygba': 'pizzaboya',
+        'it.dbtecno.pizzaboygbapro': 'pizzaboya',
+        'it.dbtecno.pizzaboyscbasic': 'pizzaboysc',
+        'org.devmiyax.yabasanshioro2': 'yabasanshiro',
+        'org.devmiyax.yabasanshioro2.pro': 'yabasanshiro',
       };
       for (final entry in forks.entries) {
         expect(EmulatorCatalog.detectKindFromPackage(entry.key), entry.value,
@@ -206,6 +232,11 @@ void main() {
           '-force_module nes "{file.path}"');
       expect(EmulatorCatalog.defaultArgsFor(2, 'mednafen', 'mednafen.exe'),
           isNull); // no N64
+    });
+    test('ares is told the system', () {
+      expect(EmulatorCatalog.defaultArgsFor(7, 'ares', 'ares.exe'),
+          '--system "Famicom" "{file.path}"');
+      expect(EmulatorCatalog.defaultArgsFor(21, 'ares', 'ares.exe'), isNull);
     });
     test('RALibretro is told the core and the console', () {
       expect(EmulatorCatalog.defaultArgsFor(29, 'ralibretro', 'RALibretro.exe'),

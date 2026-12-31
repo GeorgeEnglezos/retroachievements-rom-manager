@@ -110,7 +110,79 @@ class EmulatorCatalog {
     // Started with a libretro core and RetroAchievements' console id.
     EmulatorKind('ralibretro', 'RALibretro',
         RegExp(r'^ralibretro$', caseSensitive: false), null, null),
+    // The builds RetroAchievements makes for its own achievements.
+    EmulatorKind('ranes', 'RANes', // NES, Famicom Disk System
+        RegExp(r'^ranes([-_. ]|$)', caseSensitive: false), '"{file.path}"', null),
+    // Game Boy, Color, Advance. Its -f leaves the window small, and it remembers
+    // its last mode, so both are set through its own setting.
+    EmulatorKind('ravba', 'RAVBA',
+        RegExp(r'^ra(vba|visualboyadvance)', caseSensitive: false),
+        '"{file.path}"', 'geometry/fullScreen=1',
+        windowedFlag: 'geometry/fullScreen=0'),
+    EmulatorKind('raproject64', 'RAProject64', // N64
+        RegExp(r'^rap(roject)?64$', caseSensitive: false), '"{file.path}"', null),
+    EmulatorKind('rameka', 'RAMeka', // Master System, Game Gear and kin
+        RegExp(r'^rameka', caseSensitive: false), '"{file.path}"', null),
+    EmulatorKind('rapplewin', 'RAppleWin', // Apple II
+        RegExp(r'^rapplewin$', caseSensitive: false), '-d1 "{file.path}"', '-f'),
+    EmulatorKind('raquasi88', 'RAQUASI88', // PC-8000 / 8800
+        RegExp(r'^raquasi88$', caseSensitive: false),
+        '"{file.path}"', '-fullscreen', windowedFlag: '-window'),
+    // Arcadia 2001, Interton VC 4000, Elektor. Remembers its last screen mode.
+    EmulatorKind('winarcadia', 'WinArcadia',
+        RegExp(r'^winarcadia([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', 'FULLSCREEN=ON', windowedFlag: 'FULLSCREEN=OFF'),
+    // Game Boy, Color, Advance, DS. The flag has to come first and has no dash.
+    EmulatorKind('skyemu', 'SkyEmu',
+        RegExp(r'^skyemu([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', 'fullscreen'),
+    // Emulators without achievements.
+    EmulatorKind('mesen', 'Mesen',
+        RegExp(r'^mesen([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', '--fullscreen'),
+    // Started with a system name per console, see [aresSystem].
+    EmulatorKind('ares', 'ares',
+        RegExp(r'^ares([-_. ]|$)', caseSensitive: false), null, '--fullscreen'),
+    EmulatorKind('project64', 'Project64', // N64
+        RegExp(r'^project64$', caseSensitive: false), '"{file.path}"', null),
+    EmulatorKind('vbam', 'VBA-M', // Same program as RAVBA
+        RegExp(r'^visualboyadvance-m', caseSensitive: false),
+        '"{file.path}"', 'geometry/fullScreen=1',
+        windowedFlag: 'geometry/fullScreen=0'),
+    EmulatorKind('sameboy', 'SameBoy', // Game Boy, Color
+        RegExp(r'^sameboy$', caseSensitive: false), '"{file.path}"', '-f'),
+    EmulatorKind('desmume', 'DeSmuME', // DS
+        RegExp(r'^desmume', caseSensitive: false),
+        '"{file.path}"', '--windowed-fullscreen'),
+    EmulatorKind('stella', 'Stella', // Atari 2600
+        RegExp(r'^stella([-_. ]|$)', caseSensitive: false),
+        '"{file.path}"', '-fullscreen 1'),
+    EmulatorKind('openmsx', 'openMSX',
+        RegExp(r'^openmsx$', caseSensitive: false),
+        '"{file.path}"', '-command "set fullscreen on"'),
+    EmulatorKind('play', 'Play!', // PS2
+        RegExp(r'^play!?$', caseSensitive: false),
+        '--disc "{file.path}"', '--fullscreen'),
+    // Android apps, found by package. There is no program to match on a PC.
+    EmulatorKind('pizzaboyc', 'Pizza Boy C', _androidOnly, '"{file.path}"', null),
+    EmulatorKind('pizzaboya', 'Pizza Boy A', _androidOnly, '"{file.path}"', null),
+    EmulatorKind('pizzaboysc', 'Pizza Boy SC', _androidOnly, '"{file.path}"', null),
+    EmulatorKind('yabasanshiro', 'Yaba Sanshiro', _androidOnly, '"{file.path}"', null),
+    EmulatorKind('linkboy', 'Linkboy', _androidOnly, '"{file.path}"', null),
+    EmulatorKind('droidarcadia', 'DroidArcadia', _androidOnly, '"{file.path}"', null),
   ];
+
+  static final _androidOnly = RegExp(r'(?!)'); // matches nothing
+
+  /// Console id -> the name ares has for it.
+  static const Map<int, String> aresSystem = {
+    1: 'Mega Drive', 2: 'Nintendo 64', 3: 'Super Famicom', 4: 'Game Boy',
+    5: 'Game Boy Advance', 6: 'Game Boy Color', 7: 'Famicom', 8: 'PC Engine',
+    9: 'Mega CD', 10: 'Mega 32X', 11: 'Master System', 12: 'PlayStation',
+    14: 'Neo Geo Pocket Color', 15: 'Game Gear', 25: 'Atari 2600', 29: 'MSX2',
+    33: 'SG-1000', 44: 'ColecoVision', 53: 'WonderSwan Color',
+    76: 'PC Engine CD', 81: 'Famicom Disk System',
+  };
 
   /// Console id -> the Mednafen module that runs it.
   static const Map<int, String> mednafenModule = {
@@ -291,6 +363,9 @@ class EmulatorCatalog {
     // 3DS: Lime3DS, and by pattern the rest of the Citra family (Citra MMJ,
     // Azahar). They all ship org.citra.citra_emu.* classes.
     'io.github.lime3ds.android': 'azahar',
+    'com.sky.SkyEmu': 'skyemu',
+    'com.pixelrespawn.linkboy': 'linkboy',
+    'com.amigan.droidarcadia': 'droidarcadia',
   };
 
   /// Substring fallbacks, checked after [androidPackageKind]. Emulators fork
@@ -314,6 +389,13 @@ class EmulatorCatalog {
     'lime3ds': 'azahar',
     'azahar': 'azahar',
     'flycast': 'flycast',
+    // Pizza Boy has a free and a paid app per console family. The Game Boy one
+    // is plain 'pizzaboy', so it comes last.
+    'dbtecno.pizzaboygba': 'pizzaboya',
+    'dbtecno.pizzaboysc': 'pizzaboysc',
+    'dbtecno.pizzaboy': 'pizzaboyc',
+    'yabasanshiro': 'yabasanshiro',
+    'yabasanshioro': 'yabasanshiro', // how version 2 spells it
   };
 
   /// Emulator kind id for an Android [package]; [customKindId] if unknown.
@@ -351,6 +433,13 @@ class EmulatorCatalog {
     'org.flycast.flycast': 'flycast',
     'com.snes9x.snes9x': 'snes9x',
     'org.mamedev.mame': 'mame',
+    'dev.ares.ares': 'ares',
+    'com.vba_m.visualboyadvance-m': 'vbam',
+    'io.github.sameboy.sameboy': 'sameboy',
+    'org.desmume.desmume': 'desmume',
+    'io.github.stella_emu.stella': 'stella',
+    'org.openmsx.openmsx': 'openmsx',
+    'org.purei.play': 'play', // not `play`, which is an audio player
     'retroarch': 'retroarch',
     'dolphin-emu': 'dolphin',
     'pcsx2': 'pcsx2',
@@ -380,6 +469,13 @@ class EmulatorCatalog {
     'snes9x-gtk': 'snes9x',
     'mednafen': 'mednafen',
     'mame': 'mame',
+    'mesen': 'mesen',
+    'ares': 'ares',
+    'visualboyadvance-m': 'vbam',
+    'sameboy': 'sameboy',
+    'desmume': 'desmume',
+    'stella': 'stella',
+    'openmsx': 'openmsx',
   };
 
   /// Words in the names of helpers that sit beside an emulator or install it:
@@ -430,6 +526,10 @@ class EmulatorCatalog {
       final module = mednafenModule[consoleId];
       return module == null ? null : '-force_module $module "{file.path}"';
     }
+    if (kindId == 'ares') {
+      final system = aresSystem[consoleId];
+      return system == null ? null : '--system "$system" "{file.path}"';
+    }
     if (kindId == 'ralibretro') {
       final core = retroArchCore[consoleId];
       return core == null
@@ -458,6 +558,29 @@ class EmulatorCatalog {
       29, 39, 44, 45, 46, 49, 51, 53, 57, 76, 80, 81, //
     },
     'mednafen': mednafenModule.keys.toSet(),
+    'ranes': {7, 81},
+    'ravba': {4, 5, 6},
+    'raproject64': {2},
+    'rameka': {11, 15, 33, 44},
+    'rapplewin': {38},
+    'raquasi88': {47},
+    'winarcadia': {73, 74, 75},
+    'skyemu': {4, 5, 6, 18},
+    'mesen': {3, 4, 5, 6, 7, 8, 11, 15, 53, 76, 81},
+    'ares': aresSystem.keys.toSet(),
+    'project64': {2},
+    'vbam': {4, 5, 6},
+    'sameboy': {4, 6},
+    'desmume': {18},
+    'stella': {25},
+    'openmsx': {29},
+    'play': {21},
+    'pizzaboyc': {4, 6},
+    'pizzaboya': {5},
+    'pizzaboysc': {1, 9, 11, 15},
+    'yabasanshiro': {39},
+    'linkboy': {4, 5, 6},
+    'droidarcadia': {73, 74, 75},
   };
 
   /// Every kind that can run [consoleId], the default first. Drives the
