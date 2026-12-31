@@ -28,6 +28,8 @@ import '../services/playlist_store.dart';
 import 'play_with_dialog.dart';
 import 'playlist_picker.dart';
 import 'set_emulator_dialog.dart';
+import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import 'ui/ui_focusable.dart';
 import '../theme/ui_tokens.dart';
 
@@ -579,23 +581,20 @@ class RomActions {
     final messenger = ScaffoldMessenger.of(context);
     final open = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(GameActionStrings.whyUnsupported),
-        content: const Text(GameActionStrings.whyUnsupportedBody),
+      builder: (ctx) => UiDialog(
+        title: GameActionStrings.whyUnsupported,
         actions: [
-          UiFocusZoom(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text(GameActionStrings.close),
-            ),
+          UiButton(
+            label: GameActionStrings.close,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(ctx, false),
           ),
-          UiFocusZoom(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text(GameActionStrings.openSupportedList),
-            ),
+          UiButton(
+            label: GameActionStrings.openSupportedList,
+            onPressed: () => Navigator.pop(ctx, true),
           ),
         ],
+        child: const Text(GameActionStrings.whyUnsupportedBody),
       ),
     );
     if (open != true) return;

@@ -43,31 +43,26 @@ class _NewPlaylistDialogState extends State<_NewPlaylistDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(PlaylistStrings.newPlaylistTitle),
-      content: UiFocusZoom(
-        child: TextField(
-          controller: _controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: PlaylistStrings.playlistNameHint,
-          ),
-        ),
-      ),
+    return UiDialog(
+      title: PlaylistStrings.newPlaylistTitle,
       actions: [
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text(PlaylistStrings.cancel),
-          ),
+        UiButton(
+          label: PlaylistStrings.cancel,
+          variant: UiButtonVariant.secondary,
+          onPressed: () => Navigator.pop(context),
         ),
-        UiFocusZoom(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context, _controller.text.trim()),
-            child: const Text(PlaylistStrings.create),
-          ),
+        UiButton(
+          label: PlaylistStrings.create,
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
         ),
       ],
+      child: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          hintText: PlaylistStrings.playlistNameHint,
+        ),
+      ),
     );
   }
 }

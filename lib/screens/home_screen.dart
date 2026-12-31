@@ -51,6 +51,7 @@ import '../widgets/library_tiles.dart';
 import '../widgets/page_header.dart';
 import '../widgets/phone_header.dart';
 import '../widgets/ui/ui_button.dart';
+import '../widgets/ui/ui_dialog.dart';
 import '../widgets/ui/ui_dropdown.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/require_credentials.dart';
@@ -749,24 +750,21 @@ class _HomeScreenState extends State<HomeScreen> {
     // folder from here, and this delete can't be undone.
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(LibraryStrings.removeMissingTitle(missing.length)),
-        content: Text(LibraryStrings.removeMissingBody(missing)),
+      builder: (ctx) => UiDialog(
+        title: LibraryStrings.removeMissingTitle(missing.length),
         actions: [
-          UiFocusZoom(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text(LibraryStrings.cancelButton),
-            ),
+          UiButton(
+            label: LibraryStrings.cancelButton,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(ctx, false),
           ),
-          UiFocusZoom(
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text(LibraryStrings.removeButton),
-            ),
+          UiButton(
+            label: LibraryStrings.removeButton,
+            variant: UiButtonVariant.danger,
+            onPressed: () => Navigator.pop(ctx, true),
           ),
         ],
+        child: Text(LibraryStrings.removeMissingBody(missing)),
       ),
     );
     if (ok != true) return;
@@ -1691,25 +1689,20 @@ class _HomeScreenState extends State<HomeScreen> {
       final controller = TextEditingController(text: pl.name);
       final name = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text(LibraryStrings.renamePlaylistTitle),
-          content: UiFocusZoom(
-            child: TextField(controller: controller, autofocus: true),
-          ),
+        builder: (ctx) => UiDialog(
+          title: LibraryStrings.renamePlaylistTitle,
           actions: [
-            UiFocusZoom(
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text(LibraryStrings.cancelButton),
-              ),
+            UiButton(
+              label: LibraryStrings.cancelButton,
+              variant: UiButtonVariant.secondary,
+              onPressed: () => Navigator.pop(ctx),
             ),
-            UiFocusZoom(
-              child: TextButton(
-                onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-                child: const Text(LibraryStrings.saveButton),
-              ),
+            UiButton(
+              label: LibraryStrings.saveButton,
+              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
             ),
           ],
+          child: TextField(controller: controller, autofocus: true),
         ),
       );
       controller.dispose();

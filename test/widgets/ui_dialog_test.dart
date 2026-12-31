@@ -66,10 +66,10 @@ void main() {
         ),
       ),
     );
-    // Lined up under the close button, not left-aligned under the title.
-    final close = tester.getRect(find.byTooltip('Close'));
+    // Lined up under the 18px cross, not left-aligned under the title.
+    final close = tester.getRect(find.byIcon(Icons.close));
     final last = tester.getRect(find.text('Restore'));
-    expect((close.right - last.right).abs(), lessThan(8));
+    expect(close.center.dx + 18 / 2, moreOrLessEquals(last.right));
     expect(tester.getRect(find.text('Cancel')).right, lessThan(last.left));
   });
 }
