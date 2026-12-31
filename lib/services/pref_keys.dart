@@ -32,6 +32,11 @@ abstract final class PrefKeys {
   // update_check.dart). The banner stays hidden until something newer ships.
   static const skippedRelease = 'skipped_release';
 
+  // Android RetroArch core picked per console, JSON, and the consoles whose
+  // core the user said works (both owned by retroarch_cores.dart).
+  static const retroArchCores = 'retroarch_cores';
+  static const retroArchCoresWorking = 'retroarch_cores_working';
+
   // Screen-level view preferences.
   static const homeSort = 'home_sort';
   static const homeCombineSystems = 'home_combine_systems';

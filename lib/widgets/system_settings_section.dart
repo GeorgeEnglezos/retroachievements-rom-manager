@@ -10,6 +10,7 @@ import '../services/emulator_catalog.dart';
 import '../services/emulator_store.dart';
 import '../services/library.dart';
 import '../services/library_folder.dart';
+import '../services/retroarch_cores.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
 import '../strings.dart';
@@ -52,6 +53,9 @@ class _SystemsData {
   final List<Emulator> emulators;
   final Map<int, EmulatorConnection> connections;
 
+  /// The RetroArch core each console launches with. Android only, else empty.
+  final Map<int, String> cores;
+
   /// Console ids claimed by more than one folder. Those folders share a single
   /// emulator connection, which the card says out loud.
   final Set<int> sharedConsoleIds;
@@ -60,6 +64,7 @@ class _SystemsData {
     this.rows,
     this.emulators,
     this.connections,
+    this.cores,
     this.sharedConsoleIds,
   );
 }
@@ -69,8 +74,9 @@ class _SystemsData {
 /// Settings, so it cannot drift out of step with a second one.
 class SystemSettingsSection extends StatefulWidget {
   final Library? library; // injectable for tests
+  final bool? android; // injectable for tests, null = this device
 
-  const SystemSettingsSection({super.key, this.library});
+  const SystemSettingsSection({super.key, this.library, this.android});
 
   @override
   State<SystemSettingsSection> createState() => _SystemSettingsSectionState();
@@ -136,6 +142,10 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
       await EmulatorStore.emulators(),
       await EmulatorStore.connections(),
       {
+        if (widget.android ?? Platform.isAndroid)
+          for (final id in counts.keys) id: ?await RetroArchCores.coreFor(id),
+      },
+      {
         for (final e in counts.entries)
           if (e.value > 1) e.key,
       },
@@ -160,6 +170,11 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
           '"{file.path}"';
       await EmulatorStore.setConnection(consoleId, emulatorId, args);
     }
+    await _refresh();
+  }
+
+  Future<void> _setCore(int consoleId, String core) async {
+    await RetroArchCores.choose(consoleId, core);
     await _refresh();
   }
 
@@ -212,6 +227,8 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
                       connection: row.consoleId == null
                           ? null
                           : data.connections[row.consoleId],
+                      core: data.cores[row.consoleId],
+                      onCoreChanged: (v) => _setCore(row.consoleId!, v),
                       shared: data.sharedConsoleIds.contains(row.consoleId),
                       consoleItems: _consoleItems,
                       onConsoleChanged: (v) => _setConsole(row.folder, v),
@@ -279,6 +296,10 @@ class _SystemCard extends StatelessWidget {
   final _SystemRow row;
   final List<Emulator> emulators;
   final EmulatorConnection? connection;
+
+  /// The RetroArch core in use, or null where there is none to pick.
+  final String? core;
+  final ValueChanged<String> onCoreChanged;
   final bool shared;
   final List<MapEntry<int, String>> consoleItems;
   final ValueChanged<int?> onConsoleChanged;
@@ -289,11 +310,16 @@ class _SystemCard extends StatelessWidget {
     required this.row,
     required this.emulators,
     required this.connection,
+    required this.core,
+    required this.onCoreChanged,
     required this.shared,
     required this.consoleItems,
     required this.onConsoleChanged,
     required this.onEmulatorChanged,
   });
+
+  bool get _usesRetroArch => emulators.any(
+      (e) => e.id == connection?.emulatorId && e.kindId == 'retroarch');
 
   String get _detectedLabel => row.detected == null
       ? SettingsStrings.consoleNotRecognised
@@ -428,6 +454,38 @@ class _SystemCard extends StatelessWidget {
               ),
             ),
           ),
+          if (core != null && _usesRetroArch) ...[
+            const SizedBox(height: 8),
+            _LabelledField(
+              label: SettingsStrings.coreLabel,
+              child: _Box(
+                child: UiFocusZoom(
+                  child: DropdownButton<String>(
+                    key: Key('core-${row.folder}'),
+                    isExpanded: true,
+                    value: core,
+                    onChanged: (v) => onCoreChanged(v!),
+                    items: [
+                      for (final c
+                          in EmulatorCatalog.androidCoresFor(consoleId!))
+                        DropdownMenuItem<String>(
+                          value: c,
+                          child: UiFocusZoom(
+                            child: Text(
+                              EmulatorCatalog.coreName(c),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _LabelledField(
+              child: Text(SettingsStrings.coreNote, style: note),
+            ),
+          ],
           // Args are desktop-only; Android launches via intent.
           if (!Platform.isAndroid) ...[
             const SizedBox(height: 8),

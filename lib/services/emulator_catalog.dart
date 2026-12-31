@@ -161,6 +161,90 @@ class EmulatorCatalog {
     81: 'fceumm',
   };
 
+  /// Android's default core where its build is not named like [retroArchCore].
+  static const _androidCore = {2: 'mupen64plus_next_gles3'};
+
+  static const _gameBoyCores = ['sameboy', 'gearboy', 'mgba'];
+  static const _pcEngineCores = ['mednafen_pce_fast', 'geargrafx'];
+
+  /// RA console id -> the other cores RetroArch offers for it on Android.
+  static const Map<int, List<String>> _otherAndroidCores = {
+    1: ['picodrive', 'genesis_plus_gx_wide', 'blastem'],
+    2: ['mupen64plus_next_gles2', 'parallel_n64'],
+    3: [
+      'snes9x2010', 'snes9x2005', 'snes9x2002', 'bsnes',
+      'bsnes2014_accuracy', 'bsnes2014_balanced', 'bsnes2014_performance', //
+    ],
+    4: _gameBoyCores, 6: _gameBoyCores,
+    5: ['gpsp', 'vbam', 'vba_next', 'mednafen_gba'],
+    7: ['mesen', 'nestopia', 'quicknes'],
+    8: _pcEngineCores, 76: _pcEngineCores,
+    9: ['picodrive'],
+    11: ['picodrive', 'gearsystem', 'smsplus'],
+    12: ['pcsx_rearmed', 'mednafen_psx_hw', 'mednafen_psx'],
+    13: ['mednafen_lynx', 'gearlynx'],
+    14: ['race'],
+    15: ['gearsystem', 'smsplus'],
+    18: ['melondsds', 'desmume'],
+    25: ['stella2014'],
+    27: [
+      'mame2003_plus', 'mame2003', 'mame2010', 'mame2016', 'mame', //
+    ],
+    29: ['fmsx'],
+    33: ['gearsystem', 'bluemsx'],
+    39: ['yabasanshiro', 'yabause'],
+    44: ['bluemsx', 'jollycv'],
+    81: ['mesen', 'nestopia'],
+  };
+
+  /// RetroArch cores that run [consoleId] on Android, RARM's default first.
+  /// Empty when RetroArch has none.
+  static List<String> androidCoresFor(int consoleId) {
+    final core = _androidCore[consoleId] ?? retroArchCore[consoleId];
+    return [?core, ...?_otherAndroidCores[consoleId]];
+  }
+
+  /// [core] as RetroArch's own core list spells it.
+  static String coreName(String core) => _coreNames[core] ?? core;
+
+  static const _coreNames = {
+    'amiarcadia': 'AmiArcadia', 'applewin': 'AppleWin', 'ardens': 'Ardens',
+    'blastem': 'BlastEm', 'bluemsx': 'blueMSX', 'bsnes': 'bsnes',
+    'bsnes2014_accuracy': 'bsnes 2014 Accuracy',
+    'bsnes2014_balanced': 'bsnes 2014 Balanced',
+    'bsnes2014_performance': 'bsnes 2014 Performance',
+    'cap32': 'Caprice32', 'desmume': 'DeSmuME', 'fbneo': 'FinalBurn Neo',
+    'fceumm': 'FCEUmm', 'flycast': 'Flycast', 'fmsx': 'fMSX',
+    'freechaf': 'FreeChaF', 'freeintv': 'FreeIntv', 'gambatte': 'Gambatte',
+    'gearboy': 'Gearboy', 'gearcoleco': 'Gearcoleco',
+    'geargrafx': 'Geargrafx', 'gearlynx': 'Gearlynx',
+    'gearsystem': 'Gearsystem', 'genesis_plus_gx': 'Genesis Plus GX',
+    'genesis_plus_gx_wide': 'Genesis Plus GX Wide', 'gpsp': 'gpSP',
+    'handy': 'Handy', 'jollycv': 'JollyCV', 'mame': 'MAME',
+    'mame2003': 'MAME 2003', 'mame2003_plus': 'MAME 2003-Plus',
+    'mame2010': 'MAME 2010', 'mame2016': 'MAME 2016',
+    'mednafen_gba': 'Beetle GBA', 'mednafen_lynx': 'Beetle Lynx',
+    'mednafen_ngp': 'Beetle NeoPop', 'mednafen_pce': 'Beetle PCE',
+    'mednafen_pce_fast': 'Beetle PCE Fast', 'mednafen_pcfx': 'Beetle PC-FX',
+    'mednafen_psx': 'Beetle PSX', 'mednafen_psx_hw': 'Beetle PSX HW',
+    'mednafen_saturn': 'Beetle Saturn', 'mednafen_vb': 'Beetle VB',
+    'mednafen_wswan': 'Beetle Cygne', 'melonds': 'melonDS',
+    'melondsds': 'melonDS DS', 'mesen': 'Mesen', 'mgba': 'mGBA',
+    'mupen64plus_next_gles2': 'Mupen64Plus-Next GLES2',
+    'mupen64plus_next_gles3': 'Mupen64Plus-Next GLES3', 'neocd': 'NeoCD',
+    'nestopia': 'Nestopia', 'o2em': 'O2EM', 'opera': 'Opera',
+    'parallel_n64': 'ParaLLEl N64', 'pcsx_rearmed': 'PCSX ReARMed',
+    'picodrive': 'PicoDrive', 'pokemini': 'PokeMini', 'potator': 'Potator',
+    'prosystem': 'ProSystem', 'quasi88': 'QUASI88', 'quicknes': 'QuickNES',
+    'race': 'RACE', 'sameboy': 'SameBoy', 'sameduck': 'SameDuck',
+    'smsplus': 'SMS Plus GX', 'snes9x': 'Snes9x', 'snes9x2002': 'Snes9x 2002',
+    'snes9x2005': 'Snes9x 2005', 'snes9x2010': 'Snes9x 2010',
+    'stella': 'Stella', 'stella2014': 'Stella 2014',
+    'swanstation': 'SwanStation', 'uzem': 'Uzem', 'vba_next': 'VBA Next',
+    'vbam': 'VBA-M', 'vecx': 'vecx', 'virtualjaguar': 'Virtual Jaguar',
+    'wasm4': 'WASM-4', 'yabasanshiro': 'YabaSanshiro', 'yabause': 'Yabause',
+  };
+
   /// The CLI flag that makes the [kindId] at [exePath] start fullscreen, or in
   /// a window when not [fullscreen]. Null when it has none (Dolphin, custom).
   static String? screenFlag(String kindId, String exePath,

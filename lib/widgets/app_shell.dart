@@ -6,6 +6,8 @@ import '../services/android_emulators.dart';
 import '../services/app_mode.dart';
 import '../services/library.dart';
 import '../services/play_view.dart';
+import '../services/retroarch_cores.dart';
+import '../services/settings_bus.dart';
 import '../services/side_menu.dart';
 import '../screens/cull_screen.dart';
 import '../screens/dashboard_screen.dart';
@@ -17,6 +19,7 @@ import '../screens/setup_wizard.dart';
 import '../screens/storage_screen.dart';
 import '../services/update_check.dart';
 import '../theme/ui_tokens.dart';
+import 'core_check_sheet.dart';
 import 'side_menu.dart';
 import 'update_banner.dart';
 import 'ui/ui_focusable.dart';
@@ -156,25 +159,73 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Tapping a shortcut brings the (singleTop) app to the foreground → resumed.
-    if (state == AppLifecycleState.resumed) _drainPendingShortcut();
+    if (state == AppLifecycleState.resumed) _onResumed();
+  }
+
+  Future<void> _onResumed() async {
+    if (await _drainPendingShortcut()) return;
+    final launch = AndroidEmulators.takeUntriedCoreLaunch();
+    if (launch == null || !mounted) return;
+    final answer = await showCoreCheckSheet(context, launch);
+    switch (answer) {
+      case CoreWorked():
+        await RetroArchCores.markWorking(launch.consoleId);
+      case RetryWithCore(:final core):
+        await RetroArchCores.choose(launch.consoleId, core);
+        publishSettingsChange();
+        await _launch(
+          package: launch.package,
+          kindId: 'retroarch',
+          consoleId: launch.consoleId,
+          romPath: launch.romPath,
+          subject: launch.romPath,
+          logContext: 'AppShell/retryCore',
+          failed: ShellStrings.retryFailed,
+        );
+      case null:
+        break;
+    }
   }
 
   // Fires a ROM launch parked by a home-screen shortcut, reusing the normal
   // per-emulator launch path. No-op when nothing is pending.
-  Future<void> _drainPendingShortcut() async {
+  // Returns whether there was one.
+  Future<bool> _drainPendingShortcut() async {
     final pending = await AndroidEmulators.takePendingShortcut();
-    if (pending == null) return;
-    final err = await AndroidEmulators.launchRomLogged(
+    if (pending == null) return false;
+    await _launch(
       package: pending.package,
       kindId: pending.kindId,
       consoleId: pending.consoleId,
       romPath: pending.romPath,
       subject: 'shortcut ${pending.romPath}',
       logContext: 'AppShell/shortcut',
+      failed: ShellStrings.shortcutLaunchFailed,
+    );
+    return true;
+  }
+
+  // Launches a game from the shell itself, with a snackbar when it fails.
+  Future<void> _launch({
+    required String package,
+    required String kindId,
+    required int consoleId,
+    required String romPath,
+    required String subject,
+    required String logContext,
+    required String Function(String err) failed,
+  }) async {
+    final err = await AndroidEmulators.launchRomLogged(
+      package: package,
+      kindId: kindId,
+      consoleId: consoleId,
+      romPath: romPath,
+      subject: subject,
+      logContext: logContext,
     );
     if (err != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ShellStrings.shortcutLaunchFailed(err))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failed(err))));
     }
   }
 

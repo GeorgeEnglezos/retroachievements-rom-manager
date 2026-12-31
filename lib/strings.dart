@@ -47,7 +47,19 @@ abstract final class ShellStrings {
   static const navMore = 'More';
   static String shortcutLaunchFailed(String err) =>
       "Couldn't launch shortcut: $err";
+  static String retryFailed(String err) => "Couldn't start the game: $err";
   static const author = 'by George Englezos';
+
+  // -- Did the game start? (RetroArch core on Android)
+  static const didItStartTitle = 'Did the game start?';
+  static String coreMissing(String core) =>
+      'A black screen usually means the $core core is not installed in '
+      'RetroArch.';
+  static const tryAnotherCore = 'Try another one:';
+  static const installCore =
+      'To install it, open RetroArch, then Load Core, Download a Core.';
+  static const itWorked = 'It worked';
+  static const tryAgain = 'Try again';
 
   // -- Side menu
   static const groupPlay = 'Play';
@@ -1277,6 +1289,9 @@ abstract final class SettingsStrings {
   static const noEmulatorsAdded =
       'None yet. Add one under Emulators.';
   static const emulatorNotSet = 'Not set';
+  static const coreLabel = 'RetroArch core';
+  static const coreNote =
+      'Black screen? Pick a core you have installed in RetroArch.';
   static const sharedConsole = 'Shared with the other folders on this console.';
   static const argumentsLabel = 'Arguments ({file.path} is the ROM)';
   static const argumentsRowLabel = 'Arguments';

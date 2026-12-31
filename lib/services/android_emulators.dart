@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import 'emulator_catalog.dart';
 import 'log_service.dart';
+import 'retroarch_cores.dart';
 
 /// A ROM launch parked because the app was opened by tapping a home-screen
 /// shortcut. Drained once by [AndroidEmulators.takePendingShortcut].
@@ -16,6 +18,21 @@ class PendingShortcut {
     required this.kindId,
     required this.consoleId,
     required this.romPath,
+  });
+}
+
+/// A game opened in RetroArch with a core nobody has confirmed yet.
+class UntriedCoreLaunch {
+  final String package;
+  final int consoleId;
+  final String romPath;
+  final String core;
+
+  const UntriedCoreLaunch({
+    required this.package,
+    required this.consoleId,
+    required this.romPath,
+    required this.core,
   });
 }
 
@@ -35,6 +52,20 @@ class AndroidEmulators {
   AndroidEmulators._();
 
   static const _channel = MethodChannel('rarm/emulators');
+
+  static UntriedCoreLaunch? _untried;
+
+  // The last untried launch as RetroArch received it. Unlike [_untried] it
+  // stays after being handed out: RetroArch may still hang on it.
+  static ({int consoleId, String core, String rom})? _mayHang;
+
+  /// The last launch whose core is unconfirmed, handed out once: the shell asks
+  /// whether the game started when the user comes back.
+  static UntriedCoreLaunch? takeUntriedCoreLaunch() {
+    final launch = _untried;
+    _untried = null;
+    return launch;
+  }
 
   /// Launchable apps on the device, known emulators first. Empty on failure.
   static Future<List<InstalledApp>> installedApps() async {
@@ -71,9 +102,37 @@ class AndroidEmulators {
     required String kindId,
     required int consoleId,
     required String romPath,
-  }) async =>
-      _channel.invokeMethod<String>(
-          'launchRom', buildLaunchSpec(package, kindId, consoleId, romPath));
+  }) async {
+    final core =
+        kindId == 'retroarch' ? await RetroArchCores.coreFor(consoleId) : null;
+    final untried = core != null && !await RetroArchCores.isWorking(consoleId);
+    final spec =
+        buildLaunchSpec(package, kindId, consoleId, romPath, core: core);
+    var rom = romPath;
+    final hung = _mayHang;
+    if (core != null &&
+        hung != null &&
+        !await RetroArchCores.isWorking(hung.consoleId)) {
+      // A RetroArch that failed to load its core hangs when its task is
+      // cleared. Given other content by a plain start it exits and Android
+      // restarts it with that. Working games keep the clearing start, which
+      // lets RetroArch write their saves first.
+      spec['clearTask'] = false;
+      if (hung.rom == rom && hung.core == core) {
+        // The same file, spelled so that RetroArch sees other content.
+        rom = '${p.posix.dirname(romPath)}/./${p.posix.basename(romPath)}';
+        (spec['extras'] as Map<String, String>)['ROM'] = rom;
+      }
+    }
+    final err = await _channel.invokeMethod<String>('launchRom', spec);
+    _untried = null;
+    if (untried && err == null) {
+      _mayHang = (consoleId: consoleId, core: core, rom: rom);
+      _untried = UntriedCoreLaunch(
+          package: package, consoleId: consoleId, romPath: romPath, core: core);
+    }
+    return err;
+  }
 
   /// [launchRom] with both ends logged under [logContext]. [subject] names what
   /// is being launched in the log lines. Returns what [launchRom] returns, so
@@ -143,8 +202,10 @@ class AndroidEmulators {
   /// PS2/DS emulators share a kind but need different intents (verified against
   /// ES-DE's Android es_systems.xml). Detecting by package also fixes emulators
   /// added before they were catalogued (their stored kindId is 'custom').
+  /// [core] is the RetroArch core to load, only used for that kind.
   static Map<String, dynamic> buildLaunchSpec(
-      String pkg, String kindId, int consoleId, String romPath) {
+      String pkg, String kindId, int consoleId, String romPath,
+      {String? core}) {
     // melonDS family (standalone DS): official, .dev and melonDualDS forks all
     // share one activity/action/extra, only the package differs.
     if (pkg.startsWith('me.magnum.melonds') || pkg == 'me.magnum.melondualds') {
@@ -190,7 +251,6 @@ class AndroidEmulators {
     }
     switch (kindId) {
       case 'retroarch':
-        final core = EmulatorCatalog.retroArchCore[consoleId];
         if (core != null) {
           return {
             'romPath': romPath,

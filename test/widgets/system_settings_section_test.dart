@@ -8,6 +8,7 @@ import 'package:rarm/models/system_data.dart';
 import 'package:rarm/services/emulator_store.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/pref_keys.dart';
+import 'package:rarm/services/retroarch_cores.dart';
 import 'package:rarm/services/scan_settings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
@@ -58,10 +59,10 @@ void main() {
     dataDir.deleteSync(recursive: true);
   });
 
-  Widget host() => MaterialApp(
+  Widget host({bool? android}) => MaterialApp(
     theme: uiTheme(UiTokens.standard),
     home: Scaffold(
-      body: SingleChildScrollView(child: SystemSettingsSection(library: lib)),
+      body: SingleChildScrollView(child: SystemSettingsSection(library: lib, android: android)),
     ),
   );
 
@@ -69,12 +70,12 @@ void main() {
   // on the real event loop; outside runAsync the load never finishes. Poll
   // rather than sleeping a fixed span, which races a loaded CI box.
   Future<void> pumpUntilLoaded(WidgetTester tester,
-      {double width = 900}) async {
+      {double width = 900, bool? android}) async {
     tester.view.physicalSize = Size(width, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
-      await tester.pumpWidget(host());
+      await tester.pumpWidget(host(android: android));
       final deadline = DateTime.now().add(const Duration(seconds: 5));
       while (find.text('snes').evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) fail('system cards never loaded');
@@ -145,6 +146,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await ScanSettings.consoleIdForFolder('snes'), 2);
+  });
+
+  testWidgets('RetroArch on Android gets a core picker per system', (
+    tester,
+  ) async {
+    await EmulatorStore.addEmulator(
+      Emulator(
+        id: 'ra',
+        name: 'RetroArch',
+        exePath: 'com.retroarch',
+        kindId: 'retroarch',
+      ),
+    );
+    await pumpUntilLoaded(tester, width: 400, android: true);
+
+    // snes only: ps3 has no RetroArch core.
+    expect(find.text('RetroArch core'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('core-snes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Snes9x 2010').last);
+    await tester.pumpAndSettle();
+    expect(await RetroArchCores.coreFor(3), 'snes9x2010');
+
+    await EmulatorStore.clearConnection(3);
+    await tester.pumpWidget(const SizedBox());
+    await pumpUntilLoaded(tester, width: 400, android: true);
+    expect(find.text('RetroArch core'), findsNothing);
+  });
+
+  testWidgets('no core picker off Android', (tester) async {
+    await EmulatorStore.addEmulator(
+      Emulator(
+        id: 'ra',
+        name: 'RetroArch',
+        exePath: p.join('C:', 'emus', 'retroarch.exe'),
+        kindId: 'retroarch',
+      ),
+    );
+    await pumpUntilLoaded(tester, android: false);
+    expect(find.text('RetroArch core'), findsNothing);
   });
 
   // From 1100 wide the emulators sit in a column beside the system cards.

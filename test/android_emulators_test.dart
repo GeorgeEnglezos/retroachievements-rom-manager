@@ -143,7 +143,8 @@ void main() {
 
     test('RetroArch known console gets ROM/LIBRETRO/CONFIGFILE extras', () {
       final spec = AndroidEmulators.buildLaunchSpec(
-          'com.retroarch.aarch64', 'retroarch', 3, '/roms/game.sfc');
+          'com.retroarch.aarch64', 'retroarch', 3, '/roms/game.sfc',
+          core: 'snes9x');
       final extras = spec['extras'] as Map;
       expect(extras['ROM'], '{file.path}');
       expect(extras['LIBRETRO'],
