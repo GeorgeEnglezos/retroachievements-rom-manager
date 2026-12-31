@@ -583,6 +583,7 @@ class _RomListViewState extends State<RomListView> {
     onDismissDuplicate: _dismissDupCb(r),
     onPlaylistChanged: widget.onPlaylistChanged,
     groupPaths: r.groupPaths,
+    onDetail: r.groupPaths == null ? null : r.onTap,
   );
 
   Widget _tile(RomRow r, {Widget? leading}) => RomRowTile(

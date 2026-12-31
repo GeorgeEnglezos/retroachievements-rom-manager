@@ -15,7 +15,7 @@ import '../library.dart';
 import '../log_service.dart';
 import '../rom_name.dart';
 import '../scan_run.dart';
-import '../switch_grouping.dart';
+import '../title_parts.dart';
 import 'art_choices.dart';
 import 'artwork_site.dart';
 import 'rom_path_key.dart';
@@ -303,8 +303,8 @@ class ArtworkDownloads {
   /// called: a hack is often named after its original.
   static List<({String title, List<DiscGroup> groups})> _families(
       List<DiscGroup> groups) {
-    String titleOf(DiscGroup g) => g.switchTitle
-        ? switchTitleName([for (final d in g.discs) d.fileName])
+    String titleOf(DiscGroup g) => g.isTitle
+        ? titleName([for (final d in g.discs) d.filePath])
         : lookupTitle(g.representative.fileName);
     // Words, so an update for "Racer" isn't taken for one of "Racers".
     List<String> words(String title) => [
@@ -318,7 +318,7 @@ class ArtworkDownloads {
         (families[key] ??= (title: title, groups: [])).groups.add(g);
     final addOns = <DiscGroup>[];
     for (final g in groups) {
-      if (!g.switchTitle && isAddOn(g.representative.fileName)) {
+      if (!g.isTitle && isAddOn(g.representative.fileName)) {
         addOns.add(g);
         continue;
       }
@@ -353,7 +353,8 @@ class ArtworkDownloads {
     for (final group in family.groups) {
       final others = [
         for (final g in family.groups)
-          if (g != group) ?_store.get(g.representative.filePath),
+          for (final rom in g.discs)
+            if (rom != group.representative) ?_store.get(rom.filePath),
       ];
       if (others.isEmpty) continue;
       // Not the cover picked by hand: taking it back would not reach the copies.

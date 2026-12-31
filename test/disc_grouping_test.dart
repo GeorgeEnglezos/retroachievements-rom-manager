@@ -93,7 +93,7 @@ void main() {
       _rom('switch/Other Game [0100DDD0EEEF2000][v0].nsp'),
     ]);
     expect(groups.length, 2);
-    expect(groups.first.switchTitle, true);
+    expect(groups.first.isTitle, true);
     expect(groups.first.representative.fileName, 'Marker Only Game.nsp');
   });
 

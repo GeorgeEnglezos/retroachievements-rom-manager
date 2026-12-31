@@ -84,6 +84,7 @@ class RomRowTile extends StatelessWidget {
     isSelected: isSelected,
     onSelectionAction: onSelectionAction,
     groupPaths: row.groupPaths,
+    onDetail: row.groupPaths == null ? null : row.onTap,
   );
 
   @override
@@ -316,7 +317,7 @@ class RomRowTile extends StatelessWidget {
     }
     final badges = [
       ?hotBadge(rom),
-      ?discBadge(row.discCount, ui, fileName: rom.fileName),
+      ?discBadge(row.discCount, ui, path: rom.filePath),
       if (display.showDupBadge) ?dupBadge(rom, ui),
       ?noAchBadge(rom),
       ...phoneTagBadges(rom.fileName, ui),
@@ -701,7 +702,7 @@ class RomRowTile extends StatelessWidget {
     if (row.rom == null) return [];
     final rom = row.rom!;
     return [
-      ?discBadge(row.discCount, ui, fileName: rom.fileName),
+      ?discBadge(row.discCount, ui, path: rom.filePath),
       if (display.showDupBadge) ?dupBadge(rom, ui),
       ?hotBadge(rom),
       ?noAchBadge(rom),

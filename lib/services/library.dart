@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -12,6 +13,7 @@ import 'atomic_write.dart';
 import 'file_actions.dart';
 import 'home_index_builder.dart';
 import 'log_service.dart';
+import 'n3ds_files.dart';
 import 'pref_keys.dart';
 import 'scan_settings.dart';
 import 'scraper/rom_path_key.dart';
@@ -95,7 +97,21 @@ class Library extends ChangeNotifier {
     // Migration: home.json is now a derived view; delete the stale duplicate.
     final home = File(p.join(dir.parent.path, 'home.json'));
     if (await home.exists()) await home.delete();
+    // Not awaited: a first look at a big 3DS folder takes a moment. The lists
+    // are drawn again when it is done.
+    unawaited(readHeaders([
+      for (final d in _byId.values)
+        for (final g in d.games) g.filePath,
+    ]).then((learned) {
+      if (learned) notifyListeners();
+    }));
   }
+
+  /// Reads what the 3DS files among [paths] say about themselves, so an update
+  /// is listed with its game. True when there was anything new.
+  Future<bool> readHeaders(Iterable<String> paths) async =>
+      paths.any(isN3dsFile) &&
+      await readN3dsFiles(paths, (await _systemsDir()).parent);
 
   /// Full data for the folder at [path], or empty data if never scanned.
   Future<SystemData> load(String path) async {
@@ -114,6 +130,7 @@ class Library extends ChangeNotifier {
   /// on first save. Returns the stored data.
   Future<SystemData> save(SystemData data) async {
     await init();
+    await readHeaders([for (final g in data.games) g.filePath]);
     return _locked(() async {
       var d = data;
       if (d.systemId.isEmpty) {
@@ -199,6 +216,9 @@ class Library extends ChangeNotifier {
       await for (final f in dir.list()) {
         if (f is File && f.path.endsWith('.json')) await f.delete();
       }
+      clearN3dsFiles();
+      final headers = File(p.join(dir.parent.path, 'n3ds.json'));
+      if (await headers.exists()) await headers.delete();
       notifyListeners();
     });
   }

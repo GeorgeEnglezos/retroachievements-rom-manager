@@ -277,6 +277,8 @@ class _FolderViewState extends State<FolderView> {
       widget.enabledExtensions,
     );
 
+    await _lib.readHeaders([for (final f in files) f.path]);
+
     final entryByPath = <String, GameEntry>{};
     final consoleIdByPath = <String, int?>{};
     for (final sysPath in widget.folderPaths) {
@@ -512,6 +514,7 @@ class _FolderViewState extends State<FolderView> {
       widget.enabledExtensions,
     );
 
+    await _lib.readHeaders([for (final f in files) f.path]);
     final existingPaths = {for (final r in _roms) r.filePath};
     final newPaths = {for (final f in files) f.path};
 
@@ -673,7 +676,7 @@ class _FolderViewState extends State<FolderView> {
   RomRow _toRow(RomResult rom) =>
       RomRow.fromRom(rom, scoreLabel: _leastPlayedScoreLabel(rom));
 
-  // Collapses multi-disc sets and Switch titles into a single listing row;
+  // Collapses multi-disc sets and Switch and 3DS titles into a single listing row;
   // other files map 1:1.
   List<RomRow> _listingRows() => [
         for (final g in groupDiscs(_sortedRoms))

@@ -1025,8 +1025,8 @@ abstract final class GameStrings {
   static const achievementsLoadFailed = "Couldn't load achievements";
   static const favorited = 'Favorited';
   static const favorite = 'Favorite';
-  static String fileOfInstalled(int index, int total) =>
-      'File $index of $total, installed content. Only the base game boots.';
+  static String fileOfAddOn(int index, int total) =>
+      'File $index of $total. Play starts the base game.';
   static String fileOf(int index, int total) => 'File $index of $total';
   static const achievements = 'Achievements';
   static const points = 'Points';
@@ -1596,11 +1596,41 @@ abstract final class RomStatusStrings {
       "$console isn't on RetroAchievements";
   static const unknownSystem = 'Unknown';
   // Switch file parts.
-  static const switchBase = 'Base';
-  static const switchDlc = 'DLC';
-  static String switchDlcNumbered(int n) => 'DLC $n';
-  static const switchUpdate = 'Update';
-  static String switchUpdateVersion(String version) => 'Update $version';
+  static const partBase = 'Base';
+  static String partBaseKind(String extension) => 'Base $extension';
+  static const partDlc = 'DLC';
+  static String partDlcNumbered(int n) => 'DLC $n';
+  static const partUpdate = 'Update';
+  static String partUpdateVersion(String version) => 'Update $version';
+}
+
+/// 3DS files an emulator can't start as they are.
+abstract final class N3dsStrings {
+  static String fileInstalled(int index, int total) =>
+      'File $index of $total, installed in Azahar';
+  static String fileOlder(int index, int total) =>
+      'File $index of $total, Azahar has an older version';
+  static String fileNotInstalled(int index, int total) =>
+      'File $index of $total, not installed in Azahar';
+  static const gameInstalled = 'Installed in Azahar';
+  static const gameInstalledBody =
+      "Start it from Azahar's own game list. Only a .cci or .3ds file starts "
+      'from here.';
+  static const encrypted = 'This file is encrypted';
+  static const encryptedBody =
+      "3DS emulators like Azahar can't open it. It can still work on a 3DS "
+      'with custom firmware, where GodMode9 can also decrypt it.';
+  static const mislabelled = 'Marked as encrypted';
+  static const mislabelledBody =
+      'The game inside is decrypted, but the file still says it is encrypted, '
+      'so Azahar refuses it. Decrypt it again with an up to date tool.';
+  static const install = 'Needs installing first';
+  static const installGameBody =
+      "3DS emulators don't start .cia files. In Azahar, choose File > Install "
+      'CIA, then start the game from its list. A .cci or .3ds file starts '
+      'right away.';
+  static const installPartBody =
+      'In Azahar, choose File > Install CIA. The game then uses it by itself.';
 }
 
 /// Files RetroAchievements knows but doesn't accept for achievements.

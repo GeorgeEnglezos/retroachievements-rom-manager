@@ -23,7 +23,11 @@ void main() {
         ..achievementCount = 76
         ..earnedAchievements = 44;
 
-  Future<void> openMenu(WidgetTester tester, RomResult r) async {
+  Future<void> openMenu(
+    WidgetTester tester,
+    RomResult r, {
+    VoidCallback? onDetail,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -33,6 +37,7 @@ void main() {
                 rom: r,
                 store: PlaylistStore(),
                 onFetch: () {},
+                onDetail: onDetail,
               ).showContextMenu(context, const Offset(20, 20)),
               child: const Text('open'),
             ),
@@ -66,6 +71,19 @@ void main() {
       tester.getTopLeft(find.text('Move to Recycle Bin')).dy,
       greaterThan(tester.getTopLeft(find.text('Exclude from scans')).dy),
     );
+  });
+
+  testWidgets('details of several files open with all of them', (tester) async {
+    var opened = 0;
+    await openMenu(tester, rom(), onDetail: () => opened++);
+    await tester.tap(find.text('Game details'));
+    await tester.pumpAndSettle();
+    // The menu was opened outside the test's clock, so it goes on there.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    expect(opened, 1);
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('kiosk mode keeps the library edits out', (tester) async {

@@ -13,7 +13,9 @@ import '../services/achievement_stats.dart';
 import '../services/credentials.dart';
 import '../services/disc_grouping.dart';
 import '../services/file_actions.dart';
-import '../services/switch_grouping.dart';
+import '../services/n3ds_files.dart';
+import '../services/n3ds_installs.dart';
+import '../services/title_parts.dart';
 import '../services/app_mode.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
@@ -163,14 +165,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   RomResult get rom => _discs[_selected];
   bool get _multiDisc => _discs.length > 1;
 
-  // A Switch title's files are parts of one game, not interchangeable discs.
+  // A Switch or 3DS title's files are parts of one game, not interchangeable discs.
   // Derived from the files themselves so callers pass nothing extra.
-  bool get _switchTitle => _multiDisc && isSwitchFile(_discs.first.fileName);
+  bool get _isTitle => _multiDisc && isTitlePart(_discs.first.filePath);
 
-  // Only a Switch title's base file boots: updates and DLC are content the
+  // Only a title's base file boots: updates and DLC are content the
   // emulator loads through it. Play always targets the base, whichever part
   // the switcher has selected. [DiscGroup] sorts the base first.
-  RomResult get _playTarget => _switchTitle ? _discs.first : rom;
+  RomResult get _playTarget => _isTitle ? _discs.first : rom;
 
   /// Looked up again once the cover was changed here; the caller's is from
   /// before that.
@@ -187,6 +189,24 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // What "Check again" found, when nothing changed.
   String? _versionResult;
 
+  // What the 3DS emulator holds of the selected file; null when unknown.
+  N3dsInstall? _install;
+  // The files can change outside the app: decrypted by a tool, or installed in
+  // the emulator. Coming back to the window looks again.
+  late final AppLifecycleListener _lifecycle =
+      AppLifecycleListener(onResume: _readN3ds);
+
+  Future<void> _readN3ds() async {
+    final path = rom.filePath;
+    if (!isN3dsFile(path)) return;
+    await Library.instance.readHeaders([for (final d in _discs) d.filePath]);
+    final file = n3dsFile(path);
+    final install = file != null && isN3dsPackage(path)
+        ? await n3dsInstallState(file)
+        : null;
+    if (mounted && rom.filePath == path) setState(() => _install = install);
+  }
+
   String get _memberKey => memberKeyFor(
     gameId: rom.gameId,
     version: rom.version,
@@ -197,7 +217,15 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   void initState() {
     super.initState();
     _isFavorite = widget.store?.isFavorite(_memberKey) ?? false;
+    _lifecycle;
     _loadAchievements();
+    _readN3ds();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   // Switching disc resets the per-disc state (each disc has its own match /
@@ -210,9 +238,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       _achievementsError = null;
       _achievementsLoading = false;
       _versionResult = null;
+      _install = null;
       _isFavorite = widget.store?.isFavorite(_memberKey) ?? false;
     });
     _loadAchievements();
+    _readN3ds();
   }
 
   Future<void> _toggleFavorite() async {
@@ -319,7 +349,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       case 'cover':
         final changed = await showChangeCover(
           context,
-          title: _switchTitle
+          title: _isTitle
               ? _title
               : rom.gameTitle ?? lookupTitle(rom.fileName),
           consoleId: rom.consoleId ?? rom.hashConsoleId,
@@ -727,8 +757,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  String get _title => _switchTitle
-      ? switchTitleName([for (final d in _discs) d.fileName])
+  String get _title => _isTitle
+      ? titleName([for (final d in _discs) d.filePath])
       : gameDisplayName(
           rom.gameTitle,
           _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName,
@@ -784,6 +814,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           ),
         ),
       if (_multiDisc) _buildDiscSwitcher(context),
+      if (_n3dsNotice() case final notice?)
+        Padding(padding: const EdgeInsets.only(top: 12), child: notice),
       SizedBox(height: _gap(18)),
       _playRow(),
       Padding(
@@ -1297,10 +1329,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   Widget _buildDiscSwitcher(BuildContext context) {
     final ui = context.ui;
-    // Discs are numbered; a Switch title's parts are named (Base / Update /
+    // Discs are numbered; a title's parts are named (Base / Update /
     // DLC), since which one you are looking at is not a number.
-    final labels = _switchTitle
-        ? switchPartLabels([for (final d in _discs) d.fileName])
+    final labels = _isTitle
+        ? titlePartLabels([for (final d in _discs) d.filePath])
         : [
             for (var i = 0; i < _discs.length; i++)
               (discNumber(_discs[i].fileName) ?? i + 1).toString(),
@@ -1320,16 +1352,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                   (
                     value: i,
                     label: labels[i],
-                    icon: _switchTitle ? null : Icons.album,
+                    icon: _isTitle ? null : Icons.album,
                   ),
               ],
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            _switchTitle && switchPart(rom.fileName) != SwitchPart.base
-                ? GameStrings.fileOfInstalled(_selected + 1, _discs.length)
-                : GameStrings.fileOf(_selected + 1, _discs.length),
+            _fileLine(_selected + 1, _discs.length),
             style: ui.body.copyWith(fontSize: 12, color: ui.muted),
           ),
         ],
@@ -1337,71 +1367,89 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
+  String _fileLine(int index, int total) {
+    if (!_isTitle || titlePart(rom.filePath) == TitlePart.base) {
+      return GameStrings.fileOf(index, total);
+    }
+    return switch (_install) {
+      N3dsInstall.current => N3dsStrings.fileInstalled(index, total),
+      N3dsInstall.older => N3dsStrings.fileOlder(index, total),
+      N3dsInstall.none => N3dsStrings.fileNotInstalled(index, total),
+      null => GameStrings.fileOfAddOn(index, total),
+    };
+  }
+
+  // Why the selected 3DS file won't start in an emulator, and what to do.
+  Widget? _n3dsNotice() {
+    final file = n3dsFile(rom.filePath);
+    if (file == null) return null;
+    final (title, body) = switch (file.content) {
+      N3dsContent.encrypted => (
+        N3dsStrings.encrypted,
+        N3dsStrings.encryptedBody,
+      ),
+      N3dsContent.mislabelled => (
+        N3dsStrings.mislabelled,
+        N3dsStrings.mislabelledBody,
+      ),
+      N3dsContent.readable
+          when isN3dsPackage(rom.filePath) &&
+              _install == N3dsInstall.current =>
+        file.part == TitlePart.base
+            ? (N3dsStrings.gameInstalled, N3dsStrings.gameInstalledBody)
+            : (null, null),
+      N3dsContent.readable when isN3dsPackage(rom.filePath) => (
+        N3dsStrings.install,
+        file.part == TitlePart.base
+            ? N3dsStrings.installGameBody
+            : N3dsStrings.installPartBody,
+      ),
+      _ => (null, null),
+    };
+    if (title == null || body == null) return null;
+    return _Notice(key: const Key('n3dsNotice'), title: title, body: body);
+  }
+
   // Why no achievement can be earned with this file, and what to do about it.
   Widget _versionNotice() {
     final ui = context.ui;
     final result = _versionResult;
-    return Container(
+    return _Notice(
       key: const Key('versionNotice'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(ui.warning.withValues(alpha: 0.1), ui.surface),
-        borderRadius: ui.roundMd,
-        border: Border.all(color: ui.warning.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.warning_amber_rounded, size: 20, color: ui.warning),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  RomVersionStrings.title,
-                  style: ui.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: ui.warning,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(switch (rom.version) {
-                  RomVersion.untested => RomVersionStrings.untestedBody,
-                  RomVersion.needsPatch => RomVersionStrings.needsPatchBody,
-                  _ => RomVersionStrings.wrongBody,
-                }, style: ui.body),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    UiButton(
-                      variant: UiButtonVariant.secondary,
-                      icon: Icons.open_in_new,
-                      label: RomVersionStrings.seeVersions,
-                      onPressed: _openVersions,
-                    ),
-                    if (!gamingMode)
-                      UiButton(
-                        variant: UiButtonVariant.secondary,
-                        icon: Icons.refresh,
-                        label: _checkingVersion
-                            ? RomStatusStrings.checking
-                            : RomVersionStrings.checkAgain,
-                        onPressed: _checkingVersion ? null : _checkVersion,
-                      ),
-                  ],
-                ),
-                if (result != null) ...[
-                  const SizedBox(height: 8),
-                  Text(result, style: ui.body.copyWith(color: ui.muted)),
-                ],
-              ],
+      title: RomVersionStrings.title,
+      body: switch (rom.version) {
+        RomVersion.untested => RomVersionStrings.untestedBody,
+        RomVersion.needsPatch => RomVersionStrings.needsPatchBody,
+        _ => RomVersionStrings.wrongBody,
+      },
+      children: [
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            UiButton(
+              variant: UiButtonVariant.secondary,
+              icon: Icons.open_in_new,
+              label: RomVersionStrings.seeVersions,
+              onPressed: _openVersions,
             ),
-          ),
+            if (!gamingMode)
+              UiButton(
+                variant: UiButtonVariant.secondary,
+                icon: Icons.refresh,
+                label: _checkingVersion
+                    ? RomStatusStrings.checking
+                    : RomVersionStrings.checkAgain,
+                onPressed: _checkingVersion ? null : _checkVersion,
+              ),
+          ],
+        ),
+        if (result != null) ...[
+          const SizedBox(height: 8),
+          Text(result, style: ui.body.copyWith(color: ui.muted)),
         ],
-      ),
+      ],
     );
   }
 
@@ -1784,6 +1832,59 @@ class _ActionRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The amber box for something about the file that needs attention.
+class _Notice extends StatelessWidget {
+  const _Notice({
+    super.key,
+    required this.title,
+    required this.body,
+    this.children = const [],
+  });
+
+  final String title;
+  final String body;
+
+  /// What goes under the text, buttons say.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(ui.warning.withValues(alpha: 0.1), ui.surface),
+        borderRadius: ui.roundMd,
+        border: Border.all(color: ui.warning.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, size: 20, color: ui.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: ui.body.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: ui.warning,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(body, style: ui.body),
+                ...children,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

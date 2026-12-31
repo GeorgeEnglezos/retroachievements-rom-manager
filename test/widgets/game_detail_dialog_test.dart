@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/rom_version.dart';
 import 'package:rarm/models/scraped_game.dart';
+import 'package:rarm/services/n3ds_files.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/strings.dart';
@@ -26,6 +29,95 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+  });
+
+  testWidgets('a 3DS file is looked at again on return to the app',
+      (tester) async {
+    final dir = Directory.systemTemp.createTempSync('n3dslive');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      clearN3dsFiles();
+      dir.deleteSync(recursive: true);
+    });
+
+    // A cartridge image with one game, whose label and data say [readable].
+    final cci = File(p.join(dir.path, 'Sample Quest.cci'));
+    void write({required bool readable}) {
+      final b = ByteData(0x600);
+      final bytes = b.buffer.asUint8List();
+      bytes.setAll(0x100, 'NCSD'.codeUnits);
+      b.setUint32(0x108, 0x100, Endian.little);
+      b.setUint32(0x10C, 0x00040000, Endian.little);
+      b.setUint32(0x120, 1, Endian.little);
+      bytes.setAll(0x300, 'NCCH'.codeUnits);
+      b.setUint8(0x38F, readable ? 4 : 0);
+      cci.writeAsBytesSync(bytes);
+      cci.setLastModifiedSync(DateTime(2020));
+    }
+
+    final notice = find.byKey(const Key('n3dsNotice'));
+    Future<void> settle(bool Function() done) => tester.runAsync(() async {
+          for (var i = 0; i < 100 && !done(); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+          }
+        });
+
+    write(readable: false);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: GameDetailDialog(
+                rom: RomResult(filePath: cci.path, fileName: 'Sample Quest.cci')
+                  ..status = RomStatus.localOnly))));
+    await settle(() => notice.evaluate().isNotEmpty);
+    expect(find.text(N3dsStrings.encryptedBody), findsOneWidget);
+
+    write(readable: true);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(() => notice.evaluate().isEmpty);
+    expect(notice, findsNothing);
+  });
+
+  testWidgets('a 3DS game says why the picked file won\'t start', (tester) async {
+    addTearDown(clearN3dsFiles);
+    RomResult file(String name, String id, N3dsContent content) {
+      seedN3dsFile('3ds/$name', N3dsFile(titleId: id, content: content));
+      return RomResult(filePath: '3ds/$name', fileName: name)
+        ..status = RomStatus.localOnly;
+    }
+
+    final files = [
+      file('Sample Quest.cci', '0004000000000100', N3dsContent.readable),
+      file('Sample Quest.3ds', '0004000000000100', N3dsContent.mislabelled),
+      file('Sample Quest (Europe).cia', '0004000000000100',
+          N3dsContent.encrypted),
+      file('Sample Quest Update v1.2.cia', '0004000E00000100',
+          N3dsContent.readable),
+    ];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: GameDetailDialog(rom: files.first, discs: files))));
+    await tester.pump();
+    expect(find.text('Sample Quest'), findsOneWidget);
+    expect(find.byKey(const Key('n3dsNotice')), findsNothing);
+    for (final (label, notice) in [
+      ('Base .3ds', N3dsStrings.mislabelledBody),
+      ('Base .cia', N3dsStrings.encryptedBody),
+      ('Update 1.2', N3dsStrings.installPartBody),
+    ]) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pump();
+      expect(find.text(notice), findsOneWidget);
+    }
   });
 
   group('achievementTypeLabel', () {

@@ -7,8 +7,8 @@ import '../strings.dart';
 /// it. These helpers let a title's files collapse into one listing entry the
 /// way a multi-disc set does (see [DiscGroup] in disc_grouping.dart).
 
-/// A Switch file's role in its title, in display order.
-enum SwitchPart { base, update, dlc }
+/// A file's role in its Switch or 3DS title, in display order.
+enum TitlePart { base, update, dlc }
 
 const _switchExtensions = {'.nsp', '.xci', '.nca', '.nro', '.nso'};
 
@@ -45,18 +45,18 @@ int? _idLow(String fileName) {
 /// its low 13 bits clear, its update is that id + `800`, and each DLC is the
 /// id + `1000` plus an index (so bit 12 marks DLC). Files with no title id
 /// fall back to the `[Update]` / `[UPD]` / `DLC` markers dumpers add, and
-/// default to [SwitchPart.base] (a plain `Game.nsp` is the game).
-SwitchPart switchPart(String fileName) {
+/// default to [TitlePart.base] (a plain `Game.nsp` is the game).
+TitlePart switchPart(String fileName) {
   final low = _idLow(fileName);
   if (low != null) {
-    if (low & 0x1000 != 0) return SwitchPart.dlc;
-    return low & 0x800 != 0 ? SwitchPart.update : SwitchPart.base;
+    if (low & 0x1000 != 0) return TitlePart.dlc;
+    return low & 0x800 != 0 ? TitlePart.update : TitlePart.base;
   }
   final lower = fileName.toLowerCase();
   if (lower.contains('[update]') || lower.contains('[upd]')) {
-    return SwitchPart.update;
+    return TitlePart.update;
   }
-  return lower.contains('dlc') ? SwitchPart.dlc : SwitchPart.base;
+  return lower.contains('dlc') ? TitlePart.dlc : TitlePart.base;
 }
 
 /// The update revision in [fileName], or null when it carries no `[v…]`.
@@ -87,12 +87,12 @@ Map<String, String> switchGroupKeys(Iterable<String> fileNames) {
   String title(String n) => switchDisplayTitle(n).toLowerCase();
   final bases = {
     for (final n in names)
-      if (switchPart(n) == SwitchPart.base)
+      if (switchPart(n) == TitlePart.base)
         title(n): switchGroupKey(n) ?? 'name:${title(n)}',
   };
   String byName(String n) {
     final t = title(n);
-    if (switchPart(n) != SwitchPart.base) {
+    if (switchPart(n) != TitlePart.base) {
       final exact = bases[t];
       if (exact != null) return exact;
       final longer = [
@@ -132,7 +132,7 @@ String switchDisplayTitle(String fileName) =>
 String switchTitleName(List<String> fileNames) {
   final sorted = [...fileNames]..sort(compareSwitchParts);
   var best = switchDisplayTitle(sorted.first);
-  if (switchPart(sorted.first) == SwitchPart.dlc) {
+  if (switchPart(sorted.first) == TitlePart.dlc) {
     final counts = <String, int>{};
     for (final n in sorted) {
       final t = switchDisplayTitle(n);
@@ -148,25 +148,25 @@ String switchTitleName(List<String> fileNames) {
 /// reads "DLC" rather than "DLC 1".
 List<String> switchPartLabels(List<String> fileNames) {
   final numberDlc =
-      fileNames.where((f) => switchPart(f) == SwitchPart.dlc).length > 1;
+      fileNames.where((f) => switchPart(f) == TitlePart.dlc).length > 1;
   var dlc = 0;
   return [
     for (final name in fileNames)
       switch (switchPart(name)) {
-        SwitchPart.base => RomStatusStrings.switchBase,
-        SwitchPart.update => _updateLabel(name),
-        SwitchPart.dlc => numberDlc
-            ? RomStatusStrings.switchDlcNumbered(++dlc)
-            : RomStatusStrings.switchDlc,
+        TitlePart.base => RomStatusStrings.partBase,
+        TitlePart.update => _updateLabel(name),
+        TitlePart.dlc => numberDlc
+            ? RomStatusStrings.partDlcNumbered(++dlc)
+            : RomStatusStrings.partDlc,
       },
   ];
 }
 
 String _updateLabel(String fileName) {
   final semver = _semverPattern.firstMatch(fileName)?.group(1);
-  if (semver != null) return RomStatusStrings.switchUpdateVersion(semver);
+  if (semver != null) return RomStatusStrings.partUpdateVersion(semver);
   final v = switchVersion(fileName) ?? 0;
   return v == 0
-      ? RomStatusStrings.switchUpdate
-      : RomStatusStrings.switchUpdateVersion('v${v ~/ 65536}');
+      ? RomStatusStrings.partUpdate
+      : RomStatusStrings.partUpdateVersion('v${v ~/ 65536}');
 }

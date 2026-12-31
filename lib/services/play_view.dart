@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/rom_result.dart' show gameDisplayName;
 import 'app_mode.dart';
 import 'rom_name.dart';
+import 'n3ds_files.dart';
 import 'switch_grouping.dart';
 import 'pref_keys.dart';
 
@@ -133,6 +134,10 @@ String listingTitle(String? raTitle, String fileName) {
   if (isSwitchFile(fileName)) {
     final clean = switchDisplayTitle(fileName);
     return gameDisplayName(raTitle, clean.isEmpty ? fileName : clean);
+  }
+  // Nor does what a 3DS dumper added. An update keeps saying it is one.
+  if (isN3dsFile(fileName) && !isAddOn(fileName)) {
+    return gameDisplayName(raTitle, lookupTitle(fileName));
   }
   if (!gamingMode) return gameDisplayName(raTitle, fileName);
   final clean = cleanRomName(fileName);

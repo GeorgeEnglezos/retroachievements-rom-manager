@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart' show VoidCallback;
 import '../services/disc_grouping.dart';
 import '../services/play_view.dart' show listingTitle;
-import '../services/switch_grouping.dart' show switchTitleName;
+import '../services/title_parts.dart' show titleName;
 import '../services/storage_treemap.dart' show TreemapItem;
 import 'folder_stats.dart' show formatBytes;
 import 'rom_result.dart';
@@ -70,7 +70,7 @@ class RomRow {
         scoreLabel: scoreLabel,
       );
 
-  /// One listing entry: a lone file, or a multi-disc set / Switch title
+  /// One listing entry: a lone file, or a multi-disc set / Switch or 3DS title
   /// collapsed onto its representative, with the whole set's size and paths.
   factory RomRow.fromGroup(DiscGroup g,
       {VoidCallback? onTap, String? scoreLabel}) {
@@ -79,8 +79,8 @@ class RomRow {
       return RomRow.fromRom(rep, onTap: onTap, scoreLabel: scoreLabel);
     }
     return RomRow(
-      title: g.switchTitle
-          ? switchTitleName([for (final d in g.discs) d.fileName])
+      title: g.isTitle
+          ? titleName([for (final d in g.discs) d.filePath])
           : listingTitle(rep.gameTitle, stripDiscToken(rep.fileName)),
       filePath: rep.filePath,
       status: rep.status,

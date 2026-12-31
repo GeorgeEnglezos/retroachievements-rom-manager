@@ -91,4 +91,10 @@ void main() {
     expect(listingTitle(null, '[0100AAA0BBBC4000].nsp'),
         '[0100AAA0BBBC4000].nsp');
   });
+
+  test('a 3DS row drops what dumpers add, but an update says so', () {
+    expect(listingTitle(null, 'Sample Game (EUR) Decrypted.cci'), 'Sample Game');
+    expect(listingTitle(null, 'Sample Game Update.cia'),
+        'Sample Game Update.cia');
+  });
 }

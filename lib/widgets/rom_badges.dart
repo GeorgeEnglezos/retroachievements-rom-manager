@@ -8,7 +8,7 @@ import '../models/rom_tags.dart';
 import '../services/app_mode.dart';
 import '../services/hotness.dart';
 import '../services/play_view.dart';
-import '../services/switch_grouping.dart';
+import '../services/title_parts.dart';
 import '../theme/ui_tokens.dart';
 import 'ui/ui_badge.dart';
 import 'ui/ui_focusable.dart';
@@ -72,12 +72,12 @@ Widget? achBadge(RomResult rom, UiTokens ui) =>
       );
 
 /// Disc icon + N: this listing collapses N discs of a multi-disc game. For a
-/// Switch title the N files are its base, updates and DLC, not discs, so it
-/// reads as a plain file count instead. [fileName] is the collapsed row's
+/// Switch or 3DS title the N files are its base, updates and DLC, not discs, so it
+/// reads as a plain file count instead. [path] is the collapsed row's
 /// representative file.
-Widget? discBadge(int? count, UiTokens ui, {String? fileName}) {
+Widget? discBadge(int? count, UiTokens ui, {String? path}) {
   if (count == null || count < 2) return null;
-  if (fileName != null && isSwitchFile(fileName)) {
+  if (path != null && isTitlePart(path)) {
     return romBadge(
       GameStrings.switchFilesBadge(count),
       ui.accent,

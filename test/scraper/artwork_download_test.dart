@@ -10,6 +10,7 @@ import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/models/system_data.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/log_service.dart';
+import 'package:rarm/services/n3ds_files.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/scan_run.dart';
@@ -247,6 +248,22 @@ void main() {
     await d.missing();
     expect(store.get(update)!.chosenCover, isNull);
     await d.resetCover([game]);
+    expect(store.get(game)!.thumbPath, 'x.png');
+  });
+
+  test('files listed as one game share what any of them has', () async {
+    addTearDown(clearN3dsFiles);
+    final dir = await system('3ds', 62, ['New Racer.cci', 'Racer.cia']);
+    final game = p.join(dir, 'New Racer.cci'), other = p.join(dir, 'Racer.cia');
+    for (final path in [game, other]) {
+      seedN3dsFile(path, const N3dsFile(titleId: '0004000000000100'));
+    }
+    await store.putAll({
+      'es-de': [
+        ScrapedGame(romPath: other, title: 'Racer', images: {'boxart': 'x.png'})
+      ]
+    });
+    expect(await downloads().uncovered(), isEmpty);
     expect(store.get(game)!.thumbPath, 'x.png');
   });
 

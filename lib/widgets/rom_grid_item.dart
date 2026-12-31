@@ -103,6 +103,7 @@ class RomGridItem extends StatelessWidget {
     isSelected: isSelected,
     onSelectionAction: onSelectionAction,
     groupPaths: groupPaths,
+    onDetail: groupPaths == null ? null : onOpen,
   );
 
   @override
@@ -144,8 +145,12 @@ class RomGridItem extends StatelessWidget {
           textPadding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           fileName: fileName,
           artOverlays: [
-            ?discBadge(discCount, ui, fileName: rom.fileName),
-            ?dupBadge(rom, ui),
+            ?_onArt(
+              context,
+              discBadge(discCount, ui, path: rom.filePath),
+              plate: true,
+            ),
+            ?_onArt(context, dupBadge(rom, ui), plate: true),
           ],
           corner: isSelectMode ? _selectionDot(ui) : null,
           meta: Column(
@@ -317,8 +322,9 @@ class RomGridItem extends StatelessWidget {
                                 discBadge(
                                   discCount,
                                   ui,
-                                  fileName: rom.fileName,
+                                  path: rom.filePath,
                                 ),
+                                plate: true,
                               ),
                               if (tag != null)
                                 ?_onArt(
@@ -326,7 +332,7 @@ class RomGridItem extends StatelessWidget {
                                   RomTagBadge(tag: tag),
                                   plate: true,
                                 ),
-                              ?_onArt(context, dupBadge(rom, ui)),
+                              ?_onArt(context, dupBadge(rom, ui), plate: true),
                               if (phone) ?_hotTag(ui),
                             ],
                           ),

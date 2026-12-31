@@ -9,13 +9,13 @@ const _dlc = 'Sample Game Sample Game - Bonus Pack [0100AAA0BBBC5001][v0].nsp';
 
 void main() {
   test('title id decides the part', () {
-    expect(switchPart(_base), SwitchPart.base);
-    expect(switchPart(_update), SwitchPart.update);
-    expect(switchPart(_dlc), SwitchPart.dlc);
+    expect(switchPart(_base), TitlePart.base);
+    expect(switchPart(_update), TitlePart.update);
+    expect(switchPart(_dlc), TitlePart.dlc);
     // DLC sits at base + 0x1000 + index, so the nibble before the index moves:
     // a base ending C000 has its DLC at D001, D002, …
     expect(switchPart('Third Title Extra Skin [0100AAA0BBBBD002][v0].nsp'),
-        SwitchPart.dlc);
+        TitlePart.dlc);
   });
 
   test('base, update and DLC of one title share a group key', () {
@@ -35,14 +35,14 @@ void main() {
 
   test('a DLC whose index ends like a base or update id is still DLC', () {
     expect(switchPart('Sample Game Pack [0100AAA0BBBC5000][v0].nsp'),
-        SwitchPart.dlc);
+        TitlePart.dlc);
     expect(switchPart('Sample Game Pack [0100AAA0BBBC5800][v0].nsp'),
-        SwitchPart.dlc);
+        TitlePart.dlc);
   });
 
   test('an id with a dumper wildcard digit still joins its title', () {
     const unlocker = 'Sample Game [All DLC Unlocker] [0100AAA0BBBC500x][v1].nsp';
-    expect(switchPart(unlocker), SwitchPart.dlc);
+    expect(switchPart(unlocker), TitlePart.dlc);
     expect(switchGroupKey(unlocker), switchGroupKey(_base));
   });
 
@@ -91,12 +91,12 @@ void main() {
   });
 
   test('files with no title id fall back to dumper markers', () {
-    expect(switchPart('Marker Only Game.nsp'), SwitchPart.base);
-    expect(switchPart('Marker Only Game [Update].nsp'), SwitchPart.update);
+    expect(switchPart('Marker Only Game.nsp'), TitlePart.base);
+    expect(switchPart('Marker Only Game [Update].nsp'), TitlePart.update);
     expect(
         switchPart('Marker Only Game [Wave 1-6 DLC Unlocker]'
             '[v1114112].nsp'),
-        SwitchPart.dlc);
+        TitlePart.dlc);
     expect(switchGroupKey('Marker Only Game.nsp'), isNull);
   });
 

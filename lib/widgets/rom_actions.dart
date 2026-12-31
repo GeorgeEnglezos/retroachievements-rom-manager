@@ -76,6 +76,10 @@ class RomActions {
   // Delete/exclude act on the whole set.
   final List<String>? groupPaths;
 
+  /// Opens the page of a tile that stands for several files, with all of them.
+  /// Null: [rom] is the only one.
+  final VoidCallback? onDetail;
+
   const RomActions({
     required this.rom,
     required this.store,
@@ -87,6 +91,7 @@ class RomActions {
     this.isSelected = false,
     this.onSelectionAction,
     this.groupPaths,
+    this.onDetail,
   });
 
   List<String> get _paths => groupPaths ?? [rom.filePath];
@@ -270,6 +275,8 @@ class RomActions {
         messenger.showSnackBar(SnackBar(content: Text(text)));
 
     switch (choice) {
+      case 'detail' when onDetail != null:
+        onDetail!();
       case 'detail':
         await showDialog<void>(
           context: context,

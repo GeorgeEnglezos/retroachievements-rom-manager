@@ -383,7 +383,7 @@ class _CullCardView extends StatelessWidget {
         ?achBadge(rom, ui),
         ?noAchBadge(rom),
         ?hotBadge(rom),
-        ?discBadge(card.discs.length, ui),
+        ?discBadge(card.discs.length, ui, path: card.rom.filePath),
         ...tagBadges(rom.fileName),
       ];
 
