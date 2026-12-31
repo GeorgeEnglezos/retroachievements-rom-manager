@@ -156,6 +156,9 @@ and RA credentials all stay on your device.
 - Only the **MD5 hash** of a ROM is sent to RetroAchievements to look up its game
   ID; the ROM file itself never leaves your machine.
 - Your username and API key are used solely to fetch your own progress from the RA API.
+- If you download artwork, the titles of the games without a cover, taken from their file
+  names, are sent to [TheGamesDB](https://thegamesdb.net) to look them up. No title is
+  sent until you press Download; before that RARM only asks how many lookups are left.
 - When it starts, RARM asks GitHub for the latest release number, to tell you about
   updates. Nothing about you or your library is sent.
 

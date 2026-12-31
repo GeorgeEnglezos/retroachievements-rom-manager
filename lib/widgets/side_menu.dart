@@ -431,7 +431,7 @@ class SideMenuNotices extends StatelessWidget {
               number: scan.total > 0
                   ? CommonStrings.fraction(scan.done, scan.total)
                   : null,
-              tooltip: ShellStrings.updatingLibrary,
+              tooltip: scan.title ?? ShellStrings.updatingLibrary,
               onTap: toggle,
             ),
           if (newFiles != null)
@@ -531,14 +531,12 @@ class _ScanNotice extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                ShellStrings.updatingLibrary,
+                scan.title ?? ShellStrings.updatingLibrary,
                 style: ui.labelCaps.copyWith(color: ui.menuInk),
               ),
             ),
             _MenuLink(
-              label: scan.cancelling
-                  ? ShellStrings.cancelling
-                  : ShellStrings.cancel,
+              label: scan.cancelLabel,
               onTap: scan.cancelling ? null : scan.requestCancel,
               bold: false,
             ),

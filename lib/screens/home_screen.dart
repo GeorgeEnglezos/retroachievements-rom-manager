@@ -16,6 +16,7 @@ import '../services/fetch_run.dart';
 import '../services/fetch_scope.dart';
 import '../services/app_mode.dart';
 import '../services/scan_run.dart';
+import '../widgets/artwork_download.dart';
 import '../widgets/found_artwork_list.dart';
 import '../widgets/fetch_fab.dart';
 import '../widgets/fetch_tasks_dialog.dart';
@@ -1024,6 +1025,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rootPath = _rootPath;
     if (rootPath != null && !(_run?.cancelled ?? false) && mounted) {
       await _offerScrapedImport(rootPath);
+      if (mounted) await offerArtworkDownload(context);
     }
   }
 

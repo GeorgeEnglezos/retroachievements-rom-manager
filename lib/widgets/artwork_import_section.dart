@@ -6,6 +6,8 @@ import '../services/log_service.dart';
 import '../services/scraper/frontend_import.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
+import '../services/scraper/artwork_download.dart';
+import 'artwork_download.dart';
 import 'found_artwork_list.dart';
 import 'pick_folder.dart';
 import 'ui/ui_button.dart';
@@ -21,9 +23,12 @@ class ArtworkImportSection extends StatefulWidget {
   final Future<String?> Function(BuildContext) pick;
   final Future<void> Function(Iterable<FrontendImport>) store;
 
+  final ArtworkDownloads? downloads;
+
   const ArtworkImportSection({
     super.key,
     this.library,
+    this.downloads,
     this.find = findFrontendImports,
     this.pick = _pickArtworkFolder,
     this.store = storeImports,
@@ -90,6 +95,8 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
       height: 18 / 13,
       color: context.ui.muted,
     );
+    final heading =
+        context.ui.body.copyWith(fontWeight: FontWeight.w600);
     final message = _searching ? ArtworkStrings.searching : _message;
     final buttons = [
       UiButton(
@@ -109,7 +116,9 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(ArtworkStrings.explainer, style: muted),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+        Text(ArtworkStrings.fromDevice, style: heading),
+        const SizedBox(height: 8),
         if (_found.isNotEmpty)
           FoundArtworkList(
             key: ObjectKey(_found),
@@ -128,6 +137,11 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
           ],
           Wrap(spacing: 8, runSpacing: 8, children: buttons),
         ],
+        const SizedBox(height: 18),
+        Text(ArtworkStrings.fromInternet, style: heading),
+        const SizedBox(height: 8),
+        ArtworkDownloadSection(
+            library: widget.library, downloads: widget.downloads),
       ],
     );
   }

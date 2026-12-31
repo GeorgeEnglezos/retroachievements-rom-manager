@@ -84,6 +84,10 @@ abstract final class ShellStrings {
   // -- Scan progress bar
   static const cancelling = 'Cancelling…';
   static const cancel = 'Cancel';
+  static const stopping = 'Stopping…';
+  static const stop = 'Stop';
+  static String runProgress(String title, int done, int total) =>
+      '$title, $done of $total';
 }
 
 /// Setup wizard, restore backup, pick library folder.
@@ -421,8 +425,10 @@ abstract final class ArtworkStrings {
   static const sectionTitle = 'Artwork import';
   static const foundTitle = 'Artwork found';
   static const explainer =
-      'Fills in missing covers and details from other apps. RetroAchievements '
-      'data stays first.';
+      'Fills in missing covers and details. RetroAchievements data stays '
+      'first.';
+  static const fromDevice = 'From this device';
+  static const fromInternet = 'From the internet';
   static const search = 'Search this device';
   static const searchAgain = 'Search again';
   static const chooseFolder = 'Choose folder';
@@ -444,6 +450,46 @@ abstract final class ArtworkStrings {
       '${_count(games, 'game')} in ${_count(systems, 'system')}';
   static String imported(int games) =>
       'Imported artwork and details for ${_count(games, 'game')}.';
+
+  // -- Download from TheGamesDB
+  static const theGamesDb = 'TheGamesDB';
+  static const siteAbout = 'A free game database run by its community';
+  static const noKey = 'This build of RARM has no key for the site';
+  static const downloading = 'Downloading artwork';
+  static const notNow = 'Not now';
+  static const offer = 'Download covers and details from TheGamesDB.';
+  static const allCovered = 'Every game it knows about has a cover';
+  static String games(int n) => _count(n, 'game');
+  static String noCover(int n) =>
+      '${games(n)} ${n == 1 ? 'has' : 'have'} no cover';
+  static String downloadFor(int n) =>
+      n == 0 ? 'Download' : 'Download for ${games(n)}';
+  static String tryAgain(int n) => 'Try again for ${games(n)}';
+  static String notFoundBefore(int n) =>
+      '${games(n)} not found there last time';
+  static String notEnough(int left) =>
+      'Only ${_count(left, 'lookup')} left this month, so some will wait.';
+  static String lookupsLeft(int n, Duration? renewsIn) {
+    if (n > 0) return '${_count(n, 'lookup')} left this month.';
+    final days = renewsIn == null ? null : (renewsIn.inHours / 24).ceil();
+    return days == null
+        // What the site also answers for a key it doesn't know.
+        ? "No lookups left, or TheGamesDB doesn't know RARM's key."
+        : 'No lookups left. More in ${_count(days, 'day')}.';
+  }
+
+  /// "PlayStation 4, Nintendo Switch and 3 more".
+  static String consoles(List<String> names) => names.length <= 3
+      ? names.join(', ')
+      : '${names.take(2).join(', ')} and ${names.length - 2} more';
+
+  static String downloaded(int n) => 'Downloaded covers for ${games(n)}.';
+  static String noMatch(int n) => '${games(n)} had no exact match.';
+  static String limitReached(int left) =>
+      "This month's lookups are used up, so ${games(left)} will wait.";
+  static const keyRefused = "TheGamesDB refused RARM's key.";
+  static const unreachable = 'Could not reach TheGamesDB. Try again later.';
+  static String stopped(int left) => 'Stopped with ${games(left)} to go.';
 
   /// "1 game", "1,007 games".
   static String _count(int n, String noun) {
@@ -1318,10 +1364,10 @@ abstract final class SettingsStrings {
   static const clearCullVerdictsCost =
       'The games you have already judged in Cull. They come back to the deck. '
       'Playlists keep what Cull put there.';
-  static const clearScrapedData = 'Imported artwork and details';
+  static const clearScrapedData = 'Imported and downloaded artwork';
   static const clearScrapedDataCost =
-      'Covers and descriptions taken from other apps, like Skraper or ES-DE. '
-      'You can import them again.';
+      'Covers and descriptions taken from other apps, like Skraper or ES-DE, '
+      'or downloaded. You can get them again.';
   static const clearRaData = 'Downloaded RetroAchievements data';
   static const clearRaDataCost =
       'Cached game lists. Re-downloaded on the next fetch, so clear this '

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../strings.dart';
+
 /// App-scoped scan progress so the loading bar can render above every route
 /// (home, folder view, …) while a background sweep keeps running. Runs publish
 /// here through ScanRun; the bar widget only listens.
@@ -11,15 +13,23 @@ class ScanProgress extends ChangeNotifier {
   bool cancelling = false;
   double? value; // null => indeterminate
   String label = '';
+  // What the run is, when it isn't a library update.
+  String? title;
   // Items done out of [total]; total is 0 while the count is unknown.
   int done = 0;
   int total = 0;
   VoidCallback? onCancel;
 
+  /// The words on the button that ends the run.
+  String get cancelLabel => title == null
+      ? (cancelling ? ShellStrings.cancelling : ShellStrings.cancel)
+      : (cancelling ? ShellStrings.stopping : ShellStrings.stop);
+
   void publish({
     required bool running,
     double? value,
     String label = '',
+    String? title,
     int done = 0,
     int total = 0,
     VoidCallback? onCancel,
@@ -28,6 +38,7 @@ class ScanProgress extends ChangeNotifier {
     this.running = running;
     this.value = value;
     this.label = label;
+    this.title = title;
     this.done = done;
     this.total = total;
     this.onCancel = onCancel;
@@ -49,6 +60,7 @@ class ScanProgress extends ChangeNotifier {
     cancelling = false;
     value = null;
     label = '';
+    title = null;
     done = 0;
     total = 0;
     onCancel = null;

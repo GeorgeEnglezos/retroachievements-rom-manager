@@ -21,6 +21,10 @@ class ScanProgressBar extends StatelessWidget {
         final p = ScanProgress.instance;
         if (!p.running || context.hasSideMenuLayout) return const SizedBox.shrink();
         final ui = context.ui;
+        final title = p.title;
+        final text = title == null
+            ? p.label
+            : ShellStrings.runProgress(title, p.done, p.total);
         return Material(
           color: ui.surface,
           shape: Border(
@@ -44,10 +48,10 @@ class ScanProgressBar extends StatelessWidget {
                         backgroundColor: ui.trough,
                         borderRadius: UiTokens.pill,
                       ),
-                      if (p.label.isNotEmpty)
+                      if (text.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
-                          child: Text(p.label, style: ui.body),
+                          child: Text(text, style: ui.body),
                         ),
                     ],
                   ),
@@ -56,7 +60,7 @@ class ScanProgressBar extends StatelessWidget {
                 UiFocusZoom(
                   child: TextButton.icon(
                     icon: const Icon(Icons.stop),
-                    label: Text(p.cancelling ? ShellStrings.cancelling : ShellStrings.cancel),
+                    label: Text(p.cancelLabel),
                     onPressed: p.cancelling ? null : p.requestCancel,
                   ),
                 ),

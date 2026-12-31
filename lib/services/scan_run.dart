@@ -12,6 +12,7 @@ class ScanRun {
   int total = 0;
 
   String _label = '';
+  String? _title;
   bool _cancelled = false;
 
   bool get cancelled => _cancelled;
@@ -20,10 +21,12 @@ class ScanRun {
   /// this so two runs cannot write the same SystemData at once.
   static bool get busy => ScanProgress.instance.running;
 
-  void start({int total = 0, String label = ''}) {
+  /// [title] names a run that isn't a library update.
+  void start({int total = 0, String label = '', String? title}) {
     done = 0;
     this.total = total;
     _label = label;
+    _title = title;
     _cancelled = false;
     _publish();
   }
@@ -53,6 +56,7 @@ class ScanRun {
         running: true,
         value: total == 0 ? null : done / total,
         label: _label,
+        title: _title,
         done: done,
         total: total,
         onCancel: () => _cancelled = true,

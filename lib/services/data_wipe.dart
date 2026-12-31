@@ -11,6 +11,7 @@ import 'log_service.dart';
 import 'playlist_store.dart';
 import 'pref_keys.dart';
 import 'ra_image_cache.dart';
+import 'scraper/artwork_download.dart';
 import 'scraper/scraped_store.dart';
 import 'want_to_play_store.dart';
 
@@ -21,8 +22,8 @@ enum ClearTarget {
   /// Home spotlights, which only name games from a scan.
   scans,
 
-  /// Box art and descriptions imported from a Skraper / EmulationStation
-  /// folder. Re-importable from the same folder.
+  /// Box art and descriptions imported from another app's folder or
+  /// downloaded. Both can be fetched again.
   scrapedData,
 
   /// RetroAchievements game lists. Pure cache,
@@ -80,6 +81,8 @@ class DataWipe {
     if (chosen.contains(ClearTarget.scrapedData)) {
       ScrapedStore.instance.clear();
       await _delete(base, p.join('data', 'scraped.json'));
+      ArtworkDownloads.instance.clear();
+      await _delete(base, ArtworkDownloads.folder);
     }
     if (chosen.contains(ClearTarget.raData)) {
       await _delete(base, p.join('data', 'ra_cache'));

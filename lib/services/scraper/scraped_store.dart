@@ -10,7 +10,7 @@ import 'frontend.dart';
 import 'rom_path_key.dart';
 import 'scraper_lists.dart';
 
-/// Path-keyed store of imported [ScrapedGame]s (one JSON file). Separate from RA
+/// Path-keyed store of imported and downloaded [ScrapedGame]s (one JSON file). Separate from RA
 /// persistence. Keys are normalized+lowercased ROM paths so lookups survive case
 /// differences. What each app said is kept apart, so importing from one never
 /// loses what another had; [get] returns them combined. Pass [baseDir] in tests.
@@ -63,8 +63,13 @@ class ScrapedStore extends ChangeNotifier {
 
   void _combine(String key) {
     final apps = _byApp[key]!;
-    _mem[key] = [for (final f in frontends) ?apps[f.id]]
-        .reduce((game, next) => game.filledFrom(next));
+    final local = [for (final f in frontends) f.id];
+    _mem[key] = [
+      for (final id in local) ?apps[id],
+      // Downloads come last: they only fill what the user's own apps lack.
+      for (final a in apps.entries)
+        if (!local.contains(a.key)) a.value,
+    ].reduce((game, next) => game.filledFrom(next));
   }
 
   /// Imported data for a ROM path, or null. Call [load] first.
