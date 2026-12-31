@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/app_mode.dart';
 import 'services/play_view.dart';
 import 'services/rom_tap.dart';
+import 'services/shortcut_art.dart';
 import 'services/app_theme.dart';
 import 'services/display_name.dart';
 import 'services/library.dart';
@@ -39,6 +40,7 @@ void main() {
     await appModeListenable.init();
     await initPlayView();
     await romTapListenable.init();
+    await shortcutArtListenable.init();
     await initLibraryFolder();
     await initSideMenu();
     await Library.instance.init();

@@ -23,6 +23,7 @@ import 'ra_image.dart';
 import '../services/emulator_store.dart';
 import '../services/scan_settings.dart';
 import '../services/scraper/scraped_store.dart';
+import '../services/shortcut_art.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
 import 'play_with_dialog.dart';
@@ -483,7 +484,7 @@ class RomActions {
       kindId: emu.kindId,
       consoleId: consoleId,
       romPath: rom.filePath,
-      iconPath: await _boxArtPng(),
+      iconPath: await _shortcutIcon(ico: false),
     );
     snack(
       err == null
@@ -527,7 +528,7 @@ class RomActions {
       shortcutName: p.basenameWithoutExtension(rom.filePath),
       targetPath: tokens.first,
       arguments: args,
-      iconPath: await _thumbnailIcon(),
+      iconPath: await _shortcutIcon(ico: true),
     );
     snack(
       lnk == null
@@ -536,45 +537,33 @@ class RomActions {
     );
   }
 
-  // Box-art PNG for the Android shortcut icon; null falls back to the app
-  // icon. RA/third-party url art first, else imported Skraper art on disk.
-  Future<String?> _boxArtPng() async => (await _thumbnailPng())?.path;
-
-  // Thumbnail -> persistent .ico for the shortcut; null falls back to the
-  // emulator exe icon. Prefers RA / third-party url art (rom.thumbArt), else
-  // imported Skraper art on disk (non-RA consoles like PS3 only have this).
-  // Keyed by game id when matched, a path hash otherwise, so every ROM gets a
-  // distinct icon.
-  Future<String?> _thumbnailIcon() async {
-    final png = await _thumbnailPng();
-    if (png == null) return null;
-    final key =
-        rom.gameId?.toString() ??
-        md5.convert(utf8.encode(rom.filePath)).toString();
-    try {
-      final ico = await IconService.pngToIco(png, key: key);
-      return ico?.path;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  // Source image for the shortcut icon: RA/third-party url art (downloaded &
-  // cached) first, else the imported Skraper thumbnail already on disk.
-  Future<File?> _thumbnailPng() async {
-    final art = rom.thumbArt;
-    if (art != null) {
+  // The game's best picture as a square icon file, in the order set in
+  // Settings. Null leaves the shortcut with its default icon.
+  Future<String?> _shortcutIcon({required bool ico}) async {
+    await ScrapedStore.instance.load();
+    final sources = shortcutArt(
+      rom,
+      ScrapedStore.instance.get(rom.filePath),
+      shortcutArtListenable.value,
+    );
+    for (final (:file, :raPath) in sources) {
       try {
-        return await raCacheManager.getSingleFile(raImageUrl(art));
+        final png = file != null
+            ? File(file)
+            : await raCacheManager.getSingleFile(raImageUrl(raPath!));
+        if (!png.existsSync()) continue;
+        // Named after the picture too: Windows keeps showing the old icon for
+        // a file name it has already seen.
+        final key = md5.convert(
+          utf8.encode([rom.filePath, file ?? raPath].join('|')),
+        );
+        final icon = await IconService.writeIcon(png, key: '$key', ico: ico);
+        if (icon != null) return icon.path;
       } catch (_) {
-        return null;
+        // Couldn't be fetched: the next one may.
       }
     }
-    await ScrapedStore.instance.load();
-    final scraped = ScrapedStore.instance.get(rom.filePath)?.thumbPath;
-    if (scraped == null) return null;
-    final f = File(scraped);
-    return f.existsSync() ? f : null;
+    return null;
   }
 
   // Explains no-match causes and links the console's supported-games list.

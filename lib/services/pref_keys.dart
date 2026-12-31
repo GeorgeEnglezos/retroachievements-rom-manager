@@ -27,6 +27,8 @@ abstract final class PrefKeys {
   // Kinds of artwork to download and the site for each, JSON (art_choices.dart).
   static const artworkChoices = 'artwork_choices';
 
+  // Order in which a shortcut's icon is picked (shortcut_art.dart).
+  static const shortcutArtOrder = 'shortcut_art_order';
 
   // Library root folder (owned by library_folder.dart, also read by settings).
   static const lastFolder = 'last_folder';

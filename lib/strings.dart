@@ -1317,6 +1317,19 @@ abstract final class SettingsStrings {
   static const romTapDetail = 'Open details';
   static const romTapPlay = 'Play';
 
+  // -- Shortcut icons
+  static const shortcutIconsTitle = 'Shortcut icons';
+  static const shortcutIconsHelp =
+      'Drag to set which picture a new game shortcut uses: the first one the '
+      'game has. A cover you picked always comes first.';
+  static const dragToReorder = 'Drag to reorder, or press Alt+Up or Alt+Down';
+  static const iconRetroAchievements = 'RetroAchievements icon';
+  static const iconMedia = 'Cartridge or disc';
+  static const iconCover = 'Cover';
+  static const iconScreenshot = 'Screenshot';
+  static const iconLogo = 'Logo';
+  static const iconFanArt = 'Fan art';
+
   // -- Kiosk listings
   static const kioskListingsTitle = 'Kiosk listings';
   static const kioskListingsHelp =

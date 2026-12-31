@@ -28,6 +28,7 @@ import '../widgets/theme_picker.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
 import '../services/rom_tap.dart';
+import '../widgets/shortcut_art_list.dart';
 import '../widgets/system_settings_section.dart';
 import '../widgets/ui/ui_card.dart';
 import '../widgets/ui/ui_segmented.dart';
@@ -745,7 +746,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           _scanFiltersSection(),
         ];
-        final right = [_displaySection(), _modeSection(), _romTapSection()];
+        final right = [
+          _displaySection(),
+          _modeSection(),
+          _romTapSection(),
+          const _Section(
+            title: SettingsStrings.shortcutIconsTitle,
+            child: ShortcutArtList(),
+          ),
+        ];
         final below = [
           _themeSection(),
           _dataSection(),
