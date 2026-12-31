@@ -426,7 +426,7 @@ abstract final class ArtworkStrings {
   static const foundTitle = 'Artwork found';
   static const explainer =
       'Fills in missing covers and details. RetroAchievements data stays '
-      'first.';
+      'first, except for covers you pick yourself.';
   static const fromDevice = 'From this device';
   static const fromInternet = 'From the internet';
   static const search = 'Search this device';
@@ -454,17 +454,22 @@ abstract final class ArtworkStrings {
   // -- Download from ScreenScraper and TheGamesDB
   static const theGamesDb = 'TheGamesDB';
   static const screenScraper = 'ScreenScraper';
-  static const needsAccount = 'Needs your own free account';
+  static const optional = 'Optional, for covers';
   static const signIn = 'Sign in';
   static const signOut = 'Sign out';
-  static const cancel = 'Cancel';
-  static const signInAgain = 'It refused your sign-in. Sign in again.';
-  static const usedForRest = "Used for games ScreenScraper doesn't find";
-  static String signedInAs(String user, int? left) => left == null
-      ? user
-      : '$user, ${_count(left, 'lookup')} left today';
+  static const signedIn = 'Signed in';
+  static const signInAgain =
+      'ScreenScraper refused your sign-in. Sign in again.';
+  static const notConnected = 'Not connected. Sign in under Accounts to use it.';
+  static const refusedHere =
+      'It refused your sign-in. Sign in again under Accounts.';
+  static const usedForRest =
+      "Connected. Used for games ScreenScraper doesn't find.";
+  static const connected = 'Connected.';
+  static String connectedToday(int? left) => left == null
+      ? connected
+      : '$connected ${_count(left, 'lookup')} left today.';
 
-  static const signInTitle = 'Sign in to ScreenScraper';
   static const signInAbout =
       'Kept encrypted on this device and sent only to ScreenScraper.';
   static const signInAboutPlain =
@@ -478,24 +483,65 @@ abstract final class ArtworkStrings {
   static const wrongSignIn =
       "ScreenScraper doesn't know this username and password.";
   static const signingIn = 'Signing in…';
-  static const siteAbout = 'A free game database run by its community';
   static const noKey = 'This build of RARM has no key for the site';
   static const downloading = 'Downloading artwork';
   static const notNow = 'Not now';
-  static const offer = 'Download covers and details from TheGamesDB.';
-  static const offerBoth =
-      'Download covers and details from ScreenScraper and TheGamesDB.';
-  static const allCovered = 'Every game it knows about has a cover';
+  static const done = 'Done';
+  static const windowTitle = 'Download artwork';
+  static const chooseGames = 'Choose games';
+  static const gamesRow = 'Games';
+  static const covers = 'Covers';
+  static const details = 'Details';
+  static const screenshots = 'Screenshots';
+  static const titleScreens = 'Title screens';
+  static const boxes3d = '3D boxes';
+  static const media = 'Cartridges and discs';
+  static String files(int n) => _count(n, 'file');
+  static const needsScreenScraper = 'Needs a ScreenScraper sign-in';
+  static const fanArt = 'Fan art';
+  static const logos = 'Logos';
+  static String siteFirst(String site) => '$site first';
+  static String siteOnly(String site) => '$site only';
+  /// Under a kind of artwork; [what] is "one", "it" or "them".
+  static String miss(int n, String what) => n == 0
+      ? 'No game misses $what'
+      : '${games(n)} ${n == 1 ? 'misses' : 'miss'} $what';
+  static const signInHint =
+      'To look in ScreenScraper too, sign in under Accounts in Settings.';
+  /// What a game lacks: "No cover, no details".
+  static String lacks(List<String> kinds) {
+    final text = kinds.map((k) => 'no $k').join(', ');
+    return text.isEmpty ? text : 'N${text.substring(1)}';
+  }
+
+  static const aCover = 'cover';
+  static const someDetails = 'details';
+  static const aScreenshot = 'screenshot';
+  static const aTitleScreen = 'title screen';
+  static const a3dBox = '3D box';
+  static const someMedia = 'cartridge or disc';
+  static const someFanArt = 'fan art';
+  static const aLogo = 'logo';
+  static const triedBefore = 'not found last time';
+  static const showGames = 'Show games';
+  static const hideGames = 'Hide games';
+  static String chosen(int n, int all) =>
+      n == all ? games(all) : '$n of ${games(all)}';
+  static String showMissing(int n) => 'Show ${games(n)}';
+  static const allCovered = 'No game misses anything you chose to download';
+  static String chosenOf(int n, int all) => '$n of ${games(all)}';
   static String games(int n) => _count(n, 'game');
-  static String noCover(int n) =>
-      '${games(n)} ${n == 1 ? 'has' : 'have'} no cover';
+  static String missSomething(int n) =>
+      '${games(n)} ${n == 1 ? 'misses' : 'miss'} artwork or details';
   static String downloadFor(int n) =>
       n == 0 ? 'Download' : 'Download for ${games(n)}';
   static String tryAgain(int n) => 'Try again for ${games(n)}';
   static String notFoundBefore(int n) =>
-      '${games(n)} not found there last time';
+      'Nothing more found for ${games(n)} last time';
   static String notEnough(int left) =>
-      'Only ${_count(left, 'lookup')} left this month, so some will wait.';
+      'TheGamesDB has only ${_count(left, 'lookup')} left this month, so some '
+      'games may wait.';
+  static String onTheGamesDb(String text) => '$theGamesDb: $text';
   static String lookupsLeft(int n, Duration? renewsIn) {
     if (n > 0) return '${_count(n, 'lookup')} left this month.';
     final days = renewsIn == null ? null : (renewsIn.inHours / 24).ceil();
@@ -510,8 +556,19 @@ abstract final class ArtworkStrings {
       ? names.join(', ')
       : '${names.take(2).join(', ')} and ${names.length - 2} more';
 
-  static String downloaded(int n) => 'Downloaded covers for ${games(n)}.';
-  static String noMatch(int n) => '${games(n)} had no exact match.';
+  /// "Downloaded 6 covers, details for 2 games and 3 logos."
+  static String downloaded(List<String> parts) => parts.length < 2
+      ? 'Downloaded ${parts.join()}.'
+      : 'Downloaded ${parts.take(parts.length - 1).join(', ')} and ${parts.last}.';
+  static String gotCovers(int n) => _count(n, 'cover');
+  static String gotDetails(int n) => 'details for ${games(n)}';
+  static String gotScreenshots(int n) => _count(n, 'screenshot');
+  static String gotTitleScreens(int n) => _count(n, 'title screen');
+  static String got3dBoxes(int n) => _count(n, '3D box', '3D boxes');
+  static String gotMedia(int n) => 'cartridges or discs for ${games(n)}';
+  static String gotFanArt(int n) => 'fan art for ${games(n)}';
+  static String gotLogos(int n) => _count(n, 'logo');
+  static String foundNothing(int n) => 'Found nothing for ${games(n)}.';
   static String limitReached(int left) =>
       "This month's lookups are used up, so ${games(left)} will wait.";
   static const dayUsedUp = "Today's ScreenScraper lookups are used up.";
@@ -524,11 +581,57 @@ abstract final class ArtworkStrings {
   static String stopped(int left) => 'Stopped with ${games(left)} to go.';
 
   /// "1 game", "1,007 games".
-  static String _count(int n, String noun) {
+  static String _count(int n, String noun, [String? plural]) {
     final digits = '$n'.replaceAllMapped(
         RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
-    return '$digits $noun${n == 1 ? '' : 's'}';
+    return '$digits ${n == 1 ? noun : plural ?? '${noun}s'}';
   }
+}
+
+/// Picking one game's cover by hand.
+abstract final class CoverStrings {
+  static const title = 'Change cover';
+  static const set = 'Set cover';
+  static const online = 'Search online';
+  static const both = 'Pick from ScreenScraper and TheGamesDB';
+  static String onlyFrom(String site) => 'Pick from $site';
+  static const notCovered = "ScreenScraper and TheGamesDB don't have this system";
+  static const file = 'Choose a file';
+  static const fileAbout = 'A picture on this device';
+  static const fileDialog = 'Select a picture for the cover';
+  static const original = 'Back to the original';
+  static const originalAbout = 'Removes the cover you picked';
+  static const noneChosen = "You haven't picked a cover for this game";
+  static const searchHint = 'Game title';
+  static const search = 'Search';
+  static const back = 'Back';
+  static const use = 'Use this cover';
+  static const searching = 'Searching…';
+  static const nothing = 'No covers found. Try a shorter or different title.';
+  static const badPicture =
+      "RARM can't show that picture. Try a PNG, JPG or WebP file.";
+  static const notSaved = 'The cover could not be saved.';
+  static const monthUsedUp = "This month's TheGamesDB lookups are used up.";
+  static String changed(String game) => 'Cover changed for $game.';
+  static String from(String site, String? region) => switch (region) {
+        null => site,
+        'us' => '$site, USA',
+        'eu' => '$site, Europe',
+        'jp' => '$site, Japan',
+        'wor' => '$site, World',
+        'de' => '$site, Germany',
+        'fr' => '$site, France',
+        'uk' => '$site, UK',
+        'sp' => '$site, Spain',
+        'it' => '$site, Italy',
+        'au' => '$site, Australia',
+        'br' => '$site, Brazil',
+        'kr' => '$site, Korea',
+        'cn' => '$site, China',
+        'asi' => '$site, Asia',
+        'ss' => site,
+        _ => '$site, ${region.toUpperCase()}',
+      };
 }
 
 /// Fetch FAB, fetch tasks dialog, Android disc hashing dialog.
@@ -1140,12 +1243,13 @@ abstract final class SettingsStrings {
   static const changesSave = 'Changes save as you go';
 
   // -- Account
-  static const accountTitle = 'Account';
+  static const accountsTitle = 'Accounts';
+  static const retroAchievements = 'RetroAchievements';
+  static const notSignedIn = 'Not signed in';
   static const accountHelp =
       'Web API key from retroachievements.org → Settings → Applications → Web API Key.';
   static const accountHelpPhone =
       'From retroachievements.org, Settings, Applications, Web API Key.';
-  static const usernameLabel = WizardStrings.usernameLabel;
   static const apiKeyLabel = WizardStrings.apiKeyLabel;
 
   // -- Library folder

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/screens/settings_screen.dart';
 import 'package:rarm/models/home_index.dart';
@@ -35,7 +36,10 @@ class _Library extends Library {
 }
 
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+  });
 
   Widget host(Widget child) =>
       MaterialApp(
@@ -142,7 +146,7 @@ void main() {
     await tester.tap(find.text(SettingsStrings.systems));
     await tester.pump();
     expect(find.byType(SystemSettingsSection), findsOneWidget);
-    expect(find.text(SettingsStrings.accountTitle), findsNothing);
+    expect(find.text(SettingsStrings.accountsTitle), findsNothing);
   });
 
   // Overflow stripes don't show in a profile build, so each desktop width is
@@ -213,7 +217,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(host(const SettingsScreen()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       expect(find.text(SettingsStrings.changesSave), findsNothing);
       // The switch sits in the header beside the title.

@@ -24,6 +24,10 @@ abstract final class PrefKeys {
   // from the (possibly wrong-case) typed username.
   static const raAvatarPath = 'ra_avatar_path';
 
+  // Kinds of artwork to download and the site for each, JSON (art_choices.dart).
+  static const artworkChoices = 'artwork_choices';
+
+
   // Library root folder (owned by library_folder.dart, also read by settings).
   static const lastFolder = 'last_folder';
 

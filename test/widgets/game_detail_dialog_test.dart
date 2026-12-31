@@ -469,6 +469,10 @@ void main() {
                 'disc': art('disc'),
                 'screenshot': art('shot'),
                 'wheel': art('wheel'),
+                'title': art('title'),
+                'box3d': art('box3d'),
+                'media': art('media'),
+                'fanart': art('fanart'),
               },
             ),
           ),
@@ -477,8 +481,12 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      // Box art plus the three others beside it.
-      expect(find.byType(Image), findsNWidgets(4));
+      // Box art plus the others beside it, none a thin strip.
+      final pictures = find.byType(Image);
+      expect(pictures, findsNWidgets(8));
+      for (var i = 0; i < 8; i++) {
+        expect(tester.getSize(pictures.at(i)).height, greaterThan(40));
+      }
       for (final label in [
         GameActionStrings.reveal,
         GameActionStrings.copyPath,

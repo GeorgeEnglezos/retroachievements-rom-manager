@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/scraped_game.dart';
@@ -7,6 +8,7 @@ import '../http_throttle.dart';
 import '../log_service.dart';
 import '../pref_keys.dart';
 import '../ra_service.dart' show raHeaders;
+import '../rom_name.dart';
 import '../secret_store.dart';
 import 'artwork_site.dart';
 
@@ -22,7 +24,9 @@ const _devPassword = String.fromEnvironment('SS_DEV_PASSWORD');
 /// Both logins travel in the address, and the site repeats them in its
 /// answers. So never log an address, an answer or a caught network error, and
 /// never keep an address the site sends.
-class ScreenScraper extends ArtworkSite {
+///
+/// Notifies when the user signs in or out, or the site refuses the sign-in.
+class ScreenScraper extends ArtworkSite with ChangeNotifier {
   static const siteId = 'screenscraper';
   @override
   String get id => siteId;
@@ -71,7 +75,10 @@ class ScreenScraper extends ArtworkSite {
     final name = await SecretStore.read(PrefKeys.screenScraperUser) ?? '';
     final password =
         await SecretStore.read(PrefKeys.screenScraperPassword) ?? '';
-    if (name.isNotEmpty && password.isNotEmpty) _user = (name, password);
+    if (name.isNotEmpty && password.isNotEmpty) {
+      _user = (name, password);
+      notifyListeners();
+    }
   }
 
   /// Checks a sign-in with the site and keeps it when it is right. Null when
@@ -92,6 +99,7 @@ class ScreenScraper extends ArtworkSite {
     _loaded = true;
     await SecretStore.write(PrefKeys.screenScraperUser, name.trim());
     await SecretStore.write(PrefKeys.screenScraperPassword, password);
+    notifyListeners();
     return null;
   }
 
@@ -101,6 +109,7 @@ class ScreenScraper extends ArtworkSite {
     signInRefused = false;
     await SecretStore.delete(PrefKeys.screenScraperUser);
     await SecretStore.delete(PrefKeys.screenScraperPassword);
+    notifyListeners();
   }
 
   @override
@@ -128,19 +137,30 @@ class ScreenScraper extends ArtworkSite {
   }
 
   @override
-  Future<OnlineGame?> find(String title, int consoleId) async {
+  Future<OnlineGame?> find(String title, int consoleId, {String? md5}) async {
     final wanted = titleKey(title);
     if (wanted.isEmpty) return null;
     for (final system in _systems[consoleId] ?? const <int>[]) {
       // The site's search by name misses most titles with a dash or a colon.
       // Asked for a file of that name it finds them, but guesses too:
       // "Racer" also gets "Racer The Beginning", so the title is checked.
-      final json = await _get('jeuInfos',
-          {'systemeid': '$system', 'romtype': 'rom', 'romnom': title});
+      final json = await _get('jeuInfos', {
+        'systemeid': '$system',
+        'romtype': 'rom',
+        'romnom': title,
+        'md5': ?md5,
+      });
       final game = jsonMap(jsonMap(json?['response'])['jeu']);
       final names = _texts(game['noms'], 'region');
+      // The file it knows the game by: "Racer.sfc" for "Someone's Racer", and a
+      // hack by its contents, whatever it is called here.
+      final rom = jsonMap(game['rom']);
+      final file = jsonText(rom['romfilename']);
       if (game['notgame'] == 'true' ||
-          !names.any((n) => titleKey(n.$2) == wanted)) {
+          !(names.any((n) => titleKey(n.$2) == wanted) ||
+              file != null && titleKey(lookupTitle(file)) == wanted ||
+              md5 != null &&
+                  jsonText(rom['rommd5'])?.toLowerCase() == md5.toLowerCase())) {
         continue;
       }
       return _game(game, names, title, system);
@@ -151,28 +171,38 @@ class ScreenScraper extends ArtworkSite {
   OnlineGame _game(Map<String, dynamic> game, List<(String, String)> names,
       String title, int system) {
     final id = jsonText(game['id']);
-    final box = _best([
-      for (final m in jsonList(game['medias']).map(jsonMap))
-        if (m['type'] == 'box-2D') ('${m['region'] ?? ''}', ''),
-    ])?.$1;
+    final medias = jsonList(game['medias']).map(jsonMap).toList();
+    List<OnlinePicture> pictures(ArtKind kind) {
+      if (id == null) return const [];
+      // These are see-through around their edges.
+      const cutOut = {ArtKind.logos, ArtKind.boxes3d, ArtKind.media};
+      final format = cutOut.contains(kind) ? 'png' : 'jpg';
+      return [
+        for (final type in _types[kind] ?? const <String>[])
+          // The site lists some regions it has nothing for, so there are
+          // spares; not all of them, as each one is another request.
+          for (final region in _ranked([
+            for (final m in medias)
+              if (m['type'] == type) (jsonText(m['region']) ?? '', ''),
+          ]).map((e) => e.$1).toSet().take(3))
+            (
+              url: _media(id, system, type, region,
+                  maxHeight: kind == ArtKind.fanArt ? 1080 : 800,
+                  format: format),
+              file: kind == ArtKind.covers
+                  ? 'screenscraper_$id.jpg'
+                  : 'screenscraper_${id}_${kind.image}.$format',
+            ),
+      ];
+    }
+
     final note = double.tryParse('${jsonMap(game['note'])['text']}');
     final genres = jsonList(game['genres']).map(jsonMap).toList();
     // "Fighting / Versus" is a branch of the main genre "Fighting".
     final main = genres.where((g) => g['principale'] == '1').toList();
     return (
-      cover: id == null || box == null
-          ? null
-          : (
-              url: _address('mediaJeu', {
-                'systemeid': '$system',
-                'jeuid': id,
-                'media': box.isEmpty ? 'box-2D' : 'box-2D($box)',
-                'maxheight': '800',
-                'outputformat': 'jpg',
-              }),
-              file: 'screenscraper_$id.jpg',
-            ),
-      details: ScrapedGame(
+      pictures: (kind) async => pictures(kind),
+      details: () async => ScrapedGame(
         romPath: '',
         title: (_best(names)?.$2 ?? title).replaceAll(' : ', ': '),
         desc: _english(game['synopsis']),
@@ -188,6 +218,64 @@ class ScreenScraper extends ArtworkSite {
     );
   }
 
+  /// The site's names for each kind of picture, the best first.
+  static const _types = {
+    ArtKind.covers: ['box-2D'],
+    ArtKind.screenshots: ['ss'],
+    ArtKind.titleScreens: ['sstitle'],
+    ArtKind.boxes3d: ['box-3D'],
+    ArtKind.media: ['support-2D'],
+    ArtKind.fanArt: ['fanart'],
+    ArtKind.logos: ['wheel-hd', 'wheel'],
+  };
+
+  static Uri _media(String id, int system, String type, String region,
+          {int maxHeight = 800, String format = 'jpg'}) =>
+      _address('mediaJeu', {
+        'systemeid': '$system',
+        'jeuid': id,
+        'media': region.isEmpty ? type : '$type($region)',
+        'maxheight': '$maxHeight',
+        'outputformat': format,
+      });
+
+  // Two lookups per system: the search by name misses titles with a dash or a
+  // colon, and the one by file name gives a single guess.
+  @override
+  Future<List<FoundCover>> covers(String title, int consoleId) async {
+    final out = <FoundCover>[];
+    final seen = <String>{};
+    for (final system in _systems[consoleId] ?? const <int>[]) {
+      final guess = await _get('jeuInfos',
+          {'systemeid': '$system', 'romtype': 'rom', 'romnom': title});
+      final search = await _get(
+          'jeuRecherche', {'systemeid': '$system', 'recherche': title});
+      for (final game in [
+        jsonMap(jsonMap(guess?['response'])['jeu']),
+        ...jsonList(jsonMap(search?['response'])['jeux']).map(jsonMap),
+      ]) {
+        final id = jsonText(game['id']);
+        if (id == null || game['notgame'] == 'true' || !seen.add(id)) continue;
+        final regions = {
+          for (final m in jsonList(game['medias']).map(jsonMap))
+            if (m['type'] == 'box-2D') jsonText(m['region']) ?? '',
+        };
+        final name = _best(_texts(game['noms'], 'region'))?.$2 ?? title;
+        out.addAll([
+          for (final region in regions)
+            (
+              site: siteId,
+              title: name.replaceAll(' : ', ': '),
+              region: region.isEmpty ? null : region,
+              url: _media(id, system, 'box-2D', region),
+              file: 'screenscraper_$id.jpg',
+            ),
+        ]);
+      }
+    }
+    return out;
+  }
+
   /// The site's lists of one text per region or language.
   static List<(String, String)> _texts(Object? list, String by) => [
         for (final e in jsonList(list).map(jsonMap))
@@ -200,17 +288,20 @@ class ScreenScraper extends ArtworkSite {
       .firstOrNull;
 
   /// The one for the region an English title most likely has.
-  static (String, String)? _best(List<(String, String)> byRegion) {
-    for (final region in const ['us', 'wor', 'eu', 'uk', 'ss']) {
-      for (final e in byRegion) {
-        if (e.$1 == region) return e;
-      }
-    }
-    return byRegion.firstOrNull;
+  static (String, String)? _best(List<(String, String)> byRegion) =>
+      _ranked(byRegion).firstOrNull;
+
+  /// The regions an English title most likely has first.
+  static List<(String, String)> _ranked(List<(String, String)> byRegion) {
+    const order = ['us', 'wor', 'eu', 'uk', 'ss'];
+    return [
+      for (final region in order) ...byRegion.where((e) => e.$1 == region),
+      ...byRegion.where((e) => !order.contains(e.$1)),
+    ];
   }
 
   @override
-  Future<List<int>?> cover(Uri url) async {
+  Future<List<int>?> picture(Uri url) async {
     final res = await _fetch(url.pathSegments.last, url.queryParameters);
     // It answers in text when it has no such picture.
     final type = res?.headers['content-type'] ?? '';
@@ -295,7 +386,10 @@ class ScreenScraper extends ArtworkSite {
       _ => LookupStop.unreachable,
     };
     if (stop == LookupStop.limitReached) lookupsLeft = 0;
-    if (stop == LookupStop.signInRefused) signInRefused = true;
+    if (stop == LookupStop.signInRefused) {
+      signInRefused = true;
+      notifyListeners();
+    }
     throw LookupStopped(stop);
   }
 }

@@ -8,9 +8,9 @@ import '../services/scraper/scraped_store.dart';
 import 'ra_image.dart';
 import 'rom_actions.dart';
 
-/// The listing thumbnail: RA art when the ROM is matched, else imported
-/// (Skraper) box art from disk, else the ROM's status icon. Shared so every
-/// listing falls back the same way.
+/// The listing thumbnail: the cover the user picked, else RA art when the ROM
+/// is matched, else imported (Skraper) box art from disk, else the ROM's status
+/// icon. Shared so every listing falls back the same way.
 class RomThumb extends StatelessWidget {
   final RomResult rom;
 
@@ -29,9 +29,19 @@ class RomThumb extends StatelessWidget {
     this.raArt,
   });
 
+  // A cover changes while its listing is on screen, or behind a dialog.
   @override
-  Widget build(BuildContext context) {
-    if (rom.status == RomStatus.supported && raArt != null) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ScrapedStore.instance,
+        builder: (context, _) => _picture(context),
+      );
+
+  Widget _picture(BuildContext context) {
+    // In-memory map lookup (no I/O): the store is loaded once at startup.
+    final scraped = ScrapedStore.instance.get(rom.filePath);
+    if (scraped?.chosenCover == null &&
+        rom.status == RomStatus.supported &&
+        raArt != null) {
       return RaImage(
         url: raImageUrl(raArt!),
         width: size,
@@ -46,8 +56,7 @@ class RomThumb extends StatelessWidget {
         ),
       );
     }
-    // In-memory map lookup (no I/O): the store is loaded once at startup.
-    final scrapedArt = ScrapedStore.instance.get(rom.filePath)?.thumbPath;
+    final scrapedArt = scraped?.thumbPath;
     if (scrapedArt == null) return _fallback(context);
     final image = Image.file(
       File(scrapedArt),

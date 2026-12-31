@@ -367,6 +367,16 @@ String _userAgent(String version) =>
     'RARM$version '
     '(+https://github.com/GeorgeEnglezos/retroachievements-rom-manager)';
 
+/// RetroAchievements answered, but not with what was asked for. 401 means it
+/// refused the key.
+class RaHttpException implements Exception {
+  final int status;
+  const RaHttpException(this.status);
+
+  @override
+  String toString() => 'HTTP $status';
+}
+
 class RaService {
   final String username;
   final String apiKey;
@@ -405,12 +415,12 @@ class RaService {
     );
     final response = await _get(uri);
     if (response.statusCode != 200) {
-      throw Exception('HTTP ${response.statusCode}');
+      throw RaHttpException(response.statusCode);
     }
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final pic = data['UserPic'];
+    final data = jsonDecode(response.body);
+    final pic = data is Map ? data['UserPic'] : null;
     if (pic is! String || pic.isEmpty) {
-      throw Exception('profile has no UserPic');
+      throw const RaHttpException(404); // no such user
     }
     return pic;
   }

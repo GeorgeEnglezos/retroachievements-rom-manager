@@ -9,12 +9,14 @@ class UiSearchField extends StatefulWidget {
   final TextEditingController controller;
   final String hintText;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
 
   const UiSearchField({
     super.key,
     required this.controller,
     required this.hintText,
     required this.onChanged,
+    this.onSubmitted,
   });
 
   @override
@@ -82,6 +84,7 @@ class _SearchFieldState extends State<UiSearchField> {
             : null,
       ),
       onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
     );
   }
 }

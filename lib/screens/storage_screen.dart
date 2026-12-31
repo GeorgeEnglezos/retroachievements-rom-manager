@@ -1,4 +1,5 @@
 import 'dart:async' show Timer;
+import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
@@ -227,6 +228,8 @@ class _StorageScreenState extends State<StorageScreen> {
         scraped: ScrapedStore.instance.get(rom.filePath),
       ),
     );
+    // The cover may have been changed in there.
+    if (mounted) setState(() {});
   }
 
   // Up one level; false at the root, where there is nothing to close.
@@ -320,6 +323,25 @@ class _StorageScreenState extends State<StorageScreen> {
           consoleId: _consoleIds[it.path], width: 56, height: 32, outlined: true);
     }
     if (isFile) {
+      // By file, not by game: one that isn't on RetroAchievements can have a
+      // picked cover too.
+      final picked = ScrapedStore.instance.get(it.path!)?.chosenCover;
+      if (picked != null) {
+        return Center(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Image.file(
+              File(picked),
+              width: 32,
+              height: 32,
+              cacheWidth: 64,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const _Glyph(Icons.videogame_asset_outlined),
+            ),
+          ),
+        );
+      }
       final rom = _fileRoms[it.path];
       if (rom != null &&
           rom.status == RomStatus.supported &&

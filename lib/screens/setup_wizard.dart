@@ -10,7 +10,6 @@ import '../services/console_map.dart';
 import '../services/credentials.dart';
 import '../services/library_folder.dart';
 import '../services/pref_keys.dart';
-import '../services/ra_service.dart';
 import '../services/rom_file_lister.dart';
 import '../services/scan_settings.dart';
 import '../services/scraper/frontend_import.dart';
@@ -27,16 +26,9 @@ import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_dropdown.dart';
 import '../widgets/ui/ui_progress_bar.dart';
 import 'home_screen.dart';
+import '../widgets/ra_account.dart';
+import '../widgets/ra_image.dart';
 import '../widgets/ui/ui_focusable.dart';
-
-/// Where RA shows a user their Web API key. Their API docs still link the older
-/// controlpanel.php; this is the current settings page it lands on.
-const kRaApiKeyUrl = 'https://retroachievements.org/settings?tab=applications';
-
-/// Verifies a username/key pair against RA and returns the account's canonical
-/// avatar path, or throws when the pair is rejected.
-typedef CredentialVerifier =
-    Future<String> Function(String username, String apiKey);
 
 /// Finds what other apps on this device have for [romPaths] under [root].
 typedef ArtworkFinder =
@@ -90,12 +82,8 @@ class _SetupWizardState extends State<SetupWizard> {
 
   static final _lastStep = _stepNames.length - 1;
 
-  // Real verification hits RA's profile endpoint through RaService, which
-  // already sets the User-Agent the API requires.
   CredentialVerifier get _verify =>
-      widget.verifyCredentials ??
-      (username, apiKey) =>
-          RaService(username: username, apiKey: apiKey).getUserPicPath();
+      widget.verifyCredentials ?? verifyWithRa;
 
   // Step 1 (credentials) must verify before the user can move on; a wrong key
   // is the one setup mistake that fails silently everywhere else. Step 2 needs
@@ -795,10 +783,8 @@ class _CredentialsStepState extends State<_CredentialsStep> {
     });
     try {
       final path = await widget.verify(username, apiKey);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(PrefKeys.raUsername, username);
-      await saveApiKey(apiKey);
-      await prefs.setString(PrefKeys.raAvatarPath, path);
+      await saveAccount(username, apiKey, path);
+      raAvatarListenable.value++; // Settings and the update button show it.
       if (!mounted) return;
       setState(() => _busy = false);
       widget.onVerifiedChanged((

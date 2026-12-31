@@ -5,18 +5,15 @@ import '../widgets/artwork_import_section.dart';
 import '../widgets/save_file_as.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/ui_tokens.dart';
 import '../services/app_mode.dart';
 import '../services/app_theme.dart';
 import '../services/play_view.dart';
 import '../services/backup_service.dart';
-import '../services/credentials.dart';
 import '../services/data_wipe.dart';
 import '../services/display_name.dart';
 import '../services/library.dart';
 import '../services/log_service.dart';
-import '../services/pref_keys.dart';
 import '../services/library_folder.dart';
 import '../strings.dart';
 import '../widgets/clear_data_dialog.dart';
@@ -25,6 +22,8 @@ import '../widgets/page_header.dart';
 import '../widgets/phone_header.dart';
 import '../widgets/pick_library_folder.dart';
 import '../widgets/restore_backup.dart';
+import '../widgets/ra_account.dart';
+import '../widgets/screenscraper_account.dart';
 import '../widgets/theme_picker.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
@@ -47,16 +46,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _usernameCtrl = TextEditingController();
-  final _apiKeyCtrl = TextEditingController();
   final _extensionsCtrl = TextEditingController();
   final _ignoredCtrl = TextEditingController();
   final _excludedCtrl = TextEditingController();
-
-  // The key goes to encrypted platform storage, so it is committed once when
-  // the field is done rather than on every keystroke. On Linux a per-keystroke
-  // write can prompt for a keyring unlock each time.
-  final _apiKeyFocus = FocusNode();
 
   String _version = '';
 
@@ -75,7 +67,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     libraryFolderListenable.addListener(_load);
     _countsChanged.addListener(_scheduleCounts);
-    _apiKeyFocus.addListener(_commitApiKeyOnBlur);
     _load();
     _loadVersion();
   }
@@ -101,10 +92,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     libraryFolderListenable.removeListener(_load);
     _countsChanged.removeListener(_scheduleCounts);
     _countsDebounce?.cancel();
-    _apiKeyFocus.removeListener(_commitApiKeyOnBlur);
-    _apiKeyFocus.dispose();
-    _usernameCtrl.dispose();
-    _apiKeyCtrl.dispose();
     _extensionsCtrl.dispose();
     _ignoredCtrl.dispose();
     _excludedCtrl.dispose();
@@ -112,16 +99,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
     final extensions = await ScanSettings.enabledExtensionsText();
     final ignored = await ScanSettings.ignoredFoldersText();
     final excluded = await ScanSettings.excludedFilesText();
-    final apiKey = await readApiKey();
 
     if (!mounted) return;
     setState(() {
-      _usernameCtrl.text = prefs.getString(PrefKeys.raUsername) ?? '';
-      _apiKeyCtrl.text = apiKey;
       _extensionsCtrl.text = extensions;
       _ignoredCtrl.text = ignored;
       _excludedCtrl.text = excluded;
@@ -149,19 +132,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       // The counts are a nicety; the card reads fine without them.
       LogService.error('Settings/counts', 'library read failed', err: e);
-    }
-  }
-
-  // Sections persist immediately; there is no batched Save step.
-  Future<void> _setStringPref(String key, String value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, value);
-    publishSettingsChange();
-  }
-
-  void _commitApiKeyOnBlur() {
-    if (!_apiKeyFocus.hasFocus) {
-      saveApiKey(_apiKeyCtrl.text.trim()).then((_) => publishSettingsChange());
     }
   }
 
@@ -213,55 +183,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // The phone form: one column, full-width controls, thumb-sized rows.
   bool get _phone => !context.hasSideMenuLayout;
 
-  Widget _accountSection() {
-    final username = _Field(
-      label: SettingsStrings.usernameLabel,
-      child: UiFocusZoom(
-        child: TextField(
-          controller: _usernameCtrl,
-          onChanged: (v) => _setStringPref(PrefKeys.raUsername, v.trim()),
-        ),
-      ),
-    );
-    final apiKey = _Field(
-      label: SettingsStrings.apiKeyLabel,
-      child: UiFocusZoom(
-        child: TextField(
-          key: const Key('settings-apikey'),
-          controller: _apiKeyCtrl,
-          focusNode: _apiKeyFocus,
-          obscureText: true,
-          onEditingComplete: () => saveApiKey(
-            _apiKeyCtrl.text.trim(),
-          ).then((_) => publishSettingsChange()),
-        ),
-      ),
-    );
-    return _Section(
-      title: SettingsStrings.accountTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_phone) ...[
-            username,
-            const SizedBox(height: 14),
-            apiKey,
-            const _Help(SettingsStrings.accountHelpPhone, top: 6),
-          ] else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: username),
-                const SizedBox(width: 14),
-                Expanded(child: apiKey),
-              ],
-            ),
-            const _Help(SettingsStrings.accountHelp, top: 8),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget _accountSection() => const _Section(
+    title: SettingsStrings.accountsTitle,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [RaAccount(), ScreenScraperAccount()],
+    ),
+  );
 
   Widget _libraryFolderSection() {
     final ui = context.ui;

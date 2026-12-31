@@ -14,11 +14,30 @@ class ScrapedGame {
   final String? rating; // 0 to 1, as EmulationStation writes it
 
   /// image type -> absolute local file path. Keys: boxart, screenshot,
-  /// marquee, title, fanart, miximage, box3d, media, support, video, or the
+  /// marquee, title, fanart, miximage, box3d, media, support, video, [chosen]
+  /// (the cover the user picked by hand, shown before any other), or the
   /// name of a Skraper media folder. Only files that exist.
   final Map<String, String> images;
 
-  /// Best image for a list/grid thumbnail: the physical-media shot first
+  static const chosen = 'chosen';
+
+  /// The cover the user picked, which beats even RetroAchievements' own.
+  String? get chosenCover => images[chosen];
+
+  /// The front of the box to show large.
+  String? get cover => chosenCover ?? images['boxart'];
+
+  /// The pictures besides the cover, by name.
+  List<String> get otherImages => [
+        for (final k in images.keys)
+          if (k != chosen && k != 'boxart' && k != 'video') k,
+      ]..sort();
+
+  /// Whether it says anything about the game, not only shows it.
+  bool get hasDetails =>
+      [desc, developer, publisher, genre, releaseDate].any((d) => d != null);
+
+  /// Best image for a list/grid thumbnail: the user's pick, then the physical-media shot first
   /// (Skraper's `support` reads most cover-like), then box art, then whatever
   /// other image exists. Video is not an image.
   String? get thumbPath {
@@ -26,7 +45,8 @@ class ScrapedGame {
         .where((e) => e.key != 'video')
         .map((e) => e.value)
         .toList();
-    return images['support'] ??
+    return chosenCover ??
+        images['support'] ??
         images['boxart'] ??
         (other.isEmpty ? null : other.first);
   }

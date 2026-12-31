@@ -49,3 +49,34 @@ Future<(String, String)?> savedCredentials() async {
   if (username.isEmpty || apiKey.isEmpty) return null;
   return (username, apiKey);
 }
+
+/// Whether RetroAchievements accepted the saved username and key. The address
+/// of the profile picture is only ever saved from its answer.
+Future<bool> accountConfirmed() async =>
+    ((await SharedPreferences.getInstance()).getString(PrefKeys.raAvatarPath) ??
+            '')
+        .isNotEmpty;
+
+/// Saves a username and key that RetroAchievements accepted.
+Future<void> saveAccount(
+    String username, String apiKey, String avatarPath) async {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString(PrefKeys.raUsername, username);
+  await saveApiKey(apiKey);
+  await prefs.setString(PrefKeys.raAvatarPath, avatarPath);
+}
+
+/// Signs out: forgets the username, the key and the profile picture.
+Future<void> clearAccount() async {
+  final prefs = await SharedPreferences.getInstance();
+  await saveApiKey('');
+  // An older version's plaintext copy would otherwise be read back.
+  for (final key in const [
+    PrefKeys.raApiKey,
+    PrefKeys.raUsername,
+    PrefKeys.raAvatarPath,
+    PrefKeys.raAvatarVersion,
+  ]) {
+    await prefs.remove(key);
+  }
+}

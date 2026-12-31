@@ -381,6 +381,25 @@ void main() {
       expect(localPaths(tester), [p.join(dir.path, 'shot.png')]);
     });
 
+    testWidgets('a cover picked by hand is the big one, and not tiled again',
+        (tester) async {
+      final dir = Directory.systemTemp.createTempSync('cull_card_chosen');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final mine = p.join(dir.path, 'mine.png');
+      File(mine).writeAsBytesSync(kTinyPng);
+      final (rom, scraped) = shotsFixture(dir.path);
+      ScrapedStore.instance.seed(ScrapedGame(
+          romPath: scraped.romPath,
+          title: scraped.title,
+          images: {ScrapedGame.chosen: mine}));
+      await tester.pumpWidget(wide(CullCard(
+        card: CullCardData(rom: rom, discs: [rom], memberKey: 'ra:6'),
+        onSearch: () {},
+      )));
+      // Once big, once as the icon beside the title.
+      expect(localPaths(tester), [mine, mine]);
+    });
+
     testWidgets('a narrow card shows the cover only', (tester) async {
       final dir = Directory.systemTemp.createTempSync('cull_card_narrow');
       addTearDown(() => dir.deleteSync(recursive: true));

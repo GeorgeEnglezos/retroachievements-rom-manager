@@ -24,9 +24,11 @@ import '../services/playlist_store.dart';
 import '../services/ra_image_cache.dart';
 import '../services/ra_service.dart';
 import '../services/rom_tap.dart';
+import '../services/rom_name.dart';
 import '../services/scraper/scraped_store.dart';
 import '../theme/ui_tokens.dart';
 import 'achievement_panel.dart';
+import 'change_cover_dialog.dart';
 import 'confirm_recycle_dialog.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'image_viewer.dart';
@@ -170,6 +172,13 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // the switcher has selected. [DiscGroup] sorts the base first.
   RomResult get _playTarget => _switchTitle ? _discs.first : rom;
 
+  /// Looked up again once the cover was changed here; the caller's is from
+  /// before that.
+  bool _coverChanged = false;
+  ScrapedGame? get _scraped => _coverChanged
+      ? ScrapedStore.instance.get(widget.rom.filePath)
+      : widget.scraped;
+
   List<Achievement>? _achievements;
   bool _achievementsLoading = false;
   String? _achievementsError;
@@ -307,6 +316,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   Future<void> _handle(String choice) async {
     switch (choice) {
+      case 'cover':
+        final changed = await showChangeCover(
+          context,
+          title: _switchTitle
+              ? _title
+              : rom.gameTitle ?? lookupTitle(rom.fileName),
+          consoleId: rom.consoleId ?? rom.hashConsoleId,
+          romPaths: [for (final d in _discs) d.filePath],
+        );
+        if (changed && mounted) setState(() => _coverChanged = true);
       case 'fetch':
         // Per-disc fetch closes the modal (like single-ROM fetch);
         // reopen to fetch the next disc.
@@ -588,7 +607,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               ),
             ),
             // Over the art, top right, as on the two column frame.
-            const Positioned(top: 8, right: 8, child: _CloseButton()),
+            const Positioned(top: 8, right: 8, child: _CloseButton(onArt: true)),
           ],
         ),
       ),
@@ -719,7 +738,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // the actions: the left column, or the top of the single one.
   List<Widget> _gameColumn({required bool withFetch}) => [
     ..._titleBlock(),
-    if (rom.status == RomStatus.supported || widget.scraped != null)
+    if (_metaRows().isNotEmpty)
       _buildMetaRows(),
     _fileBlock(),
     SizedBox(height: _gap(12)),
@@ -729,7 +748,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // Title, console, disc switcher, Play and Favorite.
   List<Widget> _titleBlock() {
     final ui = context.ui;
-    final s = widget.scraped;
+    final s = _scraped;
     final year = releaseYear(raOrScraped(rom.released, s?.releaseDate));
     return [
       Text(
@@ -823,7 +842,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   // What is known about the game, label and value.
   List<(String, String)> _metaRows() {
-    final s = widget.scraped;
+    final s = _scraped;
     final released = raOrScraped(rom.released, s?.releaseDate);
     final rows = <(String, String?)>[
       (GameStrings.developer, raOrScraped(rom.developer, s?.developer)),
@@ -940,11 +959,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  // [withFetch] adds Fetch/Sync, which the two column layout keeps in the
-  // progress header instead.
-  List<(String, IconData, String)> _actions({required bool withFetch}) {
+  // [withFetch] adds Fetch/Sync and [withCover] Change cover, which the two
+  // column layout keeps in the progress header and on the art instead.
+  List<(String, IconData, String)> _actions({
+    required bool withFetch,
+    bool withCover = true,
+  }) {
     final canOpenRa = rom.status == RomStatus.supported && rom.gameId != null;
     return [
+      if (withCover && !gamingMode)
+        ('cover', Icons.image_outlined, CoverStrings.title),
       ('google', Icons.search, GameActionStrings.searchGoogle),
       if (canOpenRa) ('ra', Icons.open_in_new, GameActionStrings.openRaPage),
       if (!gamingMode) ...[
@@ -979,7 +1003,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   // The actions, two to a row.
   Widget _actionGrid({required bool withFetch}) {
-    final items = _actions(withFetch: withFetch);
+    // The two columns are the layout without Fetch here.
+    final items = _actions(withFetch: withFetch, withCover: withFetch);
     return LayoutBuilder(
       builder: (context, c) {
         final half = (c.maxWidth - 8) / 2;
@@ -1013,8 +1038,9 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     onTap: () => _handle('delete'),
   );
 
-  // The box art in a 212px square with a zoom button, and the title and
-  // in-game screens and any imported images stacked beside it.
+  // The box art in a 212px square with Change cover and a zoom button on it,
+  // and the title and in-game screens and any imported images stacked beside
+  // it.
   Widget _artRow() {
     final ui = context.ui;
     final shots = _thumbTiles(width: null, height: null, fit: BoxFit.contain);
@@ -1034,33 +1060,47 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           Positioned.fill(
             child: Center(child: _buildBoxArt(height: side)),
           ),
+          if (!gamingMode)
+            Positioned(
+              left: 6,
+              bottom: 6,
+              child: Tooltip(
+                message: CoverStrings.title,
+                child: UiButton(
+                  // The narrow art of a phone on its side has no room for it.
+                  label: side < 150 ? '' : CoverStrings.title,
+                  icon: Icons.image_outlined,
+                  variant: UiButtonVariant.secondary,
+                  height: 30,
+                  padding: side < 150 ? 7 : 9,
+                  onPressed: () => _handle('cover'),
+                ),
+              ),
+            ),
           if (zoom != null)
             Positioned(
               right: 6,
-              bottom: 6,
+              // Smaller art has no room beside Change cover.
+              top: side < 190 && !gamingMode ? 6 : null,
+              bottom: side < 190 && !gamingMode ? null : 6,
               child: Tooltip(
                 message: GameStrings.zoomBoxArt,
-                child: UiFocusZoom(
-                  child: GestureDetector(
-                    onTap: () => showImageViewer(context, zoom),
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: ui.primary,
-                        borderRadius: ui.roundMd,
-                      ),
-                      child: Icon(Icons.zoom_in, size: 16, color: ui.onPrimary),
-                    ),
-                  ),
+                child: UiButton(
+                  icon: Icons.zoom_in,
+                  variant: UiButtonVariant.secondary,
+                  height: 30,
+                  padding: 7,
+                  onPressed: () => showImageViewer(context, zoom),
                 ),
               ),
             ),
         ],
       ),
     );
-    // Every image shares the one column beside the box, so the art never
-    // grows past the box and pushes the actions out of the dialog.
+    // Every image shares the space beside the box, so the art never grows past
+    // the box and pushes the actions out of the dialog. Many rows would make
+    // each a thin strip.
+    final perRow = switch (shots.length) { <= 2 => 1, <= 6 => 2, _ => 3 };
     return Padding(
       padding: EdgeInsets.only(bottom: _gap(22)),
       child: SizedBox(
@@ -1074,20 +1114,28 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 10,
                   children: [
-                    for (final (i, shot) in shots.indexed) ...[
-                      if (i > 0) const SizedBox(height: 10),
+                    for (var i = 0; i < shots.length; i += perRow)
                       Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: ui.surface,
-                            borderRadius: ui.roundSm,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: shot,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 10,
+                          children: [
+                            for (final shot in shots.skip(i).take(perRow))
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: ui.surface,
+                                    borderRadius: ui.roundSm,
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: shot,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -1098,20 +1146,26 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  // What the zoom button enlarges: RA box art, else imported box art.
+  // What the zoom button enlarges: the user's pick, RA box art, else imported
+  // box art.
   ImageProvider? _boxArtProvider() {
-    if (!rom.isLocalOnly && rom.boxArt != null) {
+    if (_scraped?.chosenCover == null &&
+        !rom.isLocalOnly &&
+        rom.boxArt != null) {
       return CachedNetworkImageProvider(
         raImageUrl(rom.boxArt!),
         cacheManager: raCacheManager,
       );
     }
-    final path = widget.scraped?.images['boxart'];
+    final path = _scraped?.cover;
     return path == null ? null : FileImage(File(path));
   }
 
   Widget _buildBoxArt({double height = 160}) {
     final ui = context.ui;
+    if (_scraped?.chosenCover case final chosen?) {
+      return _localImage(chosen, height: height);
+    }
     if (rom.isLocalOnly) {
       return _scrapedBoxArt(height) ??
           Container(
@@ -1151,7 +1205,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // when there's no scraped box art so callers fall back to the console asset /
   // placeholder.
   Widget? _scrapedBoxArt(double height) {
-    final path = widget.scraped?.images['boxart'];
+    final path = _scraped?.cover;
     if (path == null) return null;
     return _localImage(path, height: height);
   }
@@ -1196,11 +1250,12 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     required BoxFit fit,
   }) {
     final ui = context.ui;
-    final s = widget.scraped;
-    final scrapedKeys = s == null
-        ? const <String>[]
-        : (s.images.keys.where((k) => k != 'boxart' && k != 'video').toList()
-            ..sort());
+    final s = _scraped;
+    final scrapedKeys = [
+      for (final k in s?.otherImages ?? const <String>[])
+        // RetroAchievements' own title screen is the same picture.
+        if (k != 'title' || rom.imageTitle == null) k,
+    ];
     return [
       for (final shot in [rom.imageTitle, rom.imageIngame].whereType<String>())
         RaImage(
@@ -1221,7 +1276,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           s!.images[k]!,
           width: width,
           height: height,
-          fit: fit,
+          // Cut-out pictures: filling the tile would cut their ends off.
+          fit: const {'marquee', 'box3d', 'media', 'support'}.contains(k)
+              ? BoxFit.contain
+              : fit,
           errorIconSize: 32,
         ),
     ];
@@ -1733,7 +1791,9 @@ class _ActionRow extends StatelessWidget {
 
 /// The 34px close button of the two column frame.
 class _CloseButton extends StatelessWidget {
-  const _CloseButton();
+  /// On a picture it needs a ground of its own.
+  final bool onArt;
+  const _CloseButton({this.onArt = false});
 
   @override
   Widget build(BuildContext context) {
@@ -1742,15 +1802,17 @@ class _CloseButton extends StatelessWidget {
       message: MaterialLocalizations.of(context).closeButtonTooltip,
       child: UiFocusZoom(
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () => Navigator.of(context).maybePop(),
           child: Container(
             width: 34,
             height: 34,
+            alignment: onArt ? Alignment.center : Alignment.centerRight,
             decoration: BoxDecoration(
-              color: ui.surfaceAlt,
+              color: onArt ? ui.surfaceAlt : null,
               borderRadius: ui.roundMd,
             ),
-            child: Icon(Icons.close, size: 16, color: ui.text),
+            child: Icon(Icons.close, size: 18, color: ui.text),
           ),
         ),
       ),

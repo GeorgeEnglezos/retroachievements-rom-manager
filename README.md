@@ -156,10 +156,13 @@ and RA credentials all stay on your device.
 - Only the **MD5 hash** of a ROM is sent to RetroAchievements to look up its game
   ID; the ROM file itself never leaves your machine.
 - Your username and API key are used solely to fetch your own progress from the RA API.
-- If you download artwork, the titles of the games without a cover, taken from their file
-  names, are sent to [TheGamesDB](https://thegamesdb.net) to look them up. If you signed
-  in to [ScreenScraper](https://www.screenscraper.fr), they are sent there first. No title
-  is sent until you press Download; before that RARM only asks how many lookups are left.
+- If you download artwork, the titles of the games you download it for, taken from their
+  file names, are sent to the site you picked for each kind of artwork:
+  [TheGamesDB](https://thegamesdb.net) or, once you sign in,
+  [ScreenScraper](https://www.screenscraper.fr). The other one is asked for what the first
+  doesn't have, unless you turn that off. ScreenScraper also gets a ROM's MD5 hash, which
+  finds hacks and renamed files. No title or hash is sent until you press Download or
+  search for a cover; before that RARM only asks how many lookups are left.
 - Your ScreenScraper username and password are kept on your device and sent only to
   ScreenScraper.
 - When it starts, RARM asks GitHub for the latest release number, to tell you about
@@ -173,7 +176,7 @@ and RA credentials all stay on your device.
 
 ## Credits
 
-Downloaded covers and game details come from [ScreenScraper](https://www.screenscraper.fr)
+Downloaded artwork and game details come from [ScreenScraper](https://www.screenscraper.fr)
 and [TheGamesDB](https://thegamesdb.net), both run by their communities.
 
 The on-device GameCube/Wii disc hashing (CISO/WBFS/GCZ/RVZ readers in

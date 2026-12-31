@@ -27,6 +27,7 @@ import '../services/member_key.dart';
 import '../services/playlist_store.dart';
 import 'play_with_dialog.dart';
 import 'playlist_picker.dart';
+import 'rom_thumb.dart';
 import 'set_emulator_dialog.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_dialog.dart';
@@ -667,7 +668,9 @@ class _MenuHeaderState extends State<_MenuHeader> {
         children: [
           SizedBox.square(
             dimension: 36,
-            child: art == null
+            child: ScrapedStore.instance.get(rom.filePath)?.chosenCover != null
+                ? RomThumb(rom: rom, size: 36)
+                : art == null
                 ? Center(child: romStatusIcon(rom))
                 : RaImage(
                     url: raImageUrl(art),

@@ -8,11 +8,47 @@ class LookupStopped implements Exception {
   const LookupStopped(this.reason);
 }
 
-/// A game found online: its details, and its cover's address and the name to
-/// keep it under.
-typedef OnlineGame = ({ScrapedGame details, ({Uri url, String file})? cover});
+/// What can be downloaded for a game. The names are saved: never change them.
+enum ArtKind {
+  covers('boxart'),
+  details(null),
+  screenshots('screenshot'),
+  titleScreens('title'),
+  boxes3d('box3d'),
+  media('media'),
+  fanArt('fanart'),
+  logos('marquee');
 
-/// A website RARM looks games up on. Its [find] and [cover] throw
+  /// Its key in [ScrapedGame.images]; null for what isn't a picture.
+  final String? image;
+  const ArtKind(this.image);
+}
+
+/// A picture's address and the name to keep it under.
+typedef OnlinePicture = ({Uri url, String file});
+
+/// A game found online. Either part may take the site another lookup, and
+/// throw [LookupStopped], so ask only for what is wanted.
+typedef OnlineGame = ({
+  Future<ScrapedGame> Function() details,
+
+  /// The best first. A site can list a picture it then doesn't have, so take
+  /// the first one that comes.
+  Future<List<OnlinePicture>> Function(ArtKind kind) pictures,
+});
+
+/// One cover a site has for a game, for the user to choose from.
+typedef FoundCover = ({
+  String site,
+  String title,
+
+  /// The site's short name for where this box was sold, "us" or "jp".
+  String? region,
+  Uri url,
+  String file,
+});
+
+/// A website RARM looks games up on. Its [find] and [picture] throw
 /// [LookupStopped] when no other game can be looked up either.
 abstract class ArtworkSite {
   /// Saved with every downloaded game, like a frontend's id. Never change it.
@@ -25,6 +61,9 @@ abstract class ArtworkSite {
   /// Whether RARM may ask it at all: it has its key, or the user signed in.
   bool get ready;
 
+  /// Whether it has this [kind] for any game at all.
+  bool offers(ArtKind kind) => true;
+
   /// Lookups left, null until known.
   int? get lookupsLeft;
 
@@ -32,12 +71,17 @@ abstract class ArtworkSite {
 
   Future<void> checkLimit();
 
-  /// The game called exactly [title] on [consoleId], or null. A near match is
-  /// no match: a wrong cover is worse than none.
-  Future<OnlineGame?> find(String title, int consoleId);
+  /// The game called exactly [title] on [consoleId], or the one a site that
+  /// knows files has the ROM with this [md5] under. Else null. A near match is no
+  /// match: a wrong cover is worse than none.
+  Future<OnlineGame?> find(String title, int consoleId, {String? md5});
+
+  /// The covers of every game that could be [title], the likeliest first. For
+  /// the user to pick from, so near matches are welcome.
+  Future<List<FoundCover>> covers(String title, int consoleId);
 
   /// The picture at [url], or null when it isn't there.
-  Future<List<int>?> cover(Uri url);
+  Future<List<int>?> picture(Uri url);
 }
 
 Map<String, dynamic> jsonMap(Object? json) =>

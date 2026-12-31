@@ -455,12 +455,19 @@ class _HomeScreenState extends State<HomeScreen> {
         username: username,
         apiKey: apiKey,
       ).getUserPicPath();
+      // The user may have signed out while it was on its way.
+      if (await savedUsername() != username) return;
       final version = DateTime.now().millisecondsSinceEpoch;
       await raCacheManager.downloadFile(raAvatarUrl(path, version: version));
       await prefs.setString(PrefKeys.raAvatarPath, path);
       await prefs.setInt(PrefKeys.raAvatarVersion, version);
       // Tell any mounted FetchFab to re-read; it cached the old prefs when it
       // mounted, which on a first launch is before this resolves.
+      raAvatarListenable.value++;
+    } on RaHttpException catch (e) {
+      // The key no longer works: Settings asks for it again.
+      if (e.status != 401) return;
+      await prefs.remove(PrefKeys.raAvatarPath);
       raAvatarListenable.value++;
     } catch (_) {
       // Keep the previously cached avatar.

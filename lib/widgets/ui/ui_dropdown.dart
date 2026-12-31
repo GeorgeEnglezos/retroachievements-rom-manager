@@ -26,7 +26,14 @@ class UiDropdown<T> extends StatelessWidget {
       items.firstWhere((i) => i.value == value, orElse: () => items.first).label;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => expand
+      // The list opens as wide as its button.
+      ? LayoutBuilder(
+          builder: (context, c) => _button(
+              context, BoxConstraints.tightFor(width: c.maxWidth)))
+      : _button(context, null);
+
+  Widget _button(BuildContext context, BoxConstraints? list) {
     final ui = context.ui;
     return Opacity(
       opacity: enabled ? 1 : 0.4,
@@ -34,11 +41,13 @@ class UiDropdown<T> extends StatelessWidget {
         child: PopupMenuButton<T>(
           enabled: enabled,
           position: PopupMenuPosition.under,
+          constraints: list,
           onSelected: onChanged,
           itemBuilder: (_) => [
             for (final i in items)
               PopupMenuItem<T>(
                 value: i.value,
+                height: context.controlHeight,
                 child: UiFocusZoom(child: Text(i.label, style: ui.body)),
               ),
           ],

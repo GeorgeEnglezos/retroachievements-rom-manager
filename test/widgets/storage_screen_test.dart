@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:rarm/models/game_entry.dart';
+import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/models/system_data.dart';
 import 'package:rarm/screens/storage_screen.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/services/scraper/scraped_store.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/page_header.dart';
@@ -102,6 +104,42 @@ void main() {
         w is ColoredBox && w.color == UiTokens.standard.progress);
     expect(saved, findsWidgets);
     expect(tester.getSize(saved.first).height, 10);
+  });
+
+  testWidgets('a picked cover shows on a game that has no match', (
+    tester,
+  ) async {
+    addTearDown(ScrapedStore.instance.clear);
+    await pumpSeeded(tester, 1440);
+    final root = tester
+        .widget<StorageScreen>(find.byType(StorageScreen))
+        .library!;
+    await tester.runAsync(() async {
+      final ps2 = (await root.summaries())
+          .firstWhere((s) => p.basename(s.systemPath) == 'ps2')
+          .systemPath;
+      ScrapedStore.instance.seed(
+        ScrapedGame.untitled(
+          p.join(ps2, 'Game.iso'),
+          images: const {ScrapedGame.chosen: 'picked.png'},
+        ),
+      );
+      await tester.tap(find.text('PlayStation 2').first);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(find.text('Game.iso'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Image && '${w.image}'.contains('picked.png') ||
+            w is Image &&
+                w.image is ResizeImage &&
+                '${(w.image as ResizeImage).imageProvider}'.contains(
+                  'picked.png',
+                ),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('desktop: the page header sits over the empty message', (

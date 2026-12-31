@@ -42,6 +42,9 @@ void main() {
       ('Racer Update 2.2.0 Uncensored (EUR) (Patch)-decrypted.cia', 'Racer'),
       ('0004000000030800 Racer 7 (CTR-P-AAAA) (v2.4.0).legit.cia', 'Racer 7'),
       ('~Hack~ Racer 64 - Night.z64', 'Racer 64 - Night'),
+      ('~Demo~ ~Homebrew~ Racer.gbc', 'Racer'),
+      ('Racer - Dawn - Updaste v1.1 (EUR) ENC.cia', 'Racer - Dawn'),
+      ('Racer 2 EUR.chd', 'Racer 2'),
       // Real titles that end like a dump's details.
       ('Racer USA.z64', 'Racer USA'),
       ('Super Racer World.sfc', 'Super Racer World'),
@@ -50,5 +53,19 @@ void main() {
     ]) {
       expect(lookupTitle(file), title, reason: file);
     }
+  });
+
+  test('tells updates and hacks from games', () {
+    expect(isAddOn('Racer Updaste v1.1 (EUR).cia'), isTrue);
+    expect(isAddOn('Racer (USA) DLC.cia'), isTrue);
+    expect(isAddOn('Updating Racer.cia'), isFalse);
+    expect(isTaggedHack('Racer (U) [C][!] [Hack] [Night].gbc'), isTrue);
+    expect(isTaggedHack('Hack Racer (U).gbc'), isFalse);
+  });
+
+  test('raTitles gives each title without its marks', () {
+    expect(raTitles('~Hack~ Racer Gold | Racer Silver [Subset - Bonus]'),
+        ['Racer Gold', 'Racer Silver']);
+    expect(raTitles('~Hack~'), isEmpty);
   });
 }

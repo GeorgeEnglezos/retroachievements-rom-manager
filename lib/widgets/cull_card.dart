@@ -334,7 +334,8 @@ class _CullCardView extends StatelessWidget {
       ),
     );
     // No cover: the game's icon stands in for it.
-    final art = rom.boxArt != null ||
+    final art = scraped?.chosenCover != null ||
+            rom.boxArt != null ||
             scraped?.thumbPath != null ||
             rom.thumbArt == null
         ? _buildArt(ui, rom, scraped)
@@ -386,10 +387,10 @@ class _CullCardView extends StatelessWidget {
         ...tagBadges(rom.fileName),
       ];
 
-  // RA box art first; else imported (Skraper) box art on disk; else a
-  // placeholder icon. Same lookup/fallback chain as RomThumb.
+  // The user's pick, then RA box art; else imported (Skraper) box art on
+  // disk; else a placeholder icon. Same lookup/fallback chain as RomThumb.
   Widget _buildArt(UiTokens ui, RomResult rom, ScrapedGame? scraped) {
-    if (rom.boxArt != null) {
+    if (scraped?.chosenCover == null && rom.boxArt != null) {
       return _panel(
         ui,
         RaImage(
@@ -632,7 +633,8 @@ class _CullCardView extends StatelessWidget {
   // already showing. The RA icon is left out, it has its own slot beside the
   // title. Records are (path, isLocalFile).
   List<(String, bool)> _extraImages(RomResult rom, ScrapedGame? scraped) {
-    final heroLocal = rom.boxArt == null ? scraped?.thumbPath : null;
+    final heroLocal =
+        scraped?.chosenCover ?? (rom.boxArt == null ? scraped?.thumbPath : null);
     final keys = scraped == null
         ? const <String>[]
         : (scraped.images.keys.where((k) => k != 'video').toList()..sort());

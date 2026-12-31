@@ -14,7 +14,7 @@ import 'artwork_site.dart';
 /// lookups per key and internet connection, so users don't share a limit.
 const theGamesDbKey = String.fromEnvironment('TGDB_KEY');
 
-/// Looks games up on thegamesdb.net. Every request but [cover] costs one of the
+/// Looks games up on thegamesdb.net. Every request but [picture] costs one of the
 /// month's lookups.
 ///
 /// The key travels in the address, so never log an address or a caught
@@ -45,6 +45,10 @@ class TheGamesDb extends ArtworkSite {
   bool get ready => key.isNotEmpty;
 
   @override
+  bool offers(ArtKind kind) =>
+      kind != ArtKind.boxes3d && kind != ArtKind.media;
+
+  @override
   Map<int, List<int>> get consoles => _platforms;
   static const _platforms = <int, List<int>>{
     1: [18, 36], 2: [3], 3: [6], 4: [4], 5: [5], 6: [41], 7: [7], 8: [34],
@@ -71,57 +75,123 @@ class TheGamesDb extends ArtworkSite {
   }
 
   @override
-  Future<OnlineGame?> find(String title, int consoleId) async {
+  Future<OnlineGame?> find(String title, int consoleId, {String? md5}) async {
     final wanted = titleKey(title);
+    if (wanted.isEmpty) return null;
+    final (:all, :front) = await _search(title, consoleId);
+    final games = all
+        .where((g) => [g['game_title'], ...jsonList(g['alternates'])]
+            .any((t) => t is String && titleKey(t) == wanted))
+        .toList();
+    if (games.isEmpty) return null;
+    final game =
+        games.firstWhere((g) => front(g) != null, orElse: () => games.first);
+    Map<ArtKind, OnlinePicture>? others;
+    return (
+      pictures: (kind) async => [
+            ?kind == ArtKind.covers
+                ? front(game)
+                : (others ??= await _otherPictures(game['id'] as int))[kind],
+          ],
+      details: () async => ScrapedGame(
+            romPath: '',
+            title: jsonText(game['game_title']) ?? title,
+            desc: jsonText(game['overview']),
+            releaseDate: jsonText(game['release_date']),
+            players: jsonText(game['players']),
+            developer: await _named('Developers', game['developers']),
+            publisher: await _named('Publishers', game['publishers']),
+            genre: await _named('Genres', game['genres']),
+          ),
+    );
+  }
+
+  /// The first picture of each kind besides the cover, for one more lookup.
+  Future<Map<ArtKind, OnlinePicture>> _otherPictures(int id) async {
+    const types = {
+      'screenshot': ArtKind.screenshots,
+      'titlescreen': ArtKind.titleScreens,
+      'fanart': ArtKind.fanArt,
+      'clearlogo': ArtKind.logos,
+    };
+    final json = await _get('/v1/Games/Images',
+        {'games_id': '$id', 'filter[type]': types.keys.join(',')});
+    final data = jsonMap(json['data']);
+    final base = jsonMap(data['base_url'])['large'];
+    final out = <ArtKind, OnlinePicture>{};
+    for (final a in jsonList(jsonMap(data['images'])['$id']).map(jsonMap)) {
+      final kind = types[a['type']];
+      final file = a['filename'];
+      final url = base is String && file is String
+          ? Uri.tryParse('$base$file')
+          : null;
+      if (kind == null || url == null) continue;
+      out[kind] ??= (
+        url: url,
+        file: '${id}_${kind.image}${p.url.extension(url.path)}',
+      );
+    }
+    return out;
+  }
+
+  /// The games the site lists for [title], for one lookup, and how to get each
+  /// one's front cover.
+  Future<
+      ({
+        List<Map<String, dynamic>> all,
+        OnlinePicture? Function(Map<String, dynamic> game) front,
+      })> _search(String title, int consoleId) async {
     final on = _platforms[consoleId];
-    if (wanted.isEmpty || on == null) return null;
+    if (on == null) return (all: const <Map<String, dynamic>>[], front: (_) => null);
     final json = await _get('/v1.1/Games/ByGameName', {
       'name': _query(title),
       'filter[platform]': on.join(','),
       'fields': 'overview,players,publishers,genres,alternates',
       'include': 'boxart',
     });
-    // An empty result comes as [] where a filled one is {...}.
-    final games = jsonList(jsonMap(json['data'])['games'])
-        .map(jsonMap)
-        .where((g) => [g['game_title'], ...jsonList(g['alternates'])]
-            .any((t) => t is String && titleKey(t) == wanted))
-        .where((g) => g['id'] is int)
-        .toList();
-    if (games.isEmpty) return null;
     final art = jsonMap(jsonMap(json['include'])['boxart']);
     final base = jsonMap(art['base_url'])['medium'];
-    String? front(Map<String, dynamic> game) =>
-        jsonList(jsonMap(art['data'])['${game['id']}'])
+    return (
+      // An empty result comes as [] where a filled one is {...}.
+      all: jsonList(jsonMap(json['data'])['games'])
+          .map(jsonMap)
+          .where((g) => g['id'] is int)
+          .toList(),
+      front: (game) {
+        final file = jsonList(jsonMap(art['data'])['${game['id']}'])
             .map(jsonMap)
             .where((a) => a['side'] == 'front')
             .map((a) => a['filename'])
             .whereType<String>()
             .firstOrNull;
-    final game =
-        games.firstWhere((g) => front(g) != null, orElse: () => games.first);
-    final file = front(game);
-    final url = file == null || base is! String ? null : Uri.tryParse('$base$file');
-    return (
-      cover: url == null
-          ? null
-          : (url: url, file: '${game['id']}${p.url.extension(url.path)}'),
-      details: ScrapedGame(
-        romPath: '',
-        title: jsonText(game['game_title']) ?? title,
-        desc: jsonText(game['overview']),
-        releaseDate: jsonText(game['release_date']),
-        players: jsonText(game['players']),
-        developer: await _named('Developers', game['developers']),
-        publisher: await _named('Publishers', game['publishers']),
-        genre: await _named('Genres', game['genres']),
-      ),
+        final url =
+            file == null || base is! String ? null : Uri.tryParse('$base$file');
+        return url == null
+            ? null
+            : (url: url, file: '${game['id']}${p.url.extension(url.path)}');
+      },
     );
+  }
+
+  @override
+  Future<List<FoundCover>> covers(String title, int consoleId) async {
+    final (:all, :front) = await _search(title, consoleId);
+    return [
+      for (final g in all)
+        if (front(g) case final cover?)
+          (
+            site: id,
+            title: jsonText(g['game_title']) ?? title,
+            region: null,
+            url: cover.url,
+            file: cover.file,
+          ),
+    ];
   }
 
   /// Costs no lookup.
   @override
-  Future<List<int>?> cover(Uri url) async {
+  Future<List<int>?> picture(Uri url) async {
     final res = await _fetch(url);
     final type = res.headers['content-type'] ?? 'image/';
     return res.statusCode == 200 && type.startsWith('image/')

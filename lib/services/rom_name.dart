@@ -22,11 +22,34 @@ String cleanRomName(String fileName) {
 }
 
 final _titleId = RegExp(r'^[0-9a-f]{16}\s+', caseSensitive: false);
-final _setMark = RegExp(r'^~[^~]*~\s*'); // ~Hack~
+final _setMark = RegExp(r'^(~[^~]*~\s*)+'); // ~Hack~
+// Titles do end in USA or World, but not in these.
+final _region = RegExp(r'[\s-]+(EUR|JPN|PAL|NTSC)$');
+// "Update", also misspelled.
+final _addOn = RegExp(r'\b(up\w?da\w?te|dlc)\b', caseSensitive: false);
+
+/// Whether [fileName] says it is an update or extra content for a game.
+bool isAddOn(String fileName) =>
+    _addOn.hasMatch(p.basenameWithoutExtension(fileName).replaceAll('_', ' '));
+
+final _subset = RegExp(r'\s*\[Subset\b.*$');
+
+/// Whether [fileName] is tagged as a hack, so its title is the original's.
+bool isTaggedHack(String fileName) => _hack.hasMatch(fileName);
+final _hack = RegExp(r'[\[(]hack\b', caseSensitive: false);
+
+/// The titles in a RetroAchievements [title], which can hold several and marks
+/// of its own: "~Hack~ Racer Gold | Racer Silver [Subset - Bonus]".
+List<String> raTitles(String title) => [
+      for (final t in title.split('|'))
+        if (t.trim().replaceFirst(_setMark, '').replaceFirst(_subset, '')
+            case final name when name.isNotEmpty)
+          name,
+    ];
 // No game is called these, so they can go from the end of any name.
 final _dumpWord = RegExp(
     r'(^|[\s-]+)(decrypted|encrypted|enc|retail|legit|uncensored|multi ?\d+'
-    r'|dlc|update( v?\d+( \d+)*)?)[\s-]*$',
+    r'|dlc|up\w?da\w?te( v?\d+( \d+)*)?)[\s-]*$',
     caseSensitive: false);
 // These end real titles too, so they only go once a dump word went.
 final _dumpDetail = RegExp(
@@ -37,7 +60,10 @@ final _dumpDetail = RegExp(
 /// dumpers add outside brackets, so an update is looked up as its game.
 String lookupTitle(String fileName) {
   final clean = cleanRomName(fileName);
-  var name = clean.replaceFirst(_titleId, '').replaceFirst(_setMark, '');
+  var name = clean
+      .replaceFirst(_titleId, '')
+      .replaceFirst(_setMark, '')
+      .replaceFirst(_region, '');
   for (var dumped = false;;) {
     final shorter = name.replaceFirst(_dumpWord, '');
     if (shorter != name) {

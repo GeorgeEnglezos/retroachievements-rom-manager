@@ -22,6 +22,13 @@ class ScrapedStore extends ChangeNotifier {
   /// App-wide shared store; tests build their own with a [baseDir].
   static final ScrapedStore instance = ScrapedStore();
 
+  /// The covers the user picked by hand, kept like one more app's.
+  static const chosenId = 'chosen';
+
+  /// What a file has from another one of the same game, its update say. Comes
+  /// after everything else.
+  static const sharedId = 'shared';
+
   final Directory? _baseDir;
 
   /// ROM key -> [Frontend.id] -> what that app has.
@@ -65,8 +72,14 @@ class ScrapedStore extends ChangeNotifier {
 
   void _combine(String key) {
     final apps = _byApp[key]!;
+    if (apps.isEmpty) {
+      _byApp.remove(key);
+      _mem.remove(key);
+      return;
+    }
     // Downloads come last: they only fill what the user's own apps lack.
     final order = [
+      chosenId,
       for (final f in frontends) f.id,
       ScreenScraper.siteId,
       TheGamesDb.siteId,
@@ -80,6 +93,10 @@ class ScrapedStore extends ChangeNotifier {
 
   /// Imported data for a ROM path, or null. Call [load] first.
   ScrapedGame? get(String romPath) => _mem[romPathKey(romPath)];
+
+  /// Whether any game still shows the picture at [path].
+  bool uses(String path) =>
+      _byApp.values.any((apps) => apps.values.any((g) => g.images.containsValue(path)));
 
   /// Whether every one of [games] was imported from [app] before.
   Future<bool> hasAll(String app, Iterable<ScrapedGame> games) async {
@@ -115,6 +132,19 @@ class ScrapedStore extends ChangeNotifier {
         _combine(key);
       }
     }
+    await _save();
+  }
+
+  /// Forgets what [app] had for [romPaths] and persists.
+  Future<void> remove(String app, Iterable<String> romPaths) async {
+    await load();
+    for (final key in romPaths.map(romPathKey)) {
+      if (_byApp[key]?.remove(app) != null) _combine(key);
+    }
+    await _save();
+  }
+
+  Future<void> _save() async {
     try {
       final f = await _file();
       await writeAtomic(f,

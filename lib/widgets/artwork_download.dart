@@ -4,6 +4,7 @@ import '../services/console_map.dart';
 import '../services/library.dart';
 import '../services/scan_progress.dart';
 import '../services/scan_run.dart';
+import '../services/scraper/art_choices.dart';
 import '../services/scraper/artwork_download.dart';
 import '../services/scraper/artwork_site.dart';
 import '../services/scraper/scraped_store.dart';
@@ -11,10 +12,13 @@ import '../services/scraper/screenscraper.dart';
 import '../services/scraper/thegamesdb.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
-import 'screenscraper_sign_in.dart';
+import 'change_cover_dialog.dart';
+import 'lookup_stop_text.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_check_row.dart';
 import 'ui/ui_dialog.dart';
+import 'ui/ui_dropdown.dart';
+import 'ui/ui_focusable.dart';
 
 TextStyle _muted(BuildContext context) => context.ui.body
     .copyWith(fontSize: 13, height: 18 / 13, color: context.ui.muted);
@@ -29,14 +33,72 @@ List<MapEntry<int, List<MissingArt>>> _byConsole(Iterable<MissingArt> games) {
     ..sort((a, b) => b.value.length.compareTo(a.value.length));
 }
 
+/// The words for each kind: its row, what a game without it lacks, how
+/// [ArtworkStrings.miss] refers to it, and how many came.
+const _words = <ArtKind,
+    ({String name, String lack, String it, String Function(int) got})>{
+  ArtKind.covers: (
+    name: ArtworkStrings.covers,
+    lack: ArtworkStrings.aCover,
+    it: 'one',
+    got: ArtworkStrings.gotCovers,
+  ),
+  ArtKind.details: (
+    name: ArtworkStrings.details,
+    lack: ArtworkStrings.someDetails,
+    it: 'them',
+    got: ArtworkStrings.gotDetails,
+  ),
+  ArtKind.screenshots: (
+    name: ArtworkStrings.screenshots,
+    lack: ArtworkStrings.aScreenshot,
+    it: 'one',
+    got: ArtworkStrings.gotScreenshots,
+  ),
+  ArtKind.titleScreens: (
+    name: ArtworkStrings.titleScreens,
+    lack: ArtworkStrings.aTitleScreen,
+    it: 'one',
+    got: ArtworkStrings.gotTitleScreens,
+  ),
+  ArtKind.boxes3d: (
+    name: ArtworkStrings.boxes3d,
+    lack: ArtworkStrings.a3dBox,
+    it: 'one',
+    got: ArtworkStrings.got3dBoxes,
+  ),
+  ArtKind.media: (
+    name: ArtworkStrings.media,
+    lack: ArtworkStrings.someMedia,
+    it: 'one',
+    got: ArtworkStrings.gotMedia,
+  ),
+  ArtKind.fanArt: (
+    name: ArtworkStrings.fanArt,
+    lack: ArtworkStrings.someFanArt,
+    it: 'it',
+    got: ArtworkStrings.gotFanArt,
+  ),
+  ArtKind.logos: (
+    name: ArtworkStrings.logos,
+    lack: ArtworkStrings.aLogo,
+    it: 'one',
+    got: ArtworkStrings.gotLogos,
+  ),
+};
+
+/// What the user left ticked.
+typedef _Chosen = ({List<MissingArt> games, ArtChoices choices});
+
 String _consoleName(int id) => ConsoleMap.nameFor(id) ?? '';
 
-/// Downloads [games] and says how it went, wherever the user is by then.
+/// Downloads what was [chosen] and says how it went, wherever the user is by
+/// then.
 Future<void> _download(BuildContext context, ArtworkDownloads downloads,
-    List<MissingArt> games) async {
+    _Chosen chosen) async {
   if (ScanRun.busy) return;
   final messenger = ScaffoldMessenger.of(context);
-  final result = await downloads.download(games);
+  final result = await downloads.download(chosen.games, chosen.choices);
   messenger.showSnackBar(SnackBar(
     content: Text(_summary(result)),
     duration: const Duration(seconds: 8),
@@ -44,26 +106,22 @@ Future<void> _download(BuildContext context, ArtworkDownloads downloads,
 }
 
 String _summary(DownloadResult r) => [
-      // Before a reason for stopping, "0 games" is only noise.
-      if (r.covers > 0 || r.stops.isEmpty) ArtworkStrings.downloaded(r.covers),
-      if (r.notFound > 0) ArtworkStrings.noMatch(r.notFound),
+      if (r.got.isNotEmpty)
+        ArtworkStrings.downloaded([
+          for (final k in ArtKind.values)
+            if (r.got[k] case final n?) _words[k]!.got(n),
+        ]),
+      if (r.notFound > 0) ArtworkStrings.foundNothing(r.notFound),
       if (r.stops[ScreenScraper.siteId] case final stop?)
-        _reason(stop, ArtworkStrings.screenScraper, ArtworkStrings.dayUsedUp),
+        lookupStopText(ScreenScraper.siteId, stop),
       if (r.stops[TheGamesDb.siteId] case final stop?)
-        _reason(stop, ArtworkStrings.theGamesDb,
-            ArtworkStrings.limitReached(r.left))
+        lookupStopText(TheGamesDb.siteId, stop,
+            usedUp: ArtworkStrings.limitReached(r.left))
       else if (r.left > 0)
         r.stops.isEmpty
             ? ArtworkStrings.stopped(r.left)
             : ArtworkStrings.willWait(r.left),
     ].join(' ');
-
-String _reason(LookupStop stop, String site, String limit) => switch (stop) {
-      LookupStop.limitReached => limit,
-      LookupStop.keyRefused => ArtworkStrings.keyRefused(site),
-      LookupStop.signInRefused => ArtworkStrings.signInRefused,
-      LookupStop.unreachable => ArtworkStrings.unreachable(site),
-    };
 
 /// How many TheGamesDB lookups are left, in words, once it has said.
 String? _lookups(TheGamesDb source) => source.key.isEmpty
@@ -72,8 +130,8 @@ String? _lookups(TheGamesDb source) => source.key.isEmpty
         ? null
         : ArtworkStrings.lookupsLeft(source.lookupsLeft!, source.renewsIn);
 
-/// Settings, under Artwork import: how many games have no cover, and the
-/// button that downloads them.
+/// Settings, under Artwork import: how many games miss artwork, and the button
+/// that downloads it.
 class ArtworkDownloadSection extends StatefulWidget {
   final ArtworkDownloads? downloads;
   final Library? library;
@@ -90,10 +148,12 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     widget.library ?? Library.instance,
     ScrapedStore.instance,
     ScanProgress.instance,
+    _downloads.screenScraper,
   ]);
 
   /// Null until counted.
   List<MissingArt>? _missing;
+  ArtChoices _choices = const ArtChoices();
   bool _counting = false;
   bool _stale = true;
   bool _visible = false;
@@ -131,63 +191,62 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     _counting = true;
     _stale = false;
     final site = _downloads.screenScraper;
+    final choices = await ArtChoices.load();
     var missing = await _downloads.missing();
     final ready = site.ready;
-    if (missing.isNotEmpty) await _downloads.checkLimits();
+    // Asking can cost a lookup, so not when there is nothing to download.
+    if (missing.any((g) => _downloads.wanted(g, choices).isNotEmpty)) {
+      await _downloads.checkLimits();
+    }
     // Without ScreenScraper, other games count as not found before.
     if (site.ready != ready) missing = await _downloads.missing();
     _counting = false;
     if (!mounted) return;
-    setState(() => _missing = missing);
+    setState(() {
+      _missing = missing;
+      _choices = choices;
+    });
     await _count();
   }
 
-  Future<void> _signIn() async {
-    if (await showScreenScraperSignIn(context, _downloads.screenScraper)) {
-      _changed();
-    }
-  }
-
-  Future<void> _signOut() async {
-    await _downloads.screenScraper.signOut();
-    _changed();
+  Future<void> _choose(List<MissingArt> games) async {
+    final chosen = await _chooseGames(context, _downloads, games, _choices);
+    final choices = await ArtChoices.load();
+    if (!mounted) return;
+    setState(() => _choices = choices);
+    if (chosen != null) await _download(context, _downloads, chosen);
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final missing = _missing;
+    final all = _missing;
+    final missing = all == null
+        ? null
+        : [
+            for (final g in all)
+              if (_downloads.wanted(g, _choices).isNotEmpty) g,
+          ];
     final fresh = [
       for (final g in missing ?? const <MissingArt>[])
-        if (!g.tried) g,
+        if (_isFresh(_downloads, g, _choices)) g,
     ];
     final tried = (missing?.length ?? 0) - fresh.length;
     // With nothing new to look for, the button asks again for the rest.
     final again = fresh.isEmpty && tried > 0;
-    final games = again ? missing! : fresh;
     final theGamesDb = _downloads.theGamesDb;
     final screenScraper = _downloads.screenScraper;
-    final user = screenScraper.username;
-    final ready =
-        games.isNotEmpty && _downloads.canDownload && !ScanRun.busy;
+    // Without lookups the list is still there to set covers by hand.
+    final online = _downloads.canDownload;
     final rule = BoxDecoration(border: Border(top: BorderSide(color: ui.hairline)));
-    Widget row(String title, String? subtitle, {Widget? button}) => Container(
+    Widget row(String title, String? subtitle) => Container(
           decoration: rule,
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-                    if (subtitle != null)
-                      Text(subtitle, style: _muted(context)),
-                  ],
-                ),
-              ),
-              if (button != null) ...[const SizedBox(width: 12), button],
+              Text(title, style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+              if (subtitle != null) Text(subtitle, style: _muted(context)),
             ],
           ),
         );
@@ -197,36 +256,28 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
         if (screenScraper.available)
           row(
             ArtworkStrings.screenScraper,
-            user == null
-                ? ArtworkStrings.needsAccount
-                : screenScraper.signInRefused
-                    ? ArtworkStrings.signInAgain
-                    : ArtworkStrings.signedInAs(
-                        user, screenScraper.lookupsLeft),
-            button: UiButton(
-              label: screenScraper.ready
-                  ? ArtworkStrings.signOut
-                  : ArtworkStrings.signIn,
-              variant: UiButtonVariant.secondary,
-              // A running download is using the sign-in.
-              onPressed: ScanRun.busy
-                  ? null
-                  : screenScraper.ready
-                      ? _signOut
-                      : _signIn,
-            ),
+            screenScraper.signInRefused
+                ? ArtworkStrings.refusedHere
+                : screenScraper.ready
+                    ? ArtworkStrings.connectedToday(screenScraper.lookupsLeft)
+                    : ArtworkStrings.notConnected,
           ),
         row(
           ArtworkStrings.theGamesDb,
-          screenScraper.canAsk && theGamesDb.ready
-              ? ArtworkStrings.usedForRest
-              : _lookups(theGamesDb) ?? ArtworkStrings.siteAbout,
+          !theGamesDb.canAsk
+              ? _lookups(theGamesDb)
+              : screenScraper.canAsk &&
+                      _choices.kinds.every((k) =>
+                          _choices.pick(k) ==
+                          (site: ScreenScraper.siteId, only: false))
+                  ? ArtworkStrings.usedForRest
+                  : [ArtworkStrings.connected, ?_lookups(theGamesDb)].join(' '),
         ),
         if (missing != null)
           row(
             missing.isEmpty
                 ? ArtworkStrings.allCovered
-                : ArtworkStrings.noCover(missing.length),
+                : ArtworkStrings.missSomething(missing.length),
             missing.isEmpty
                 ? null
                 : [
@@ -236,19 +287,30 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
                     if (tried > 0) ArtworkStrings.notFoundBefore(tried),
                   ].join('\n'),
           ),
-        if (games.isNotEmpty) ...[
+        // With all of it there, another kind can still be chosen.
+        if (all != null && all.isNotEmpty && (online || missing!.isNotEmpty)) ...[
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
             child: UiButton(
-              icon: again ? Icons.refresh : Icons.download_outlined,
-              label: again
-                  ? ArtworkStrings.tryAgain(games.length)
-                  : ArtworkStrings.downloadFor(games.length),
-              variant:
-                  again ? UiButtonVariant.secondary : UiButtonVariant.primary,
-              onPressed:
-                  ready ? () => _download(context, _downloads, games) : null,
+              icon: !online
+                  ? Icons.list
+                  : missing!.isEmpty
+                      ? Icons.tune
+                      : again
+                      ? Icons.refresh
+                      : Icons.download_outlined,
+              label: !online
+                  ? ArtworkStrings.showMissing(missing!.length)
+                  : missing!.isEmpty
+                      ? ArtworkStrings.windowTitle
+                      : again
+                      ? ArtworkStrings.tryAgain(missing.length)
+                      : ArtworkStrings.downloadFor(fresh.length),
+              variant: again || !online || missing.isEmpty
+                  ? UiButtonVariant.secondary
+                  : UiButtonVariant.primary,
+              onPressed: ScanRun.busy ? null : () => _choose(all),
             ),
           ),
         ],
@@ -257,54 +319,158 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
   }
 }
 
-/// Offers after a scan to download covers for the games that have none and
+/// Offers after a scan to download artwork for the games that have no cover and
 /// were not offered before. Says nothing when there are none, or nothing can be
 /// downloaded now.
 Future<void> offerArtworkDownload(BuildContext context,
     {ArtworkDownloads? downloads}) async {
   downloads ??= ArtworkDownloads.instance;
+  final choices = await ArtChoices.load();
+  if (!choices.kinds.contains(ArtKind.covers)) return;
+  // Only for covers: old games without, say, fan art would come up every time.
   final games = [
     for (final g in await downloads.missing())
-      if (!g.tried && !g.offered) g,
+      if (!g.offered &&
+          g.lacks.containsKey(ArtKind.covers) &&
+          downloads.isNew(g, ArtKind.covers, choices))
+        g,
   ];
   if (games.isEmpty) return;
   await downloads.checkLimits();
   if (!downloads.canDownload || !context.mounted) return;
-  final chosen = await showDialog<List<MissingArt>>(
-    context: context,
-    builder: (_) => _OfferDialog(games: games, downloads: downloads!),
-  );
+  final chosen = await _chooseGames(context, downloads, games, choices);
   await downloads.markOffered(games);
   if (chosen != null && context.mounted) {
     await _download(context, downloads, chosen);
   }
 }
 
-class _OfferDialog extends StatefulWidget {
+/// Whether something [choices] wants for [game] was not looked for before.
+bool _isFresh(ArtworkDownloads downloads, MissingArt game, ArtChoices choices) =>
+    downloads
+        .wanted(game, choices)
+        .any((k) => downloads.isNew(game, k, choices));
+
+/// Asks what to download for [games] and from where, starting from [choices].
+/// Null when the user would rather not download.
+Future<_Chosen?> _chooseGames(BuildContext context, ArtworkDownloads downloads,
+        List<MissingArt> games, ArtChoices choices) =>
+    showDialog<_Chosen>(
+      context: context,
+      builder: (_) => _DownloadDialog(
+          games: games, downloads: downloads, choices: choices),
+    );
+
+/// One row per kind of artwork with the site to take it from, and behind
+/// "Choose games" the games themselves.
+class _DownloadDialog extends StatefulWidget {
   final List<MissingArt> games;
   final ArtworkDownloads downloads;
-  const _OfferDialog({required this.games, required this.downloads});
+  final ArtChoices choices;
+  const _DownloadDialog(
+      {required this.games, required this.downloads, required this.choices});
 
   @override
-  State<_OfferDialog> createState() => _OfferDialogState();
+  State<_DownloadDialog> createState() => _DownloadDialogState();
 }
 
-class _OfferDialogState extends State<_OfferDialog> {
-  late final _systems = _byConsole(widget.games);
-  final _unticked = <int>{};
+class _DownloadDialogState extends State<_DownloadDialog> {
+  late var _games = [...widget.games];
+  late var _choices = widget.choices;
+
+  /// Without lookups there are only covers to set by hand.
+  late final _offline = !widget.downloads.canDownload;
+  late bool _choosing = _offline;
+
+  /// The games ticked or cleared by hand, by their first file.
+  final _byHand = <String, bool>{};
+
+  /// The consoles whose games are listed.
+  late final _open = {
+    // A short first one shows what is inside the others.
+    for (final s in _byConsole(_listed).take(1))
+      if (s.value.length <= 20) s.key,
+  };
+
+  ArtworkDownloads get _downloads => widget.downloads;
+
+  /// The games missing something ticked.
+  List<MissingArt> get _listed => [
+        for (final g in _games)
+          if (_downloads.wanted(g, _choices).isNotEmpty) g,
+      ];
+
+  /// What no site had last time stays out, unless there is nothing else.
+  Set<MissingArt> _tickedOf(List<MissingArt> listed) {
+    final fresh = {
+      for (final g in listed)
+        if (_isFresh(_downloads, g, _choices)) g,
+    };
+    return {
+      for (final g in listed)
+        if (_byHand[g.romPaths.first] ?? (fresh.isEmpty || fresh.contains(g))) g,
+    };
+  }
+
+  void _choose(ArtChoices choices) {
+    setState(() => _choices = choices);
+    choices.save();
+  }
+
+  void _tick(Iterable<MissingArt> games, bool on) => setState(() {
+        for (final g in games) {
+          _byHand[g.romPaths.first] = on;
+        }
+      });
+
+  Future<void> _setCover(MissingArt game) async {
+    final changed = await showChangeCover(
+      context,
+      title: game.title,
+      consoleId: game.consoleId,
+      romPaths: game.romPaths,
+      downloads: _downloads,
+    );
+    if (!changed || !mounted) return;
+    setState(() {
+      _games = [
+        for (final g in _games) g == game ? g.having(ArtKind.covers) : g,
+      ]..removeWhere((g) => g.lacks.isEmpty);
+      if (_listed.isEmpty) _choosing = false;
+    });
+    if (_games.isEmpty || (_offline && !_choosing)) Navigator.pop(context);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ui = context.ui;
+    final listed = _listed;
+    final ticked = _tickedOf(listed);
+    if (_choosing) {
+      return UiDialog(
+        title: ArtworkStrings.chooseGames,
+        width: 560,
+        actions: [
+          UiButton(
+            label: ArtworkStrings.done,
+            onPressed: () => _offline
+                ? Navigator.pop(context)
+                : setState(() => _choosing = false),
+          ),
+        ],
+        child: _gameList(listed, ticked),
+      );
+    }
     final chosen = [
-      for (final s in _systems)
-        if (!_unticked.contains(s.key)) ...s.value,
+      for (final g in listed)
+        if (ticked.contains(g)) g,
     ];
-    final both = widget.downloads.screenScraper.canAsk;
-    final theGamesDb = widget.downloads.theGamesDb;
-    final left = theGamesDb.lookupsLeft;
+    final canStart = chosen.any((g) => _downloads
+        .wanted(g, _choices)
+        .any((k) => _downloads.order(k, g.consoleId, _choices).any((s) => s.canAsk)));
+    final note = _note(chosen);
     return UiDialog(
-      title: ArtworkStrings.noCover(widget.games.length),
+      title: ArtworkStrings.windowTitle,
+      width: 560,
       actions: [
         UiButton(
           label: ArtworkStrings.notNow,
@@ -313,46 +479,258 @@ class _OfferDialogState extends State<_OfferDialog> {
         ),
         UiButton(
           label: ArtworkStrings.downloadFor(chosen.length),
-          onPressed:
-              chosen.isEmpty ? null : () => Navigator.pop(context, chosen),
+          onPressed: canStart
+              ? () => Navigator.pop(context, (games: chosen, choices: _choices))
+              : null,
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            [
-              both ? ArtworkStrings.offerBoth : ArtworkStrings.offer,
-              // ScreenScraper has thousands a day.
-              if (!both)
-                ?left != null && left < chosen.length
-                    ? ArtworkStrings.notEnough(left)
-                    : _lookups(theGamesDb),
-            ].join(' '),
-            style: _muted(context),
-          ),
-          const SizedBox(height: 12),
-          for (final s in _systems)
-            Container(
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: ui.hairline))),
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: UiCheckRow(
-                      value: !_unticked.contains(s.key),
-                      title: _consoleName(s.key),
-                      onChanged: (on) => setState(() =>
-                          on ? _unticked.remove(s.key) : _unticked.add(s.key)),
-                    ),
+          for (final kind in ArtKind.values) _kindRow(kind),
+          _ruled(
+            vertical: 9, // As high as the rows above.
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(ArtworkStrings.gamesRow, style: context.ui.body),
+                      Text(
+                          ArtworkStrings.chosenOf(chosen.length, listed.length),
+                          style: _muted(context)),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Text(ArtworkStrings.games(s.value.length),
-                      style: _muted(context)),
-                ],
-              ),
+                ),
+                const SizedBox(width: 12),
+                UiButton(
+                  icon: Icons.checklist,
+                  label: ArtworkStrings.chooseGames,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: listed.isEmpty
+                      ? null
+                      : () => setState(() => _choosing = true),
+                ),
+              ],
             ),
+          ),
+          if (note.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(note, style: _muted(context)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// What the user should know about the sites before starting.
+  String _note(List<MissingArt> chosen) {
+    final screenScraper = _downloads.screenScraper;
+    final theGamesDb = _downloads.theGamesDb;
+    // One lookup for a game's cover and details, one more for the rest.
+    var needed = 0;
+    for (final g in chosen) {
+      final there = _downloads.wanted(g, _choices).where((k) =>
+          _downloads
+              .order(k, g.consoleId, _choices)
+              .where((s) => s.canAsk || s == theGamesDb)
+              .firstOrNull ==
+          theGamesDb);
+      if (there.isEmpty) continue;
+      needed++;
+      if (there.any((k) => k != ArtKind.covers && k != ArtKind.details)) {
+        needed++;
+      }
+    }
+    final left = theGamesDb.lookupsLeft;
+    return [
+      if (screenScraper.available && !screenScraper.ready)
+        ArtworkStrings.signInHint
+      else if (screenScraper.ready && !screenScraper.canAsk)
+        ArtworkStrings.dayUsedUp,
+      if (needed > 0)
+        if (left != null && left > 0 && left < needed)
+          ArtworkStrings.notEnough(left)
+        else if (_lookups(theGamesDb) case final text?)
+          ArtworkStrings.onTheGamesDb(text),
+    ].join(' ');
+  }
+
+  Widget _kindRow(ArtKind kind) {
+    final words = _words[kind]!;
+    final lacking = _games.where((g) => g.lacks.containsKey(kind)).length;
+    final signedIn = _downloads.screenScraper.ready;
+    final atBoth = _downloads.theGamesDb.offers(kind);
+    final usable = signedIn || atBoth;
+    const first = ScreenScraper.siteId, second = TheGamesDb.siteId;
+    // Without a choice the site is only named. The pick is kept for later.
+    final both = signedIn && atBoth;
+    final only = ArtworkStrings.siteOnly(siteName(atBoth ? second : first));
+    final wide = context.hasSideMenuLayout;
+    final row = UiCheckRow(
+      value: usable && _choices.kinds.contains(kind),
+      title: words.name,
+      subtitle: usable
+          ? [
+              ArtworkStrings.miss(lacking, words.it),
+              if (!both && !wide) only,
+            ].join('\n')
+          : ArtworkStrings.needsScreenScraper,
+      onChanged: usable ? (on) => _choose(_choices.tick(kind, on)) : null,
+    );
+    if (!both) {
+      return _ruled(
+        child: Row(children: [
+          Expanded(child: row),
+          if (wide && usable) ...[
+            const SizedBox(width: 12),
+            // In line with the words in the dropdowns.
+            Container(
+              width: 190,
+              height: context.controlHeight,
+              padding: const EdgeInsets.only(left: 13),
+              alignment: Alignment.centerLeft,
+              child: Text(only, style: context.ui.body),
+            ),
+          ],
+        ]),
+      );
+    }
+    final sites = UiDropdown<SitePick>(
+      expand: true,
+      value: _choices.pick(kind),
+      items: [
+        for (final only in [false, true])
+          for (final id in [first, second])
+            (
+              value: (site: id, only: only),
+              label: only
+                  ? ArtworkStrings.siteOnly(siteName(id))
+                  : ArtworkStrings.siteFirst(siteName(id)),
+            ),
+      ],
+      onChanged: (pick) => _choose(_choices.withPick(kind, pick)),
+    );
+    return _ruled(
+      child: wide
+          ? Row(children: [
+              Expanded(child: row),
+              const SizedBox(width: 12),
+              SizedBox(width: 190, child: sites),
+            ])
+          : Column(children: [
+              row,
+              // Under the title, past the tick box.
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 4),
+                child: sites,
+              ),
+            ]),
+    );
+  }
+
+  Widget _gameList(List<MissingArt> listed, Set<MissingArt> ticked) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final MapEntry(key: console, value: games)
+              in _byConsole(listed)) ...[
+            _consoleRow(console, games, games.where(ticked.contains).length),
+            // ponytail: builds every row of an open console at once; give the
+            // dialog slivers if a console with thousands missing opens slowly.
+            if (_open.contains(console))
+              for (final g in games) _gameRow(g, ticked.contains(g)),
+          ],
+        ],
+      );
+
+  Widget _ruled(
+          {double indent = 0, double vertical = 4, required Widget child}) =>
+      Container(
+        decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: context.ui.hairline))),
+        padding: EdgeInsets.fromLTRB(indent, vertical, 0, vertical),
+        child: child,
+      );
+
+  Widget _consoleRow(int console, List<MissingArt> games, int n) {
+    final open = _open.contains(console);
+    final count = ArtworkStrings.chosen(n, games.length);
+    // A narrow screen has no room for the count beside the name.
+    final phone = !context.hasSideMenuLayout;
+    return _ruled(
+      child: Row(
+        children: [
+          Expanded(
+            child: UiCheckRow(
+              value: n == 0
+                  ? false
+                  : n == games.length
+                      ? true
+                      : null,
+              title: _consoleName(console),
+              subtitle: phone ? count : null,
+              titleStyle: context.ui.body.copyWith(fontWeight: FontWeight.w600),
+              onChanged: (on) => _tick(games, on),
+            ),
+          ),
+          if (!phone) ...[
+            const SizedBox(width: 12),
+            Text(count, style: _muted(context)),
+          ],
+          const SizedBox(width: 4),
+          UiFocusZoom(
+            child: IconButton(
+              tooltip:
+                  open ? ArtworkStrings.hideGames : ArtworkStrings.showGames,
+              constraints: BoxConstraints.tightFor(
+                  width: context.controlHeight, height: context.controlHeight),
+              padding: EdgeInsets.zero,
+              alignment: Alignment.centerRight,
+              icon: Icon(open ? Icons.expand_less : Icons.expand_more,
+                  size: 20, color: context.ui.text),
+              onPressed: () => setState(
+                  () => open ? _open.remove(console) : _open.add(console)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _gameRow(MissingArt game, bool ticked) {
+    final phone = !context.hasSideMenuLayout;
+    final wanted = _downloads.wanted(game, _choices);
+    final cover = game.lacks.containsKey(ArtKind.covers)
+        ? CoverStrings.set
+        : CoverStrings.title;
+    final button = UiButton(
+      icon: Icons.image_outlined,
+      label: phone ? '' : cover,
+      variant: UiButtonVariant.secondary,
+      onPressed: () => _setCover(game),
+    );
+    return _ruled(
+      indent: phone ? 16 : 30,
+      child: Row(
+        children: [
+          Expanded(
+            child: UiCheckRow(
+              value: ticked,
+              title: game.title,
+              subtitle: [
+                ArtworkStrings.lacks([for (final k in wanted) _words[k]!.lack]),
+                if (!_isFresh(_downloads, game, _choices))
+                  ArtworkStrings.triedBefore,
+                if (game.romPaths.length > 1)
+                  ArtworkStrings.files(game.romPaths.length),
+              ].join(', '),
+              onChanged: (on) => _tick([game], on),
+            ),
+          ),
+          const SizedBox(width: 12),
+          phone ? Tooltip(message: cover, child: button) : button,
         ],
       ),
     );
