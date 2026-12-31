@@ -5,10 +5,13 @@ import '../services/library.dart';
 import '../services/scan_progress.dart';
 import '../services/scan_run.dart';
 import '../services/scraper/artwork_download.dart';
+import '../services/scraper/artwork_site.dart';
 import '../services/scraper/scraped_store.dart';
+import '../services/scraper/screenscraper.dart';
 import '../services/scraper/thegamesdb.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
+import 'screenscraper_sign_in.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_check_row.dart';
 import 'ui/ui_dialog.dart';
@@ -42,17 +45,27 @@ Future<void> _download(BuildContext context, ArtworkDownloads downloads,
 
 String _summary(DownloadResult r) => [
       // Before a reason for stopping, "0 games" is only noise.
-      if (r.covers > 0 || r.stop == null) ArtworkStrings.downloaded(r.covers),
+      if (r.covers > 0 || r.stops.isEmpty) ArtworkStrings.downloaded(r.covers),
       if (r.notFound > 0) ArtworkStrings.noMatch(r.notFound),
-      ?switch (r.stop) {
-        LookupStop.limitReached => ArtworkStrings.limitReached(r.left),
-        LookupStop.keyRefused => ArtworkStrings.keyRefused,
-        LookupStop.unreachable => ArtworkStrings.unreachable,
-        null => r.left > 0 ? ArtworkStrings.stopped(r.left) : null,
-      },
+      if (r.stops[ScreenScraper.siteId] case final stop?)
+        _reason(stop, ArtworkStrings.screenScraper, ArtworkStrings.dayUsedUp),
+      if (r.stops[TheGamesDb.siteId] case final stop?)
+        _reason(stop, ArtworkStrings.theGamesDb,
+            ArtworkStrings.limitReached(r.left))
+      else if (r.left > 0)
+        r.stops.isEmpty
+            ? ArtworkStrings.stopped(r.left)
+            : ArtworkStrings.willWait(r.left),
     ].join(' ');
 
-/// How many lookups are left, in words, once the site has said.
+String _reason(LookupStop stop, String site, String limit) => switch (stop) {
+      LookupStop.limitReached => limit,
+      LookupStop.keyRefused => ArtworkStrings.keyRefused(site),
+      LookupStop.signInRefused => ArtworkStrings.signInRefused,
+      LookupStop.unreachable => ArtworkStrings.unreachable(site),
+    };
+
+/// How many TheGamesDB lookups are left, in words, once it has said.
 String? _lookups(TheGamesDb source) => source.key.isEmpty
     ? ArtworkStrings.noKey
     : source.lookupsLeft == null
@@ -117,14 +130,27 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     if (!_visible || !_stale || _counting || ScanRun.busy) return;
     _counting = true;
     _stale = false;
-    final missing = await _downloads.missing();
-    if (missing.isNotEmpty && _downloads.source.lookupsLeft == null) {
-      await _downloads.source.checkLimit();
-    }
+    final site = _downloads.screenScraper;
+    var missing = await _downloads.missing();
+    final ready = site.ready;
+    if (missing.isNotEmpty) await _downloads.checkLimits();
+    // Without ScreenScraper, other games count as not found before.
+    if (site.ready != ready) missing = await _downloads.missing();
     _counting = false;
     if (!mounted) return;
     setState(() => _missing = missing);
     await _count();
+  }
+
+  Future<void> _signIn() async {
+    if (await showScreenScraperSignIn(context, _downloads.screenScraper)) {
+      _changed();
+    }
+  }
+
+  Future<void> _signOut() async {
+    await _downloads.screenScraper.signOut();
+    _changed();
   }
 
   @override
@@ -139,28 +165,63 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     // With nothing new to look for, the button asks again for the rest.
     final again = fresh.isEmpty && tried > 0;
     final games = again ? missing! : fresh;
-    final source = _downloads.source;
-    final lookups = _lookups(source);
-    final ready = games.isNotEmpty &&
-        source.key.isNotEmpty &&
-        source.lookupsLeft != 0 &&
-        !ScanRun.busy;
+    final theGamesDb = _downloads.theGamesDb;
+    final screenScraper = _downloads.screenScraper;
+    final user = screenScraper.username;
+    final ready =
+        games.isNotEmpty && _downloads.canDownload && !ScanRun.busy;
     final rule = BoxDecoration(border: Border(top: BorderSide(color: ui.hairline)));
-    Widget row(String title, String? subtitle) => Container(
+    Widget row(String title, String? subtitle, {Widget? button}) => Container(
           decoration: rule,
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(title, style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-              if (subtitle != null) Text(subtitle, style: _muted(context)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+                    if (subtitle != null)
+                      Text(subtitle, style: _muted(context)),
+                  ],
+                ),
+              ),
+              if (button != null) ...[const SizedBox(width: 12), button],
             ],
           ),
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        row(ArtworkStrings.theGamesDb, lookups ?? ArtworkStrings.siteAbout),
+        if (screenScraper.available)
+          row(
+            ArtworkStrings.screenScraper,
+            user == null
+                ? ArtworkStrings.needsAccount
+                : screenScraper.signInRefused
+                    ? ArtworkStrings.signInAgain
+                    : ArtworkStrings.signedInAs(
+                        user, screenScraper.lookupsLeft),
+            button: UiButton(
+              label: screenScraper.ready
+                  ? ArtworkStrings.signOut
+                  : ArtworkStrings.signIn,
+              variant: UiButtonVariant.secondary,
+              // A running download is using the sign-in.
+              onPressed: ScanRun.busy
+                  ? null
+                  : screenScraper.ready
+                      ? _signOut
+                      : _signIn,
+            ),
+          ),
+        row(
+          ArtworkStrings.theGamesDb,
+          screenScraper.canAsk && theGamesDb.ready
+              ? ArtworkStrings.usedForRest
+              : _lookups(theGamesDb) ?? ArtworkStrings.siteAbout,
+        ),
         if (missing != null)
           row(
             missing.isEmpty
@@ -202,17 +263,16 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
 Future<void> offerArtworkDownload(BuildContext context,
     {ArtworkDownloads? downloads}) async {
   downloads ??= ArtworkDownloads.instance;
-  if (downloads.source.key.isEmpty) return;
   final games = [
     for (final g in await downloads.missing())
       if (!g.tried && !g.offered) g,
   ];
   if (games.isEmpty) return;
-  await downloads.source.checkLimit();
-  if (downloads.source.lookupsLeft == 0 || !context.mounted) return;
+  await downloads.checkLimits();
+  if (!downloads.canDownload || !context.mounted) return;
   final chosen = await showDialog<List<MissingArt>>(
     context: context,
-    builder: (_) => _OfferDialog(games: games, source: downloads!.source),
+    builder: (_) => _OfferDialog(games: games, downloads: downloads!),
   );
   await downloads.markOffered(games);
   if (chosen != null && context.mounted) {
@@ -222,8 +282,8 @@ Future<void> offerArtworkDownload(BuildContext context,
 
 class _OfferDialog extends StatefulWidget {
   final List<MissingArt> games;
-  final TheGamesDb source;
-  const _OfferDialog({required this.games, required this.source});
+  final ArtworkDownloads downloads;
+  const _OfferDialog({required this.games, required this.downloads});
 
   @override
   State<_OfferDialog> createState() => _OfferDialogState();
@@ -240,7 +300,9 @@ class _OfferDialogState extends State<_OfferDialog> {
       for (final s in _systems)
         if (!_unticked.contains(s.key)) ...s.value,
     ];
-    final left = widget.source.lookupsLeft;
+    final both = widget.downloads.screenScraper.canAsk;
+    final theGamesDb = widget.downloads.theGamesDb;
+    final left = theGamesDb.lookupsLeft;
     return UiDialog(
       title: ArtworkStrings.noCover(widget.games.length),
       actions: [
@@ -260,11 +322,12 @@ class _OfferDialogState extends State<_OfferDialog> {
         children: [
           Text(
             [
-              ArtworkStrings.offer,
-              if (left != null && left < chosen.length)
-                ArtworkStrings.notEnough(left)
-              else
-                ?_lookups(widget.source),
+              both ? ArtworkStrings.offerBoth : ArtworkStrings.offer,
+              // ScreenScraper has thousands a day.
+              if (!both)
+                ?left != null && left < chosen.length
+                    ? ArtworkStrings.notEnough(left)
+                    : _lookups(theGamesDb),
             ].join(' '),
             style: _muted(context),
           ),

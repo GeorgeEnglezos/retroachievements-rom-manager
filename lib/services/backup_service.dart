@@ -22,8 +22,8 @@ const _prefsEntry = 'prefs.json';
 /// plus a `prefs.json` snapshot of settings. Deleting it is [DataWipe]'s job.
 /// Pass [baseDir] in tests.
 ///
-/// The API key is never in a backup. It lives in [SecretStore], and the one
-/// path that does put it in prefs (a Linux box with no secret service) is
+/// The API key and other sign-ins are never in a backup. They live in
+/// [SecretStore], and the one path that does put them in prefs (a Linux box with no secret service) is
 /// filtered out here, so a backup file is safe to copy around.
 class BackupService {
   final Directory? baseDir;
@@ -41,7 +41,7 @@ class BackupService {
     final prefs = await SharedPreferences.getInstance();
     final snapshot = jsonEncode({
       for (final k in prefs.getKeys())
-        if (k != PrefKeys.raApiKey) k: prefs.get(k),
+        if (!PrefKeys.secrets.contains(k)) k: prefs.get(k),
     });
     final basePath = base.path;
     await Isolate.run(() => _zip(basePath, outPath, snapshot));
@@ -168,15 +168,19 @@ class BackupService {
     return d..createSync(recursive: true);
   }
 
-  /// Replaces every pref with the snapshot's, keeping the API key: it was
-  /// never in the backup, so applying one must not sign the user out.
+  /// Replaces every pref with the snapshot's, keeping the sign-ins: they
+  /// were never in the backup, so applying one must not sign the user out.
   Future<void> _restorePrefs(Map<String, dynamic> map) async {
     final prefs = await SharedPreferences.getInstance();
-    final apiKey = prefs.getString(PrefKeys.raApiKey);
+    final secrets = {
+      for (final k in PrefKeys.secrets) k: prefs.getString(k),
+    };
     await prefs.clear();
-    if (apiKey != null) await prefs.setString(PrefKeys.raApiKey, apiKey);
+    for (final MapEntry(:key, :value) in secrets.entries) {
+      if (value != null) await prefs.setString(key, value);
+    }
     for (final e in map.entries) {
-      if (e.key == PrefKeys.raApiKey) continue;
+      if (PrefKeys.secrets.contains(e.key)) continue;
       final v = e.value;
       // A prefs double that happens to be whole (5.0) round-trips
       // through JSON as an int. Harmless here; no double prefs exist.

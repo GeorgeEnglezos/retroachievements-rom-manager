@@ -157,8 +157,11 @@ and RA credentials all stay on your device.
   ID; the ROM file itself never leaves your machine.
 - Your username and API key are used solely to fetch your own progress from the RA API.
 - If you download artwork, the titles of the games without a cover, taken from their file
-  names, are sent to [TheGamesDB](https://thegamesdb.net) to look them up. No title is
-  sent until you press Download; before that RARM only asks how many lookups are left.
+  names, are sent to [TheGamesDB](https://thegamesdb.net) to look them up. If you signed
+  in to [ScreenScraper](https://www.screenscraper.fr), they are sent there first. No title
+  is sent until you press Download; before that RARM only asks how many lookups are left.
+- Your ScreenScraper username and password are kept on your device and sent only to
+  ScreenScraper.
 - When it starts, RARM asks GitHub for the latest release number, to tell you about
   updates. Nothing about you or your library is sent.
 
@@ -169,6 +172,9 @@ and RA credentials all stay on your device.
 - **Share it**: tell other RetroAchievements players about the project.
 
 ## Credits
+
+Downloaded covers and game details come from [ScreenScraper](https://www.screenscraper.fr)
+and [TheGamesDB](https://thegamesdb.net), both run by their communities.
 
 The on-device GameCube/Wii disc hashing (CISO/WBFS/GCZ/RVZ readers in
 `lib/services/` and `packages/raw_hash/`) is a Dart reimplementation of disc

@@ -9,6 +9,8 @@ import '../log_service.dart';
 import 'frontend.dart';
 import 'rom_path_key.dart';
 import 'scraper_lists.dart';
+import 'screenscraper.dart';
+import 'thegamesdb.dart';
 
 /// Path-keyed store of imported and downloaded [ScrapedGame]s (one JSON file). Separate from RA
 /// persistence. Keys are normalized+lowercased ROM paths so lookups survive case
@@ -63,12 +65,16 @@ class ScrapedStore extends ChangeNotifier {
 
   void _combine(String key) {
     final apps = _byApp[key]!;
-    final local = [for (final f in frontends) f.id];
+    // Downloads come last: they only fill what the user's own apps lack.
+    final order = [
+      for (final f in frontends) f.id,
+      ScreenScraper.siteId,
+      TheGamesDb.siteId,
+    ];
     _mem[key] = [
-      for (final id in local) ?apps[id],
-      // Downloads come last: they only fill what the user's own apps lack.
+      for (final id in order) ?apps[id],
       for (final a in apps.entries)
-        if (!local.contains(a.key)) a.value,
+        if (!order.contains(a.key)) a.value,
     ].reduce((game, next) => game.filledFrom(next));
   }
 

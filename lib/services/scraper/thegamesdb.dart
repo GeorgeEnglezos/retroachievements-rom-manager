@@ -1,54 +1,52 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 
 import '../../models/scraped_game.dart';
 import '../http_throttle.dart';
 import '../log_service.dart';
 import '../ra_service.dart' show raHeaders;
+import 'artwork_site.dart';
 
 /// RARM's TheGamesDB key, given to a build with `--dart-define=TGDB_KEY=...`
 /// (see docs/RELEASING.md). Empty in a build made without it. The site counts
 /// lookups per key and internet connection, so users don't share a limit.
 const theGamesDbKey = String.fromEnvironment('TGDB_KEY');
 
-/// Why TheGamesDB can't answer any more lookups for now.
-enum LookupStop { limitReached, keyRefused, unreachable }
-
-class LookupStopped implements Exception {
-  final LookupStop reason;
-  const LookupStopped(this.reason);
-}
-
-/// A game found online: its details, and where its cover is.
-typedef OnlineGame = ({int id, ScrapedGame details, Uri? cover});
-
-/// Looks games up on thegamesdb.net. Every request but [checkLimit] and
-/// [cover] costs one of the month's lookups.
+/// Looks games up on thegamesdb.net. Every request but [cover] costs one of the
+/// month's lookups.
 ///
 /// The key travels in the address, so never log an address or a caught
 /// network error from here: both spell it out.
-class TheGamesDb {
-  /// Saved with every downloaded game, like a frontend's id. Never change it.
-  static const id = 'thegamesdb';
+class TheGamesDb extends ArtworkSite {
+  static const siteId = 'thegamesdb';
+  @override
+  String get id => siteId;
 
   final String key;
   final HttpThrottle _http;
 
-  TheGamesDb({http.Client? client, this.key = theGamesDbKey, Duration? minGap})
-      : _http = HttpThrottle(
+  TheGamesDb({http.Client? client, String key = theGamesDbKey, Duration? minGap})
+      // A pasted key easily brings a space along.
+      : key = key.trim(),
+        _http = HttpThrottle(
           client: client,
           headers: raHeaders,
           minGap: minGap ?? const Duration(milliseconds: 350),
         );
 
   /// Lookups left this month, and when they are all back. Null until known.
+  @override
   int? lookupsLeft;
   Duration? renewsIn;
 
-  /// RARM console id -> TheGamesDB platforms. Arcade is left out: its files
-  /// have short codes for names, which would only use up lookups.
-  static const platforms = <int, List<int>>{
+  @override
+  bool get ready => key.isNotEmpty;
+
+  @override
+  Map<int, List<int>> get consoles => _platforms;
+  static const _platforms = <int, List<int>>{
     1: [18, 36], 2: [3], 3: [6], 4: [4], 5: [5], 6: [41], 7: [7], 8: [34],
     9: [21], 10: [33], 11: [35], 12: [10], 13: [4924], 14: [4922, 4923],
     15: [20], 16: [2], 17: [28], 18: [8], 19: [9], 21: [11], 23: [4927],
@@ -61,8 +59,9 @@ class TheGamesDb {
     -7: [15], -8: [5021], -9: [4980],
   };
 
-  /// Asks how many lookups are left. Free. Leaves [lookupsLeft] alone when the
-  /// site can't be reached.
+  /// Asks how many lookups are left, which costs one. Leaves [lookupsLeft]
+  /// alone when the site can't be reached.
+  @override
   Future<void> checkLimit() async {
     try {
       await _get('/v1/API/Limit', const {});
@@ -71,31 +70,30 @@ class TheGamesDb {
     }
   }
 
-  /// The game called exactly [title] on [consoleId], or null. A near match is
-  /// no match: a wrong cover is worse than none.
+  @override
   Future<OnlineGame?> find(String title, int consoleId) async {
     final wanted = titleKey(title);
-    final on = platforms[consoleId];
+    final on = _platforms[consoleId];
     if (wanted.isEmpty || on == null) return null;
     final json = await _get('/v1.1/Games/ByGameName', {
-      'name': title,
+      'name': _query(title),
       'filter[platform]': on.join(','),
       'fields': 'overview,players,publishers,genres,alternates',
       'include': 'boxart',
     });
     // An empty result comes as [] where a filled one is {...}.
-    final games = _list(_map(json['data'])['games'])
-        .map(_map)
-        .where((g) => [g['game_title'], ..._list(g['alternates'])]
+    final games = jsonList(jsonMap(json['data'])['games'])
+        .map(jsonMap)
+        .where((g) => [g['game_title'], ...jsonList(g['alternates'])]
             .any((t) => t is String && titleKey(t) == wanted))
         .where((g) => g['id'] is int)
         .toList();
     if (games.isEmpty) return null;
-    final art = _map(_map(json['include'])['boxart']);
-    final base = _map(art['base_url'])['medium'];
+    final art = jsonMap(jsonMap(json['include'])['boxart']);
+    final base = jsonMap(art['base_url'])['medium'];
     String? front(Map<String, dynamic> game) =>
-        _list(_map(art['data'])['${game['id']}'])
-            .map(_map)
+        jsonList(jsonMap(art['data'])['${game['id']}'])
+            .map(jsonMap)
             .where((a) => a['side'] == 'front')
             .map((a) => a['filename'])
             .whereType<String>()
@@ -103,15 +101,17 @@ class TheGamesDb {
     final game =
         games.firstWhere((g) => front(g) != null, orElse: () => games.first);
     final file = front(game);
+    final url = file == null || base is! String ? null : Uri.tryParse('$base$file');
     return (
-      id: game['id'] as int,
-      cover: file == null || base is! String ? null : Uri.tryParse('$base$file'),
+      cover: url == null
+          ? null
+          : (url: url, file: '${game['id']}${p.url.extension(url.path)}'),
       details: ScrapedGame(
         romPath: '',
-        title: _text(game['game_title']) ?? title,
-        desc: _text(game['overview']),
-        releaseDate: _text(game['release_date']),
-        players: _text(game['players']),
+        title: jsonText(game['game_title']) ?? title,
+        desc: jsonText(game['overview']),
+        releaseDate: jsonText(game['release_date']),
+        players: jsonText(game['players']),
         developer: await _named('Developers', game['developers']),
         publisher: await _named('Publishers', game['publishers']),
         genre: await _named('Genres', game['genres']),
@@ -119,7 +119,8 @@ class TheGamesDb {
     );
   }
 
-  /// The picture at [url], or null when it isn't there. Free.
+  /// Costs no lookup.
+  @override
   Future<List<int>?> cover(Uri url) async {
     final res = await _fetch(url);
     final type = res.headers['content-type'] ?? 'image/';
@@ -135,19 +136,19 @@ class TheGamesDb {
   final _names = <String, Map<String, dynamic>>{};
 
   Future<String?> _named(String list, Object? ids) async {
-    final wanted = _list(ids);
+    final wanted = jsonList(ids);
     if (wanted.isEmpty) return null;
     var names = _names[list];
     if (names == null) {
       _names[list] = names = const {};
       try {
         final json = await _get('/v1/$list', const {});
-        _names[list] = names = _map(_map(json['data'])[list.toLowerCase()]);
+        _names[list] = names = jsonMap(jsonMap(json['data'])[list.toLowerCase()]);
       } on LookupStopped {
         // The game keeps its other details; the next lookup reports the stop.
       }
     }
-    final found = [for (final id in wanted) ?_text(_map(names?['$id'])['name'])];
+    final found = [for (final id in wanted) ?jsonText(jsonMap(names?['$id'])['name'])];
     return found.isEmpty ? null : found.join(', ');
   }
 
@@ -158,7 +159,7 @@ class TheGamesDb {
         Uri.https('api.thegamesdb.net', path, {'apikey': key, ...query}));
     Map<String, dynamic> json;
     try {
-      json = _map(jsonDecode(utf8.decode(res.bodyBytes)));
+      json = jsonMap(jsonDecode(utf8.decode(res.bodyBytes)));
     } on FormatException {
       json = const {};
     }
@@ -191,32 +192,15 @@ class TheGamesDb {
   }
 }
 
-Map<String, dynamic> _map(Object? json) =>
-    json is Map<String, dynamic> ? json : const {};
-List<dynamic> _list(Object? json) => json is List ? json : const [];
-String? _text(Object? json) {
-  final text = json == null ? '' : '$json'.trim();
-  return text.isEmpty ? null : text;
-}
-
-const _plain = {
-  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'ç': 'c',
-  'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', 'ì': 'i', 'í': 'i', 'î': 'i',
-  'ï': 'i', 'ñ': 'n', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o',
-  'ō': 'o', 'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ū': 'u', '&': ' and ',
-};
-final _leadingArticle = RegExp(r'^(the|an|a)\s+');
-final _movedArticle = RegExp(r',\s*(the|an|a)(?=\s*$|\s*[-:])');
-final _notALetter = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
-
-/// [title] as compared: "Racer, The - Night Run" and "The Racer: Night Run"
-/// are the same game, "Racer" and "Racer 2" are not.
-String titleKey(String title) => title
-    .toLowerCase()
-    .split('')
-    .map((c) => _plain[c] ?? c)
-    .join()
-    .trim()
-    .replaceFirst(_leadingArticle, '')
-    .replaceFirst(_movedArticle, '')
-    .replaceAll(_notALetter, '');
+/// [title] as asked for. The site finds nothing for "Racer, The", and often
+/// nothing for "Racer - Dawn" when it lists "Racer: Dawn"; asked with a colon it
+/// finds both. File names can't hold one, so they carry a dash or a look-alike.
+String _query(String title) => title
+    .replaceFirstMapped(
+        RegExp(r'^(.*?),\s*(the|an|a)(?=\s*$|\s*[-:])', caseSensitive: false),
+        (m) => '${m[2]} ${m[1]}')
+    .replaceAll('꞉', ':')
+    .replaceAll(RegExp(r'\s+-\s+'), ': ')
+    .replaceAll(RegExp('[™®©]'), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

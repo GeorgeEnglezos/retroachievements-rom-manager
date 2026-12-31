@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/screens/settings_screen.dart';
+import 'package:rarm/models/home_index.dart';
 import 'package:rarm/services/app_mode.dart';
+import 'package:rarm/services/library.dart';
+import 'package:rarm/services/library_folder.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
@@ -9,6 +12,27 @@ import 'package:rarm/widgets/phone_header.dart';
 import 'package:rarm/widgets/system_settings_section.dart';
 import 'package:rarm/widgets/ui/ui_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Library extends Library {
+  final _systems = <SystemSummary>[];
+
+  void scanned(String name, int games) {
+    _systems.add(SystemSummary(
+        systemPath: name,
+        systemId: name,
+        name: name,
+        consoleId: null,
+        totalGames: games,
+        gamesScanned: 0,
+        gamesWithAchievements: 0,
+        totalSizeBytes: 0,
+        lastScanned: null));
+    notifyListeners();
+  }
+
+  @override
+  Future<List<SystemSummary>> summaries() async => _systems;
+}
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -28,6 +52,31 @@ void main() {
     await tester.pumpWidget(host(const SettingsScreen()));
     await tester.pump();
   }
+
+  // Settings stays mounted behind the other tabs, so a scan has to reach it.
+  testWidgets('a scan updates the game count and the Systems tab',
+      (tester) async {
+    libraryFolderListenable.value = 'roms';
+    addTearDown(() => libraryFolderListenable.value = null);
+    tester.view.physicalSize = const Size(1600, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final library = _Library();
+    await tester.pumpWidget(host(SettingsScreen(library: library)));
+    await tester.pumpAndSettle();
+
+    library.scanned('snes', 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining('1 system, 1 game.'), findsOneWidget);
+
+    await tester.tap(find.text(SettingsStrings.systems));
+    await tester.pumpAndSettle();
+    library.scanned('zz-new', 1200);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('zz-new'), findsWidgets);
+  });
 
   // The Data buttons say what they do but not what it costs, so each one
   // carries its description on the same row. Written as a sweep so an action

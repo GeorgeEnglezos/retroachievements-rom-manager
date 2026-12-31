@@ -6,15 +6,17 @@ import 'media_files.dart';
 
 /// EmulationStation `<tag>` -> our image type, the preferred tag first where
 /// two share one. Heuristic: ES `<thumbnail>` is conventionally box art,
-/// `<image>` the in-game screenshot. The tags after `video` are Batocera's.
+/// `<image>` the in-game screenshot; ARRM and Batocera can put anything there,
+/// so the tags that say what they hold go first.
 const Map<String, String> _imageTags = {
+  'boxart': 'boxart',
   'thumbnail': 'boxart',
+  'screenshot': 'screenshot',
   'image': 'screenshot',
   'marquee': 'marquee',
   'titleshot': 'title',
   'fanart': 'fanart',
   'video': 'video',
-  'boxart': 'boxart',
   'wheel': 'marquee',
   'mix': 'miximage',
   'cartridge': 'media',

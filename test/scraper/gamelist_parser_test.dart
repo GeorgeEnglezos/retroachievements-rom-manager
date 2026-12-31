@@ -42,6 +42,20 @@ void main() {
     expect(g.images.containsKey('screenshot'), isFalse); // file missing -> skipped
   });
 
+  test('a tag that names its picture wins over thumbnail and image', () {
+    for (final n in ['box', 'mix', 'snap']) {
+      write('media/$n.png', 'x');
+    }
+    final gl = write('gamelist.xml', '''
+<gameList><game><path>./A.zip</path><name>A</name>
+<image>./media/mix.png</image><thumbnail>./media/mix.png</thumbnail>
+<boxart>./media/box.png</boxart><screenshot>./media/snap.png</screenshot>
+</game></gameList>''');
+    final images = parseGamelist(gl).single.images;
+    expect(images.map((k, v) => MapEntry(k, p.basename(v))),
+        {'boxart': 'box.png', 'screenshot': 'snap.png'});
+  });
+
   test('year-only releasedate normalizes to YYYY', () {
     final gl = write('gamelist.xml', '''
 <gameList><game><path>./A.zip</path><name>A</name>

@@ -451,13 +451,40 @@ abstract final class ArtworkStrings {
   static String imported(int games) =>
       'Imported artwork and details for ${_count(games, 'game')}.';
 
-  // -- Download from TheGamesDB
+  // -- Download from ScreenScraper and TheGamesDB
   static const theGamesDb = 'TheGamesDB';
+  static const screenScraper = 'ScreenScraper';
+  static const needsAccount = 'Needs your own free account';
+  static const signIn = 'Sign in';
+  static const signOut = 'Sign out';
+  static const cancel = 'Cancel';
+  static const signInAgain = 'It refused your sign-in. Sign in again.';
+  static const usedForRest = "Used for games ScreenScraper doesn't find";
+  static String signedInAs(String user, int? left) => left == null
+      ? user
+      : '$user, ${_count(left, 'lookup')} left today';
+
+  static const signInTitle = 'Sign in to ScreenScraper';
+  static const signInAbout =
+      'Kept encrypted on this device and sent only to ScreenScraper.';
+  static const signInAboutPlain =
+      'Kept on this device, not encrypted, and sent only to ScreenScraper.';
+  static const username = 'Username';
+  static const password = 'Password';
+  static const createAccount = 'Create a free account';
+  static const createAccountUrl =
+      'https://www.screenscraper.fr/membreinscription.php';
+  static const createAccountFailed = 'Could not open the browser.';
+  static const wrongSignIn =
+      "ScreenScraper doesn't know this username and password.";
+  static const signingIn = 'Signing in…';
   static const siteAbout = 'A free game database run by its community';
   static const noKey = 'This build of RARM has no key for the site';
   static const downloading = 'Downloading artwork';
   static const notNow = 'Not now';
   static const offer = 'Download covers and details from TheGamesDB.';
+  static const offerBoth =
+      'Download covers and details from ScreenScraper and TheGamesDB.';
   static const allCovered = 'Every game it knows about has a cover';
   static String games(int n) => _count(n, 'game');
   static String noCover(int n) =>
@@ -487,8 +514,13 @@ abstract final class ArtworkStrings {
   static String noMatch(int n) => '${games(n)} had no exact match.';
   static String limitReached(int left) =>
       "This month's lookups are used up, so ${games(left)} will wait.";
-  static const keyRefused = "TheGamesDB refused RARM's key.";
-  static const unreachable = 'Could not reach TheGamesDB. Try again later.';
+  static const dayUsedUp = "Today's ScreenScraper lookups are used up.";
+  static const signInRefused =
+      'ScreenScraper refused your sign-in. Sign in again in Settings.';
+  static String willWait(int left) => '${games(left)} will wait.';
+  static String keyRefused(String site) => "$site refused RARM's key.";
+  static String unreachable(String site) =>
+      'Could not reach $site. Try again later.';
   static String stopped(int left) => 'Stopped with ${games(left)} to go.';
 
   /// "1 game", "1,007 games".
@@ -1122,8 +1154,9 @@ abstract final class SettingsStrings {
       'The parent folder holding your per-system ROM subfolders.';
   static const pickFolderButton = 'Pick folder';
   static const changeFolderButton = 'Change folder';
-  static String libraryFolderHelpWithCounts(String systems, String games) =>
-      '$libraryFolderHelp $systems systems, $games games.';
+  static String libraryFolderHelpWithCounts(int systems, int games) =>
+      '$libraryFolderHelp ${ArtworkStrings._count(systems, 'system')}, '
+      '${ArtworkStrings._count(games, 'game')}.';
 
   // -- Scan filters
   static const scanFiltersTitle = 'Scan filters';
@@ -1215,11 +1248,11 @@ abstract final class SettingsStrings {
   static const backupTooltip =
       'Writes a zip holding your scan results, imported '
       'metadata, cached artwork, playlists and settings. ROM '
-      'files and your API key are not included.';
+      'files, your API key and ScreenScraper sign-in are not included.';
   static const backupButton = 'Create data backup';
   static const restoreTooltip =
-      'Loads a backup zip over your current data, except your API key. Restart '
-      'the app afterwards.';
+      'Loads a backup zip over your current data, except your API key and '
+      'ScreenScraper sign-in. Restart the app afterwards.';
   static const restoreButton = 'Restore data backup';
   static const deleteDataTooltip =
       'Choose what to delete: scan results, playlists, '

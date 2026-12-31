@@ -86,9 +86,14 @@ List<File> findScrapeSources(Directory root) {
   return out..sort((a, b) => changed[b]!.compareTo(changed[a]!));
 }
 
+/// ARRM's own copy of the list beside it, with the tags frontends drop from
+/// theirs when a game is played.
+const _arrmCopy = 'gamelist_arrm.xml';
+
 bool _isScrapeSource(File file) {
   final name = p.basename(file.path).toLowerCase();
   return name == 'gamelist.xml' ||
+      name == _arrmCopy ||
       (p.extension(name) == '.dat' && _isDatafile(file));
 }
 

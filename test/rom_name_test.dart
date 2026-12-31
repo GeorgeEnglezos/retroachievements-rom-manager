@@ -15,6 +15,11 @@ void main() {
     test('strips parenthesised and bracketed tags', () {
       expect(cleanRomName('Some Game (USA) (Rev 1) [!].bin'), 'Some Game');
     });
+    test('strips nested, curly and unpaired brackets', () {
+      expect(cleanRomName('Some Game (Hack (v2) by X) [T-En] {alt}.gba'),
+          'Some Game');
+      expect(cleanRomName('Some Game (Fix) ((Select).gba'), 'Some Game');
+    });
     test('collapses underscores and stray dots to spaces', () {
       expect(cleanRomName('Some_Game.Title.chd'), 'Some Game Title');
     });
@@ -24,5 +29,26 @@ void main() {
     test('collapses repeated whitespace', () {
       expect(cleanRomName('Some   Game.iso'), 'Some Game');
     });
+  });
+
+  test('lookupTitle drops what dumpers add, and nothing of a title', () {
+    for (final (file, title) in [
+      ('Racer X (EUR) decrypted.cci', 'Racer X'),
+      ('Racer X-Europe-Multi8 Decrypted.cci', 'Racer X'),
+      ('Racer 7 Update v1.1 (USA) Decrypted.cia', 'Racer 7'),
+      ('Racer Moon v1.2 (RF) Decrypted.cia', 'Racer Moon'),
+      ('Racer Sun EUR Multi8-(Retail)-Decrypted.cci', 'Racer Sun'),
+      ('Racer - 2.1.0 Update (EUR).cia', 'Racer'),
+      ('Racer Update 2.2.0 Uncensored (EUR) (Patch)-decrypted.cia', 'Racer'),
+      ('0004000000030800 Racer 7 (CTR-P-AAAA) (v2.4.0).legit.cia', 'Racer 7'),
+      ('~Hack~ Racer 64 - Night.z64', 'Racer 64 - Night'),
+      // Real titles that end like a dump's details.
+      ('Racer USA.z64', 'Racer USA'),
+      ('Super Racer World.sfc', 'Super Racer World'),
+      ('Racer V2.iso', 'Racer V2'),
+      ('Retail.iso', 'Retail'),
+    ]) {
+      expect(lookupTitle(file), title, reason: file);
+    }
   });
 }

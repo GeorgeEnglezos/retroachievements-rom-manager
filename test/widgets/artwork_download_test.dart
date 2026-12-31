@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/scan_run.dart';
 import 'package:rarm/services/scraper/artwork_download.dart';
+import 'package:rarm/services/scraper/artwork_site.dart';
+import 'package:rarm/services/scraper/screenscraper.dart';
 import 'package:rarm/services/scraper/thegamesdb.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
@@ -10,6 +12,7 @@ import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/artwork_download.dart';
 import 'package:rarm/widgets/scan_progress_bar.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
+import 'package:rarm/widgets/ui/ui_dialog.dart';
 
 class _Source extends TheGamesDb {
   _Source({super.key = 'key', this.left = 940});
@@ -25,7 +28,8 @@ class _Source extends TheGamesDb {
 }
 
 class _Downloads extends ArtworkDownloads {
-  _Downloads(this.games, {super.source, this.result});
+  _Downloads(this.games, {TheGamesDb? source, super.screenScraper, this.result})
+      : super(theGamesDb: source);
   final List<MissingArt> games;
   final DownloadResult? result;
   List<MissingArt>? downloaded;
@@ -55,6 +59,42 @@ List<MissingArt> games(int consoleId, int n,
             tried: tried,
             offered: offered),
     ];
+
+/// A site that answers a sign-in with [refusal], or takes it.
+class _ScreenScraper extends ScreenScraper {
+  _ScreenScraper({String? user, this.left = 19950, super.devId = 'dev'})
+      : _name = user,
+        super(devPassword: 'pw');
+  String? _name;
+  int? left;
+  LookupStop? refusal;
+  bool refused = false;
+  int checks = 0;
+
+  @override
+  String? get username => _name;
+  @override
+  bool get signInRefused => refused;
+  @override
+  bool get ready => available && _name != null && !refused;
+  @override
+  int? get lookupsLeft => left;
+  @override
+  Future<void> load() async {}
+  @override
+  Future<void> checkLimit() async => checks++;
+  @override
+  Future<LookupStop?> signIn(String name, String password) async {
+    if (refusal == null) {
+      _name = name;
+      refused = false;
+    }
+    return refusal;
+  }
+
+  @override
+  Future<void> signOut() async => _name = null;
+}
 
 void main() {
   Finder button(String label) => find.widgetWithText(UiButton, label);
@@ -97,7 +137,7 @@ void main() {
       [...games(-4, 3), ...games(-1, 5), ...games(-9, 1), ...games(12, 1, tried: true)],
       source: _Source(),
       result: const DownloadResult(
-          covers: 6, notFound: 1, left: 2, stop: LookupStop.limitReached),
+          covers: 6, notFound: 1, left: 2, stops: {TheGamesDb.siteId: LookupStop.limitReached}),
     );
     await settings(tester, d);
     expect(find.text('940 lookups left this month.'), findsOneWidget);
@@ -119,7 +159,7 @@ void main() {
   testWidgets('says why it stopped, without "0 games" before it',
       (tester) async {
     for (final (stop, text) in [
-      (LookupStop.keyRefused, ArtworkStrings.keyRefused),
+      (LookupStop.keyRefused, ArtworkStrings.keyRefused('TheGamesDB')),
       (null, '${ArtworkStrings.downloaded(0)} ${ArtworkStrings.noMatch(2)}'),
     ]) {
       await tester.pumpWidget(const SizedBox());
@@ -131,7 +171,7 @@ void main() {
                   covers: 0,
                   notFound: stop == null ? 2 : 0,
                   left: stop == null ? 0 : 2,
-                  stop: stop)));
+                  stops: {TheGamesDb.siteId: ?stop})));
       await tester.tap(button('Download for 2 games'));
       await tester.pump();
       expect(find.text(text), findsOneWidget);
@@ -225,6 +265,108 @@ void main() {
       expect(find.text(ArtworkStrings.notNow), findsNothing);
       expect(d.marked, isNull);
     }
+  });
+
+  testWidgets('signing in through the window, a wrong password first',
+      (tester) async {
+    final site = _ScreenScraper()..refusal = LookupStop.signInRefused;
+    final d = _Downloads(games(12, 2), source: _Source(), screenScraper: site);
+    await settings(tester, d);
+    expect(find.text(ArtworkStrings.needsAccount), findsOneWidget);
+    expect(find.text('940 lookups left this month.'), findsOneWidget);
+
+    await tester.tap(button(ArtworkStrings.signIn));
+    await tester.pumpAndSettle();
+    expect(find.text(ArtworkStrings.signInTitle), findsOneWidget);
+    Finder confirm() => find.descendant(
+        of: find.byType(UiDialog), matching: button(ArtworkStrings.signIn));
+    expect(tester.widget<UiButton>(confirm()).onPressed, isNull);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.first, 'Player');
+    await tester.enterText(fields.last, 'wrong');
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.last).obscureText, isTrue);
+    await tester.tap(confirm());
+    await tester.pumpAndSettle();
+    expect(find.text(ArtworkStrings.wrongSignIn), findsOneWidget);
+
+    site.refusal = null;
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(confirm(), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(UiDialog), findsNothing);
+    expect(find.text('Player, 19,950 lookups left today'), findsOneWidget);
+    expect(find.text(ArtworkStrings.usedForRest), findsOneWidget);
+
+    await tester.tap(button(ArtworkStrings.signOut));
+    await tester.pumpAndSettle();
+    expect(find.text(ArtworkStrings.needsAccount), findsOneWidget);
+  });
+
+  testWidgets('ScreenScraper used up, refused, or missing from the build',
+      (tester) async {
+    await settings(
+        tester,
+        _Downloads(games(12, 2),
+            source: _Source(),
+            screenScraper: _ScreenScraper(user: 'Player', left: 0)));
+    expect(find.text('Player, 0 lookups left today'), findsOneWidget);
+    // TheGamesDB does all of it then, so its limit matters again.
+    expect(find.text('940 lookups left this month.'), findsOneWidget);
+    expect(enabled(tester, 'Download for 2 games'), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await settings(
+        tester,
+        _Downloads(games(12, 2),
+            source: _Source(),
+            screenScraper: _ScreenScraper(user: 'Player')..refused = true));
+    expect(find.text(ArtworkStrings.signInAgain), findsOneWidget);
+    expect(enabled(tester, ArtworkStrings.signIn), isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await settings(
+        tester,
+        _Downloads(games(12, 2),
+            source: _Source(), screenScraper: _ScreenScraper(devId: '')));
+    expect(find.text(ArtworkStrings.screenScraper), findsNothing);
+  });
+
+  testWidgets('signed in, a download needs no TheGamesDB lookups',
+      (tester) async {
+    final source = _Source(left: 0);
+    final d = _Downloads(games(12, 2),
+        source: source,
+        screenScraper: _ScreenScraper(user: 'Player'),
+        result: const DownloadResult(covers: 1, notFound: 0, left: 1, stops: {
+          ScreenScraper.siteId: LookupStop.limitReached,
+        }));
+    await settings(tester, d);
+    expect(source.checks, 0);
+    // Nobody pulls the sign-in from under a running download.
+    final run = ScanRun()..start(total: 3);
+    await tester.pump();
+    expect(enabled(tester, ArtworkStrings.signOut), isFalse);
+    run.stop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(button('Download for 2 games'));
+    await tester.pump();
+    expect(
+        find.text('Downloaded covers for 1 game. '
+            "Today's ScreenScraper lookups are used up. 1 game will wait."),
+        findsOneWidget);
+  });
+
+  testWidgets('the offer names both sites once signed in', (tester) async {
+    final d = _Downloads(games(-1, 3),
+        source: _Source(left: 0), screenScraper: _ScreenScraper(user: 'Player'));
+    await offer(tester, d);
+    expect(find.text(ArtworkStrings.offerBoth), findsOneWidget);
+    await tester.tap(button('Download for 3 games'));
+    await tester.pumpAndSettle();
+    expect(d.downloaded, hasLength(3));
   });
 
   testWidgets('the phone bar names the download and offers Stop',

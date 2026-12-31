@@ -62,6 +62,8 @@ jobs:
         id: version
         env:
           TGDB_KEY: ${{ secrets.TGDB_KEY }}
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
         run: |
           args="--build-number=$GITHUB_RUN_NUMBER"
           version=""
@@ -69,9 +71,11 @@ jobs:
           if [ -n "$TAG" ]; then
             [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] ||
               { echo "::error::Tag $TAG isn't a version like v1.2.0"; exit 1; }
-            # Without it, artwork downloads are off. See docs/RELEASING.md.
-            [ -n "$TGDB_KEY" ] ||
-              { echo "::error::A release needs the TGDB_KEY secret"; exit 1; }
+            # Without them, artwork downloads are off. See docs/RELEASING.md.
+            for name in TGDB_KEY SS_DEV_ID SS_DEV_PASSWORD; do
+              [ -n "${!name}" ] ||
+                { echo "::error::A release needs the $name secret"; exit 1; }
+            done
             version=${BASH_REMATCH[1]}
             label=$TAG
             args="$args --build-name=$version"
@@ -139,7 +143,9 @@ jobs:
         env:
           ARGS: ${{ needs.check.outputs.args }}
           TGDB_KEY: ${{ secrets.TGDB_KEY }}
-        run: flutter build windows --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY"
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
+        run: flutter build windows --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY" --dart-define=SS_DEV_ID="$SS_DEV_ID" --dart-define=SS_DEV_PASSWORD="$SS_DEV_PASSWORD"
 
       - name: Bundle Visual C++ runtime DLLs
         shell: pwsh
@@ -236,7 +242,9 @@ jobs:
         env:
           ARGS: ${{ needs.check.outputs.args }}
           TGDB_KEY: ${{ secrets.TGDB_KEY }}
-        run: flutter build linux --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY"
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
+        run: flutter build linux --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY" --dart-define=SS_DEV_ID="$SS_DEV_ID" --dart-define=SS_DEV_PASSWORD="$SS_DEV_PASSWORD"
 
       - name: Package
         run: |
@@ -302,7 +310,9 @@ jobs:
         env:
           ARGS: ${{ needs.check.outputs.args }}
           TGDB_KEY: ${{ secrets.TGDB_KEY }}
-        run: flutter build macos --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY"
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
+        run: flutter build macos --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY" --dart-define=SS_DEV_ID="$SS_DEV_ID" --dart-define=SS_DEV_PASSWORD="$SS_DEV_PASSWORD"
 
       - name: Fix macOS app permissions and code signing
         run: |
@@ -554,7 +564,9 @@ jobs:
         env:
           ARGS: ${{ needs.check.outputs.args }}
           TGDB_KEY: ${{ secrets.TGDB_KEY }}
-        run: flutter build apk --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY"
+          SS_DEV_ID: ${{ secrets.SS_DEV_ID }}
+          SS_DEV_PASSWORD: ${{ secrets.SS_DEV_PASSWORD }}
+        run: flutter build apk --release $ARGS --dart-define=TGDB_KEY="$TGDB_KEY" --dart-define=SS_DEV_ID="$SS_DEV_ID" --dart-define=SS_DEV_PASSWORD="$SS_DEV_PASSWORD"
 
       - name: Package
         run: |

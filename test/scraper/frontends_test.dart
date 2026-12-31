@@ -69,6 +69,19 @@ void main() {
       expect(games['ps3/puzzler.iso']!.images['screenshot'], snap);
     });
 
+    test('fills what a frontend dropped from ARRM\'s own copy', () {
+      final cart = write(roms, 'psx/media/cart.png');
+      write(roms, 'psx/gamelist.xml',
+          '<gameList><game><path>./Racer.zip</path><name>Racer</name></game></gameList>');
+      write(roms, 'psx/gamelist_ARRM.xml', '''
+<gameList><game><path>./Racer.zip</path><name>Racer</name>
+  <cartridge>./media/cart.png</cartridge></game></gameList>''');
+      final rom = p.normalize(p.join(roms, 'psx/Racer.zip'));
+      final found = readFrontends(
+          RomIndex(roms, [rom]), (_) => [roms], problems.add);
+      expect(found.single.games.single.images['media'], cart);
+    });
+
     test('reads Batocera\'s extra pictures', () {
       final logo = write(roms, 'psx/images/Racer-wheel.png');
       final cart = write(roms, 'psx/images/Racer-cartridge.png');

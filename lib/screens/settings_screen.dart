@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PathMetric;
 
 import '../widgets/artwork_import_section.dart';
@@ -5,7 +6,6 @@ import '../widgets/save_file_as.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/folder_stats.dart';
 import '../theme/ui_tokens.dart';
 import '../services/app_mode.dart';
 import '../services/app_theme.dart';
@@ -66,11 +66,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Systems and games in the library, for the folder card. Null until
   /// loaded, and when the library cannot be read.
   ({int systems, int games})? _counts;
+  Timer? _countsDebounce;
+  late final _countsChanged =
+      Listenable.merge([widget.library ?? Library.instance, settingsChanged]);
 
   @override
   void initState() {
     super.initState();
     libraryFolderListenable.addListener(_load);
+    _countsChanged.addListener(_scheduleCounts);
     _apiKeyFocus.addListener(_commitApiKeyOnBlur);
     _load();
     _loadVersion();
@@ -95,6 +99,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     libraryFolderListenable.removeListener(_load);
+    _countsChanged.removeListener(_scheduleCounts);
+    _countsDebounce?.cancel();
     _apiKeyFocus.removeListener(_commitApiKeyOnBlur);
     _apiKeyFocus.dispose();
     _usernameCtrl.dispose();
@@ -121,6 +127,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _excludedCtrl.text = excluded;
     });
     _loadCounts();
+  }
+
+  // The shell keeps this screen mounted, so a scan has to reach it. It saves
+  // once per system in a burst; coalesce.
+  void _scheduleCounts() {
+    _countsDebounce?.cancel();
+    _countsDebounce = Timer(const Duration(milliseconds: 300), _loadCounts);
   }
 
   Future<void> _loadCounts() async {
@@ -325,8 +338,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 counts == null || folder == null
                     ? SettingsStrings.libraryFolderHelp
                     : SettingsStrings.libraryFolderHelpWithCounts(
-                        groupedCount(counts.systems),
-                        groupedCount(counts.games),
+                        counts.systems,
+                        counts.games,
                       ),
                 top: 8,
               ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -84,6 +85,8 @@ class SystemSettingsSection extends StatefulWidget {
 
 class _SystemSettingsSectionState extends State<SystemSettingsSection> {
   _SystemsData? _data;
+  Timer? _debounce;
+  late final _library = widget.library ?? Library.instance;
 
   /// Console id -> name, hashable systems first, then the display-only ones.
   /// Built once: it never changes at runtime.
@@ -98,13 +101,22 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
   void initState() {
     super.initState();
     settingsChanged.addListener(_refresh);
+    _library.addListener(_scheduleRefresh);
     _refresh();
   }
 
   @override
   void dispose() {
     settingsChanged.removeListener(_refresh);
+    _library.removeListener(_scheduleRefresh);
+    _debounce?.cancel();
     super.dispose();
+  }
+
+  // A scan saves once per system in a burst; coalesce.
+  void _scheduleRefresh() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), _refresh);
   }
 
   Future<void> _refresh() async {
@@ -120,7 +132,7 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
     // systems are already dropped there, so this list shows exactly what the
     // rest of the app shows. Never listing the root directly is the point: a
     // second listing is what let this tab and the old emulation tab disagree.
-    final summaries = await (widget.library ?? Library.instance).summaries();
+    final summaries = await _library.summaries();
     final rows = [
       for (final s in summaries)
         _SystemRow(

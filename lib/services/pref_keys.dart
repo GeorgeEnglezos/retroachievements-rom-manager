@@ -10,6 +10,14 @@ abstract final class PrefKeys {
   // this pref is never written again. SecretStore also reuses this string as
   // its own key name, including on the SharedPreferences fallback path.
   static const raApiKey = 'ra_api_key';
+  // ScreenScraper sign-in, SecretStore's own key names (screenscraper.dart).
+  static const screenScraperUser = 'screenscraper_user';
+  static const screenScraperPassword = 'screenscraper_password';
+
+  /// What SecretStore holds. These are prefs only where it had to fall back,
+  /// and a backup must never carry them.
+  static const secrets = {raApiKey, screenScraperUser, screenScraperPassword};
+
   static const raAvatarVersion = 'ra_avatar_version';
   // RA's canonical UserPic path (/UserPic/Name.png). The media host is
   // case-sensitive, so we persist the authoritative path rather than rebuild it

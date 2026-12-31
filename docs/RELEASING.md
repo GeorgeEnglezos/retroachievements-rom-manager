@@ -32,22 +32,30 @@ password=your password
 
 Without the key, a local build or a test build on GitHub gets a debug key, and a release's Android build fails. So does rebuilding a tag from before the key was added. An app signed with another key has to be uninstalled once before a release installs.
 
-## TheGamesDB key
+## Artwork site keys
 
-Artwork downloads use RARM's own key for [TheGamesDB](https://thegamesdb.net). Log in there and open [API Key](https://api.thegamesdb.net/key.php). Take the **public** key: it is the one meant for apps, and its monthly limit is counted per internet connection. Never use the private one.
+**ScreenScraper:** RARM has its own developer login for [ScreenScraper](https://www.screenscraper.fr), given out on the site's forum. Each user also signs in with their own account, which the lookups are counted on.
 
-Give it to GitHub Actions as a secret. The command asks for the key:
+**TheGamesDB:** downloads use RARM's own key for [TheGamesDB](https://thegamesdb.net). Log in there and open [API Key](https://api.thegamesdb.net/key.php). Take the **public** key: it is the one meant for apps, and its monthly limit is counted per internet connection. Never use the private one.
+
+Give them to GitHub Actions as secrets. Each command asks for the value:
 
 ```powershell
 gh secret set TGDB_KEY
+gh secret set SS_DEV_ID
+gh secret set SS_DEV_PASSWORD
 ```
 
-For local builds, put it in a git-ignored file named `.env.json`:
+For local builds, put them in a git-ignored file named `.env.json`:
 
 ```json
-{ "TGDB_KEY": "your public key" }
+{
+  "TGDB_KEY": "your public key",
+  "SS_DEV_ID": "developer name",
+  "SS_DEV_PASSWORD": "developer password"
+}
 ```
 
-and build with `flutter build windows --dart-define-from-file=.env.json`. A build without the key works, with downloads turned off, but a release without the secret fails.
+and build with `flutter build windows --dart-define-from-file=.env.json`. A build without a key works, with that site turned off, but a release without the secrets fails.
 
-The secret keeps the key out of the repository. It can still be read out of a finished app, as with any app that uses this site.
+The secrets keep the keys out of the repository. They can still be read out of a finished app, as with any app that uses these sites.

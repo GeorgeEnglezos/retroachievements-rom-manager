@@ -13,6 +13,7 @@ import 'package:rarm/services/log_service.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/scan_run.dart';
 import 'package:rarm/services/scraper/artwork_download.dart';
+import 'package:rarm/services/scraper/artwork_site.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
 import 'package:rarm/services/scraper/thegamesdb.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +25,7 @@ void main() {
     expect(titleKey('Theme Racer'), isNot(titleKey('me Racer')));
     expect(titleKey('Racer'), isNot(titleKey('Racer 2')));
     expect(titleKey('レーサー'), isNotEmpty);
+    expect(titleKey('Racer - Nintendo Switch 2 Edition'), titleKey('Racer'));
   });
 
   late Directory tmp;
@@ -125,7 +127,7 @@ void main() {
         baseDir: tmp,
         library: library,
         store: store,
-        source: TheGamesDb(
+        theGamesDb: TheGamesDb(
             client: MockClient(answer), key: key, minGap: Duration.zero),
       );
 
@@ -171,8 +173,8 @@ void main() {
     final d = downloads();
     final result = await d.download(await d.missing());
 
-    expect((result.covers, result.notFound, result.left, result.stop),
-        (1, 0, 0, null));
+    expect((result.covers, result.notFound, result.left), (1, 0, 0));
+    expect(result.stops, isEmpty);
     expect(searches(), 1);
     final search = asked.first.queryParameters;
     expect(search['filter[platform]'], '10');
@@ -185,6 +187,26 @@ void main() {
     expect(asked.last.path, contains('front'));
     expect(await d.missing(), isEmpty);
     expect(ScanRun.busy, isFalse);
+  });
+
+  test('a game, its update and a second copy take one lookup', () async {
+    await system('3ds', 62, [
+      'Racer (EUR) decrypted.cci',
+      'Racer Update v1.2 (USA) decrypted.cia',
+      'Racer (Japan).cci',
+    ]);
+    final d = downloads();
+    final result = await d.download(await d.missing());
+    expect((result.covers, searches()), (3, 1));
+    expect(await d.missing(), isEmpty);
+  });
+
+  test('asks in the form the site can find', () async {
+    await system('wii', 19, ['Racer, The - Night Run (USA).rvz']);
+    await system('switch', -1, ['Racer™ 4꞉ Dawn [0100000000010000][v0].nsp']);
+    site = {'The Racer: Night Run': (3, true), 'Racer 4: Dawn': (4, true)};
+    final d = downloads();
+    expect((await d.download(await d.missing())).covers, 2);
   });
 
   test('a game with only downloaded details survives a restart with the rest',
@@ -240,9 +262,9 @@ void main() {
         : null;
     final d = downloads();
     final result = await d.download(await d.missing());
-    expect((result.covers, result.left, result.stop),
+    expect((result.covers, result.left, result.stops[TheGamesDb.siteId]),
         (1, 2, LookupStop.limitReached));
-    expect(d.source.lookupsLeft, 0);
+    expect(d.theGamesDb.lookupsLeft, 0);
     expect((await d.missing()).where((g) => g.tried), isEmpty);
   });
 
@@ -255,11 +277,11 @@ void main() {
           'allowance_refresh_timer': 0,
         }, 403);
     final d = downloads();
-    expect((await d.download(await d.missing())).stop, LookupStop.keyRefused);
+    expect((await d.download(await d.missing())).stops[TheGamesDb.siteId], LookupStop.keyRefused);
 
     asked.clear();
     final none = downloads(key: '');
-    expect((await none.download(await none.missing())).stop,
+    expect((await none.download(await none.missing())).stops[TheGamesDb.siteId],
         LookupStop.keyRefused);
     expect(asked, isEmpty);
   });
@@ -270,7 +292,7 @@ void main() {
     LogService.clear();
     final d = downloads();
     final result = await d.download(await d.missing());
-    expect((result.stop, result.left), (LookupStop.unreachable, 2));
+    expect((result.stops[TheGamesDb.siteId], result.left), (LookupStop.unreachable, 2));
     expect(LogService.entries, isNotEmpty);
     expect(LogService.entries.map((e) => e.message).join(), isNot(contains('k3y')));
   });
@@ -283,6 +305,7 @@ void main() {
     };
     final d = downloads();
     final result = await d.download(await d.missing());
-    expect((result.covers, result.left, result.stop), (1, 1, null));
+    expect((result.covers, result.left), (1, 1));
+    expect(result.stops, isEmpty);
   });
 }

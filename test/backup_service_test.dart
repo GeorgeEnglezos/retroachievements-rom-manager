@@ -72,12 +72,12 @@ void main() {
     expect(File(p.join(dst.path, 'prefs.json')).existsSync(), isFalse);
   });
 
-  test('the API key never leaves the machine in a backup', () async {
+  test('no sign-in ever leaves the machine in a backup', () async {
     _seed(src, 'data/systems/a.json', '{}');
     // On the SecretStore fallback path (a Linux box with no secret service)
     // the key really is a pref, so the filter has to hold there too.
     SharedPreferences.setMockInitialValues({
-      PrefKeys.raApiKey: 'SECRET',
+      for (final k in PrefKeys.secrets) k: 'SECRET',
       PrefKeys.raUsername: 'bob',
     });
     await BackupService(baseDir: src).create(zip);
@@ -85,11 +85,14 @@ void main() {
     expect(utf8.decode(File(zip).readAsBytesSync(), allowMalformed: true),
         isNot(contains('SECRET')));
 
-    SharedPreferences.setMockInitialValues({PrefKeys.raApiKey: 'CURRENT'});
+    SharedPreferences.setMockInitialValues(
+        {for (final k in PrefKeys.secrets) k: 'CURRENT'});
     await BackupService(baseDir: dst).restore(zip);
     final prefs = await SharedPreferences.getInstance();
     // Restoring must not wipe the key the user is signed in with either.
-    expect(prefs.getString(PrefKeys.raApiKey), 'CURRENT');
+    for (final k in PrefKeys.secrets) {
+      expect(prefs.getString(k), 'CURRENT');
+    }
     expect(prefs.getString(PrefKeys.raUsername), 'bob');
   });
 
