@@ -66,10 +66,11 @@ You may have to do this again after an update. [Apple's guide](https://support.a
 
 A short setup wizard walks you through it:
 
-1. **Account**: enter your RetroAchievements **username** and **Web API key**, then hit **Verify** (**Get my API key** opens the right RA page)
+1. **Accounts**: enter your RetroAchievements **username** and **Web API key**, then hit **Sign in** (**Get my API key** opens the right RA page). ScreenScraper is optional, for covers. You can also continue without an account: RARM still lists and starts your games, without achievements
 2. **Library**: add the folder that holds your roms, or several on different drives; fix any console it guessed wrong, and untick any folder you don't want scanned and displayed in the app
-3. **Style**: pick a theme, the UI scale, and Cleaning or Kiosk mode
-4. **Scan**: start the first scan (or choose **Later** and scan from the home screen). The app hashes each ROM and matches it against RetroAchievements
+3. **Emulators**: tick the ones RARM found, search a folder, or add one by hand
+4. **Style**: pick a theme, the UI scale, and Cleaning or Kiosk mode
+5. **Scan**: start the first scan (or choose **Later** and scan from the home screen). The app hashes each ROM and matches it against RetroAchievements
 
 <div align="center">
   <img width="100%" alt="The setup wizard: account, ROM folder, style and first scan" src="docs/media/setup.gif" />

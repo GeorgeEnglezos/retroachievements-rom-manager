@@ -97,16 +97,9 @@ class _OfferRow extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  moved != null
-                      ? SettingsStrings.savedPathGone(offer.found.exePath)
-                      : SettingsStrings.foundAt(
-                          _sourceLabel(offer.found.source),
-                          offer.found.exePath,
-                        ),
+                  foundDetail(offer),
                   style: muted,
                 ),
-                if (offer.savedDriveMissing && moved == null)
-                  Text(SettingsStrings.savedDriveMissing, style: muted),
               ],
             ),
           ),
@@ -123,13 +116,23 @@ class _OfferRow extends StatelessWidget {
       ),
     );
   }
-
-  static String? _sourceLabel(EmulatorSource source) => switch (source) {
-        EmulatorSource.shortcut => SettingsStrings.foundInShortcut,
-        EmulatorSource.emuDeck => SettingsStrings.foundInEmuDeck,
-        EmulatorSource.steam => SettingsStrings.foundInSteam,
-        EmulatorSource.flatpak => SettingsStrings.foundInFlatpak,
-        EmulatorSource.appImage => SettingsStrings.foundInAppImage,
-        EmulatorSource.folder => null,
-      };
 }
+
+/// Where [offer] is, and what to know before taking it.
+String foundDetail(EmulatorOffer offer) {
+  final path = offer.found.exePath;
+  if (offer.moved != null) return SettingsStrings.savedPathGone(path);
+  final at = SettingsStrings.foundAt(_sourceLabel(offer.found.source), path);
+  return offer.savedDriveMissing
+      ? '$at\n${SettingsStrings.savedDriveMissing}'
+      : at;
+}
+
+String? _sourceLabel(EmulatorSource source) => switch (source) {
+      EmulatorSource.shortcut => SettingsStrings.foundInShortcut,
+      EmulatorSource.emuDeck => SettingsStrings.foundInEmuDeck,
+      EmulatorSource.steam => SettingsStrings.foundInSteam,
+      EmulatorSource.flatpak => SettingsStrings.foundInFlatpak,
+      EmulatorSource.appImage => SettingsStrings.foundInAppImage,
+      EmulatorSource.folder => null,
+    };

@@ -1,29 +1,34 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../services/log_service.dart';
 import '../services/console_map.dart';
 import '../services/credentials.dart';
+import '../services/emulator_finder.dart';
+import '../services/emulator_store.dart';
 import '../services/library_folders.dart';
 import '../services/pref_keys.dart';
 import '../services/rom_file_lister.dart';
 import '../services/scan_settings.dart';
+import '../services/scraper/artwork_download.dart';
 import '../services/scraper/frontend_import.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import '../widgets/found_artwork_list.dart';
 import '../widgets/app_mode_toggle.dart';
+import '../widgets/found_emulators_list.dart';
 import '../widgets/phone_header.dart';
+import '../widgets/pick_emulator.dart';
+import '../widgets/screenscraper_account.dart';
 import '../widgets/library_folder_list.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/theme_picker.dart';
 import '../widgets/ui_scale_control.dart';
 import '../widgets/ui/ui_button.dart';
+import '../widgets/ui/ui_check_row.dart';
 import '../widgets/ui/ui_dropdown.dart';
 import '../widgets/ui/ui_progress_bar.dart';
 import 'home_screen.dart';
@@ -52,7 +57,7 @@ Future<void> showSetupWizard(
 /// and reachable again from Settings.
 class SetupWizard extends StatefulWidget {
   /// Injectable for tests; defaults to a real RA profile lookup.
-  final CredentialVerifier? verifyCredentials;
+  final CredentialVerifier verifyCredentials;
 
   /// Injectable for tests: opens straight on a given step.
   final int initialStep;
@@ -61,12 +66,20 @@ class SetupWizard extends StatefulWidget {
   final ArtworkFinder findArtwork;
   final Future<void> Function(Iterable<FrontendImport>) storeArtwork;
 
+  /// Injectable for tests; default to this device and the app's own downloads.
+  final Future<List<EmulatorOffer>> Function() findEmulators;
+  final Future<String?> Function(BuildContext) pickFolder;
+  final ArtworkDownloads? downloads;
+
   const SetupWizard({
     super.key,
-    this.verifyCredentials,
+    this.verifyCredentials = verifyWithRa,
     this.initialStep = 0,
     this.findArtwork = findFrontendImports,
     this.storeArtwork = storeImports,
+    this.findEmulators = installedEmulatorOffers,
+    this.pickFolder = pickEmulatorFolder,
+    this.downloads,
   });
 
   @override
@@ -75,29 +88,72 @@ class SetupWizard extends StatefulWidget {
 
 class _SetupWizardState extends State<SetupWizard> {
   late int _step = widget.initialStep;
-  VerifiedCredentials? _verifiedCredentials;
+  late final _downloads = widget.downloads ?? ArtworkDownloads.instance;
+  bool _hasAccount = false;
   bool _finishing = false;
+
+  /// What is ticked on the emulators step. Continue adds them.
+  List<EmulatorOffer> _emulators = const [];
+  bool _adding = false;
 
   static final _lastStep = _stepNames.length - 1;
 
-  CredentialVerifier get _verify => widget.verifyCredentials ?? verifyWithRa;
+  @override
+  void initState() {
+    super.initState();
+    raAvatarListenable.addListener(_loadAccount); // signing in or out
+    _loadAccount();
+  }
 
-  // Step 1 (credentials) must verify before the user can move on; a wrong key
-  // is the one setup mistake that fails silently everywhere else. Step 2 needs
-  // a folder; there is nothing to scan without one.
+  @override
+  void dispose() {
+    raAvatarListenable.removeListener(_loadAccount);
+    super.dispose();
+  }
+
+  Future<void> _loadAccount() async {
+    final saved = await savedCredentials();
+    if (mounted) setState(() => _hasAccount = saved != null);
+  }
+
+  // The library needs a folder; there is nothing to scan without one.
   bool get _canContinue => switch (_step) {
-    1 => _verifiedCredentials != null,
     2 => libraryFoldersListenable.value.isNotEmpty,
-    _ => _step < _lastStep,
+    _ => !_adding,
   };
 
-  void _next() {
-    if (_step < _lastStep) setState(() => _step++);
+  bool get _withoutAccount => _step == 1 && !_hasAccount;
+
+  String get _continueLabel => _withoutAccount
+      ? WizardStrings.continueWithoutAccount
+      : _step == 3 && _emulators.isNotEmpty
+      ? WizardStrings.addAndContinue(_emulators.length)
+      : WizardStrings.continueButton;
+
+  Future<void> _next() async {
+    if (_step >= _lastStep || _adding) return;
+    if (_step == 3) {
+      setState(() => _adding = true);
+      // One at a time: the store rewrites its whole list on every change.
+      for (final offer in _emulators) {
+        await offer.accept();
+      }
+      // Settings would otherwise add the ones left out here by itself.
+      if (Platform.isAndroid) await EmulatorStore.takeAndroidSweep();
+      if (!mounted) return;
+    }
+    _goTo(_step + 1);
   }
 
   void _back() {
-    if (_step > 0) setState(() => _step--);
+    if (_step > 0 && !_adding) _goTo(_step - 1);
   }
+
+  void _goTo(int step) => setState(() {
+    _step = step;
+    _emulators = const [];
+    _adding = false;
+  });
 
   // Marks setup handled and closes the modal onto the shell underneath.
   // Whatever earlier steps saved stays saved; skipping abandons the remaining
@@ -114,18 +170,25 @@ class _SetupWizardState extends State<SetupWizard> {
 
   Widget _stepBody() => switch (_step) {
     0 => const _WelcomeStep(),
-    1 => _CredentialsStep(
-      verify: _verify,
-      verified: _verifiedCredentials,
-      onVerifiedChanged: (v) => setState(() => _verifiedCredentials = v),
+    1 => _AccountsStep(
+      verify: widget.verifyCredentials,
+      downloads: _downloads,
     ),
     2 => _FolderStep(
       findArtwork: widget.findArtwork,
       storeArtwork: widget.storeArtwork,
       onFoldersChanged: () => setState(() {}),
     ),
-    3 => const _StyleStep(),
-    _ => const _FirstScanStep(),
+    3 => _EmulatorsStep(
+      find: widget.findEmulators,
+      pickFolder: widget.pickFolder,
+      onTicked: (ticked) => setState(() => _emulators = ticked),
+    ),
+    4 => const _StyleStep(),
+    _ => _FirstScanStep(
+      hasAccount: _hasAccount,
+      canDownload: _downloads.hasSite,
+    ),
   };
 
   // Only the current step: a PageView needs a fixed height, which stretched
@@ -232,9 +295,9 @@ class _SetupWizardState extends State<SetupWizard> {
                   Expanded(
                     child: _step < _lastStep
                         ? button(
-                            WizardStrings.continueButton,
+                            _continueLabel,
                             _canContinue ? _next : null,
-                            primary: true,
+                            primary: !_withoutAccount,
                           )
                         : button(
                             WizardStrings.startScanButton,
@@ -327,7 +390,10 @@ class _SetupWizardState extends State<SetupWizard> {
                   const Spacer(),
                   if (_step < _lastStep)
                     UiButton(
-                      label: WizardStrings.continueButton,
+                      label: _continueLabel,
+                      variant: _withoutAccount
+                          ? UiButtonVariant.secondary
+                          : UiButtonVariant.primary,
                       onPressed: _canContinue ? _next : null,
                     )
                   else ...[
@@ -355,14 +421,15 @@ class _SetupWizardState extends State<SetupWizard> {
 /// Labels for [_StepBar], one per page, in order.
 const _stepNames = [
   WizardStrings.stepWelcome,
-  WizardStrings.stepAccount,
+  WizardStrings.stepAccounts,
   WizardStrings.stepLibrary,
+  WizardStrings.stepEmulators,
   WizardStrings.stepStyle,
   WizardStrings.scan,
 ];
 
 /// The segmented step bar: one block per step, done and current ones filled,
-/// "Step N of 5" at the right, and the step names under the blocks, done ones
+/// "Step N of 6" at the right, and the step names under the blocks, done ones
 /// with a check and the current one bold. A phone has no room for every name,
 /// so it says the current one and the next.
 class WizardStepBar extends StatelessWidget {
@@ -531,31 +598,6 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// The bold 13px label over a field.
-class _FieldLabel extends StatelessWidget {
-  final String text;
-  final Widget child;
-  const _FieldLabel(this.text, {required this.child});
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          text,
-          style: context.ui.body.copyWith(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 6),
-        child,
-      ],
-    ),
-  );
-}
-
 class _WelcomeStep extends StatelessWidget {
   const _WelcomeStep();
 
@@ -662,247 +704,230 @@ class _StyleStep extends StatelessWidget {
   }
 }
 
-/// A username/key pair that passed the live check, plus the avatar path RA
-/// returned for it.
-typedef VerifiedCredentials = ({
-  String username,
-  String apiKey,
-  String avatarPath,
-});
-
-class _CredentialsStep extends StatefulWidget {
-  /// The pair that last passed. Owned by the wizard, not this step: the
-  /// wizard discards this step's state when another step shows, so
-  /// step-local verification would silently come back as "still verified".
-  final VerifiedCredentials? verified;
-
-  /// Fires with the new pair on success, and with null once the typed text
-  /// stops matching [verified].
-  final ValueChanged<VerifiedCredentials?> onVerifiedChanged;
+/// Both accounts, as in Settings. Neither is needed to go on.
+class _AccountsStep extends StatelessWidget {
   final CredentialVerifier verify;
+  final ArtworkDownloads downloads;
 
-  const _CredentialsStep({
-    required this.verified,
-    required this.onVerifiedChanged,
-    required this.verify,
+  const _AccountsStep({required this.verify, required this.downloads});
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _StepTitle(WizardStrings.accountsTitle),
+        const _Para(WizardStrings.accountsBody),
+        const SizedBox(height: 8),
+        RaAccount(verify: verify),
+        ScreenScraperAccount(site: downloads.screenScraper),
+      ],
+    ),
+  );
+}
+
+/// The emulators on this device, ticked and ready for Continue to add. The
+/// first copy of each kind starts ticked; the rest are there to choose.
+class _EmulatorsStep extends StatefulWidget {
+  final Future<List<EmulatorOffer>> Function() find;
+  final Future<String?> Function(BuildContext) pickFolder;
+  final ValueChanged<List<EmulatorOffer>> onTicked;
+
+  const _EmulatorsStep({
+    required this.find,
+    required this.pickFolder,
+    required this.onTicked,
   });
 
   @override
-  State<_CredentialsStep> createState() => _CredentialsStepState();
+  State<_EmulatorsStep> createState() => _EmulatorsStepState();
 }
 
-class _CredentialsStepState extends State<_CredentialsStep> {
-  final _usernameCtrl = TextEditingController();
-  final _apiKeyCtrl = TextEditingController();
+class _EmulatorsStepState extends State<_EmulatorsStep> {
+  List<Emulator> _added = const [];
+  List<EmulatorOffer> _offers = const [];
+  final _ticked = <EmulatorOffer>{};
+  bool _searching = false;
 
-  bool _busy = false;
-  String? _error;
-
-  // Verification is derived from the text, never stored here; that is what
-  // makes it survive this step being rebuilt.
-  bool get _matchesVerified {
-    final v = widget.verified;
-    return v != null &&
-        _usernameCtrl.text.trim() == v.username &&
-        _apiKeyCtrl.text.trim() == v.apiKey;
-  }
+  /// What a search that turned up nothing new has to say.
+  String? _nothing;
 
   @override
   void initState() {
     super.initState();
-    // Restore the verified pair *before* listening: filling the fields one at
-    // a time looks like a mismatch in between, and reporting that would call
-    // setState on the wizard mid-build.
-    final verified = widget.verified;
-    if (verified != null) {
-      _usernameCtrl.text = verified.username;
-      _apiKeyCtrl.text = verified.apiKey;
-    }
-    _usernameCtrl.addListener(_onEdited);
-    _apiKeyCtrl.addListener(_onEdited);
-    if (verified == null) _prefillFromSaved();
+    _start();
   }
 
-  // Editing either field after a successful check means the confirmation on
-  // screen no longer describes what is typed, so drop back to unverified.
-  void _onEdited() {
-    if (widget.verified == null) return;
-    if (_matchesVerified) return;
-    widget.onVerifiedChanged(null);
-  }
-
-  // First visit only: show whatever Settings already had saved. Nothing is
-  // treated as verified until the live check passes.
-  Future<void> _prefillFromSaved() async {
-    final creds = await savedCredentials();
-    if (creds == null || !mounted) return;
-    setState(() {
-      _usernameCtrl.text = creds.$1;
-      _apiKeyCtrl.text = creds.$2;
-    });
-  }
-
-  @override
-  void dispose() {
-    _usernameCtrl.removeListener(_onEdited);
-    _apiKeyCtrl.removeListener(_onEdited);
-    _usernameCtrl.dispose();
-    _apiKeyCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _openKeyPage() async {
-    // externalApplication: the key lives behind the user's RA login, which is
-    // in their browser, not an in-app webview.
-    var opened = false;
-    try {
-      opened = await launchUrl(
-        Uri.parse(kRaApiKeyUrl),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      opened = false; // no handler registered for http on this desktop
-    }
-    if (opened || !mounted) return;
-    // Only surface the address when the browser didn't open; otherwise it is
-    // noise on a step that already has two fields to fill in.
-    await Clipboard.setData(const ClipboardData(text: kRaApiKeyUrl));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(ShellStrings.browserOpenFailed(kRaApiKeyUrl)),
-        duration: const Duration(seconds: 8),
-      ),
+  Future<void> _start() async {
+    await _loadAdded();
+    // No usual places to search on macOS, see [installedEmulatorPlaces].
+    if (!mounted || Platform.isMacOS) return;
+    await _search(
+      widget.find,
+      Platform.isAndroid
+          ? SettingsStrings.noNewEmulatorApps
+          : SettingsStrings.noNewEmulatorsInstalled,
     );
   }
 
-  Future<void> _verify() async {
-    final username = _usernameCtrl.text.trim();
-    final apiKey = _apiKeyCtrl.text.trim();
-    if (username.isEmpty || apiKey.isEmpty) {
-      setState(() => _error = WizardStrings.credentialsMissing);
-      return;
-    }
+  Future<void> _loadAdded() async {
+    final added = await EmulatorStore.emulators();
+    if (mounted) setState(() => _added = added);
+  }
+
+  Future<void> _search(
+    Future<List<EmulatorOffer>> Function() find,
+    String nothing,
+  ) async {
     setState(() {
-      _busy = true;
-      _error = null;
+      _searching = true;
+      _nothing = null;
     });
+    var found = const <EmulatorOffer>[];
     try {
-      final path = await widget.verify(username, apiKey);
-      await saveAccount(username, apiKey, path);
-      raAvatarListenable.value++; // Settings and the update button show it.
-      if (!mounted) return;
-      setState(() => _busy = false);
-      widget.onVerifiedChanged((
-        username: username,
-        apiKey: apiKey,
-        avatarPath: path,
-      ));
-    } catch (_) {
-      if (!mounted) return;
-      // Nothing is saved on failure, so a bad key can't silently break every
-      // later fetch.
-      setState(() {
-        _busy = false;
-        _error = WizardStrings.credentialsRejected;
-      });
+      found = await find();
+    } catch (e) {
+      LogService.error('SetupWizard/findEmulators', 'search failed', err: e);
     }
+    if (!mounted) return;
+    final listed = {for (final o in _offers) o.found.exePath};
+    final fresh = [
+      for (final o in found)
+        if (!listed.contains(o.found.exePath)) o,
+    ];
+    // One of a kind is enough to start with, and a moved one gets one new home.
+    final have = {
+      for (final e in _added) e.kindId,
+      for (final o in _ticked) o.moved?.id ?? o.found.kindId,
+    };
+    setState(() {
+      _searching = false;
+      _nothing = fresh.isEmpty ? nothing : null;
+      _offers = [..._offers, ...fresh];
+      _ticked.addAll([
+        for (final o in fresh)
+          if (have.add(o.moved?.id ?? o.found.kindId)) o,
+      ]);
+    });
+    _report();
+  }
+
+  void _report() => widget.onTicked([
+    for (final o in _offers)
+      if (_ticked.contains(o)) o,
+  ]);
+
+  Future<void> _searchFolder() async {
+    final folder = await widget.pickFolder(context);
+    if (folder == null || !mounted) return;
+    await _search(
+      () async => offersFor(
+        await findEmulators(Directory(folder)),
+        await EmulatorStore.emulators(),
+      ),
+      SettingsStrings.noNewEmulatorsInFolder,
+    );
+  }
+
+  Future<void> _addByHand() async {
+    final emulator = await pickNewEmulator(context);
+    if (emulator == null) return;
+    await EmulatorStore.addEmulator(emulator);
+    await _loadAdded();
+    if (!mounted) return;
+    setState(() {
+      _nothing = null;
+      _offers = [
+        for (final o in _offers)
+          if (o.found.exePath != emulator.exePath) o,
+      ];
+    });
+    _report();
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final phone = !context.hasSideMenuLayout;
-    final getKey = UiButton(
-      icon: Icons.open_in_new,
-      label: WizardStrings.getApiKeyButton,
-      variant: UiButtonVariant.secondary,
-      onPressed: _openKeyPage,
+    final bold = ui.body.copyWith(fontWeight: FontWeight.w600);
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 6),
+      child: Text(text, style: bold),
     );
-    final username = _FieldLabel(
-      WizardStrings.usernameLabel,
-      child: UiFocusZoom(
-        child: TextField(
-          key: const Key('setup-username'),
-          controller: _usernameCtrl,
-        ),
+    Widget line(Widget child) => Container(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
       ),
-    );
-    final apiKey = _FieldLabel(
-      WizardStrings.apiKeyLabel,
-      child: UiFocusZoom(
-        child: TextField(
-          key: const Key('setup-apikey'),
-          controller: _apiKeyCtrl,
-          obscureText: true,
-        ),
-      ),
+      child: child,
     );
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _StepTitle(WizardStrings.accountTitle),
-          const _Para(WizardStrings.accountBody),
-          const SizedBox(height: 4),
-          if (phone) ...[
-            getKey,
+          const _StepTitle(WizardStrings.emulatorsTitle),
+          const _Para(WizardStrings.emulatorsBody),
+          if (_offers.isNotEmpty) ...[
+            heading(WizardStrings.emulatorsFound),
+            const _Note(WizardStrings.emulatorsTick),
             const SizedBox(height: 8),
-            const _Note(WizardStrings.getApiKeyNote),
-          ] else
-            Row(
-              children: [
-                getKey,
-                const SizedBox(width: 14),
-                const Expanded(child: _Note(WizardStrings.getApiKeyNote)),
-              ],
-            ),
-          const SizedBox(height: 24),
-          if (phone) ...[
-            username,
-            const SizedBox(height: 14),
-            apiKey,
-          ] else
-            Row(
-              children: [
-                Expanded(child: username),
-                const SizedBox(width: 14),
-                Expanded(child: apiKey),
-              ],
-            ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              UiButton(
-                label: _busy
-                    ? WizardStrings.checkingButton
-                    : WizardStrings.verifyButton,
-                variant: UiButtonVariant.secondary,
-                onPressed: _busy ? null : _verify,
-              ),
-              const SizedBox(width: 16),
-              if (_error != null)
-                Expanded(
-                  child: Text(
-                    _error!,
-                    style: ui.body.copyWith(
-                      color: ui.danger,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else if (_matchesVerified) ...[
-                Icon(Icons.check, size: 16, color: ui.text),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    WizardStrings.signedInAs(widget.verified!.username),
-                    style: ui.body.copyWith(fontWeight: FontWeight.w600),
-                  ),
+            for (final o in _offers)
+              line(
+                UiCheckRow(
+                  value: _ticked.contains(o),
+                  title: o.moved?.name ?? o.name,
+                  titleStyle: bold,
+                  subtitle: foundDetail(o),
+                  onChanged: (on) {
+                    setState(() => on ? _ticked.add(o) : _ticked.remove(o));
+                    _report();
+                  },
                 ),
-              ],
+              ),
+          ],
+          if (_searching || _nothing != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _searching ? WizardStrings.emulatorsSearching : _nothing!,
+                style: ui.body.copyWith(color: ui.muted),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (!Platform.isAndroid)
+                UiButton(
+                  icon: Icons.folder_outlined,
+                  label: SettingsStrings.scanEmulatorFolder,
+                  tooltip: SettingsStrings.scanEmulatorFolderHelp,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: _searching ? null : _searchFolder,
+                ),
+              UiButton(
+                icon: Icons.add,
+                label: Platform.isAndroid
+                    ? SettingsStrings.addEmulatorApp
+                    : SettingsStrings.addEmulatorExe,
+                tooltip: Platform.isAndroid
+                    ? null
+                    : SettingsStrings.addEmulatorExeHelp,
+                variant: UiButtonVariant.secondary,
+                onPressed: _searching ? null : _addByHand,
+              ),
             ],
           ),
+          if (_added.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            heading(WizardStrings.emulatorsAdded),
+            Text(
+              [for (final e in _added) e.name].join(CommonStrings.listSep),
+              style: ui.body,
+            ),
+          ],
+          const SizedBox(height: 16),
+          const _Note(WizardStrings.emulatorsNote),
         ],
       ),
     );
@@ -1400,7 +1425,12 @@ class _FolderStepState extends State<_FolderStep> {
 }
 
 class _FirstScanStep extends StatelessWidget {
-  const _FirstScanStep();
+  final bool hasAccount;
+
+  /// Whether RARM has a site to look covers up on.
+  final bool canDownload;
+
+  const _FirstScanStep({required this.hasAccount, required this.canDownload});
 
   @override
   Widget build(BuildContext context) {
@@ -1409,12 +1439,19 @@ class _FirstScanStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _StepTitle(WizardStrings.readyTitle),
-          _Para(WizardStrings.readyBody(libraryFoldersListenable.value)),
+          _Para(
+            hasAccount
+                ? WizardStrings.readyBody(libraryFoldersListenable.value)
+                : WizardStrings.readyWithoutAccount(
+                    libraryFoldersListenable.value,
+                  ),
+          ),
           _Para(
             context.hasSideMenuLayout
                 ? WizardStrings.readyDuration
                 : WizardStrings.readyDurationPhone,
           ),
+          if (canDownload) const _Para(WizardStrings.readyCovers),
         ],
       ),
     );

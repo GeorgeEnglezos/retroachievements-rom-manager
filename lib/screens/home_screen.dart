@@ -336,6 +336,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     await _scanAllSystems(
       plan: const FetchPlan(scope: FetchScope.all, match: true, progress: true),
+      listWithoutAccount: true,
     );
   }
 
@@ -760,7 +761,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _notify(LibraryStrings.removedMissing(removed));
   }
 
-  Future<void> _scanAllSystems({FetchPlan? plan}) async {
+  /// With [listWithoutAccount], someone who isn't signed in still gets every
+  /// game listed, only without achievements.
+  Future<void> _scanAllSystems({
+    FetchPlan? plan,
+    bool listWithoutAccount = false,
+  }) async {
     // A stale snackbar action (its onPressed was built before the run started)
     // or the folder view's FAB could otherwise start a second run over the same
     // folders; both would write the same SystemData and one would lose.
@@ -805,8 +811,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // Credentials only needed when we hit the network.
     (String, String)? credentials;
     if (plan.match || plan.progress || plan.refreshLists) {
-      credentials = await requireCredentials(context);
-      if (credentials == null) return;
+      credentials = listWithoutAccount
+          ? await savedCredentials()
+          : await requireCredentials(context);
+      if (credentials == null && !listWithoutAccount) return;
+      if (!mounted) return;
     }
 
     // Re-pull game/hash lists first so a match step in this run sees them.
@@ -900,7 +909,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // it: an early return or a throw would otherwise leave it up for the rest
     // of the session, with a Cancel button wired to a dead sweep.
     try {
-      final total = await _sweepTotal(targets, plan, onlyUnfetched);
+      // Nothing is looked up without an account, so there is nothing to count.
+      final total = service == null
+          ? 0
+          : await _sweepTotal(targets, plan, onlyUnfetched);
       if (!mounted) return;
       setState(() => _scanAllTotal = total);
       run.addTotal(total);
@@ -994,7 +1006,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
       }
-      if (skipped.isNotEmpty) {
+      if (service == null && listWithoutAccount) {
+        _notify(LibraryStrings.listedWithoutAccount, seconds: 8);
+      } else if (skipped.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(LibraryStrings.skippedSystems(skipped)),
@@ -1057,10 +1071,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _notify(String message) {
+  void _notify(String message, {int seconds = 2}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
+      SnackBar(content: Text(message), duration: Duration(seconds: seconds)),
     );
   }
 

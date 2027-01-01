@@ -9,6 +9,10 @@ import 'package:rarm/screens/home_screen.dart';
 import 'package:rarm/screens/setup_wizard.dart';
 import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/credentials.dart';
+import 'package:rarm/services/emulator_finder.dart';
+import 'package:rarm/services/emulator_store.dart';
+import 'package:rarm/services/ra_service.dart';
+import 'package:rarm/services/scraper/artwork_download.dart';
 import 'package:rarm/services/pref_keys.dart';
 import 'package:rarm/services/secret_store.dart';
 import 'package:rarm/models/scraped_game.dart';
@@ -19,8 +23,13 @@ import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
+import 'package:rarm/widgets/ui/ui_check_row.dart';
 import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_screenscraper.dart';
+
+Future<List<EmulatorOffer>> _noEmulators() async => const [];
 
 void main() {
   setUp(() {
@@ -33,7 +42,7 @@ void main() {
   // a live route it pops back to when finished.
   Future<void> open(
     WidgetTester tester, [
-    SetupWizard wizard = const SetupWizard(),
+    SetupWizard wizard = const SetupWizard(findEmulators: _noEmulators),
   ]) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -93,6 +102,12 @@ void main() {
     expect(find.text('Username'), findsOneWidget);
   });
 
+  testWidgets('the library step needs a folder', (tester) async {
+    await open(tester, const SetupWizard(initialStep: 2));
+    await tester.pumpAndSettle();
+    expect(continueEnabled(tester), isFalse);
+  });
+
   testWidgets('back returns to the previous step', (tester) async {
     await open(tester);
     await tester.pump();
@@ -108,151 +123,174 @@ void main() {
     );
   });
 
-  testWidgets('a rejected key blocks the step and saves nothing', (
-    tester,
-  ) async {
+  Finder button(String label) => find.widgetWithText(UiButton, label);
+
+  Future<void> signIn(WidgetTester tester, String key) async {
+    await tester.enterText(find.byType(TextField).first, 'player');
+    await tester.enterText(find.byType(TextField).last, key);
+    await tester.pump();
+    await tester.tap(find.text(ArtworkStrings.signIn));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the accounts step goes on with an account and without one',
+      (tester) async {
     desktop(tester);
     await open(
       tester,
       SetupWizard(
-        verifyCredentials: (u, k) async => throw Exception('HTTP 401'),
+        initialStep: 1,
+        verifyCredentials: (u, k) async => k == 'good'
+            ? '/UserPic/Player.png'
+            : throw const RaHttpException(401),
       ),
     );
-    await tester.pump();
-    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('setup-username')), 'player');
-    await tester.enterText(find.byKey(const Key('setup-apikey')), 'wrong');
-    await tester.tap(find.text('Verify'));
-    await tester.pumpAndSettle();
+    await signIn(tester, 'wrong');
+    expect(find.text(WizardStrings.credentialsRejected), findsOneWidget);
+    expect(await savedCredentials(), isNull);
+    expect(button('Continue'), findsNothing);
+    expect(button(WizardStrings.continueWithoutAccount), findsOneWidget);
 
-    expect(find.textContaining("Couldn't sign in"), findsOneWidget);
-    expect(continueEnabled(tester), isFalse);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(PrefKeys.raUsername), isNull);
-    expect(await readApiKey(), '');
+    await signIn(tester, 'good');
+    expect(await savedCredentials(), ('player', 'good'));
+    expect(button(WizardStrings.continueWithoutAccount), findsNothing);
+    expect(button('Continue'), findsOneWidget);
+
+    await tester.tap(find.text(ArtworkStrings.signOut));
+    await tester.pumpAndSettle();
+    await tester.tap(button(WizardStrings.continueWithoutAccount));
+    await tester.pumpAndSettle();
+    expect(find.text('Your library'), findsOneWidget);
   });
 
-  testWidgets('a verified key saves username, key and avatar path', (
-    tester,
-  ) async {
+  testWidgets('ScreenScraper can be signed in to during setup', (tester) async {
     desktop(tester);
+    final site = FakeScreenScraper();
     await open(
       tester,
-      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+      SetupWizard(
+        initialStep: 1,
+        downloads: ArtworkDownloads(screenScraper: site),
+      ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text(ArtworkStrings.optional), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(2), 'player');
+    await tester.enterText(find.byType(TextField).at(3), 'secret');
     await tester.pump();
-    await tester.tap(find.text('Continue'));
+    await tester.tap(find.text(ArtworkStrings.signIn).last);
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('setup-username')), 'player');
-    await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('Verify'));
-    await tester.pumpAndSettle();
-
-    expect(continueEnabled(tester), isTrue);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(PrefKeys.raUsername), 'player');
-    // Checked before readApiKey(), which would migrate a plaintext write away
-    // and hide it. Reading the key back is not enough on its own.
-    expect(
-      prefs.getString(PrefKeys.raApiKey),
-      isNull,
-      reason: 'the key must never touch the plaintext pref on the way in',
-    );
-    expect(await readApiKey(), 'good');
-    // RA's media host is case-sensitive, so the authoritative path is stored
-    // rather than one rebuilt from the typed username.
-    expect(prefs.getString(PrefKeys.raAvatarPath), '/UserPic/Player.png');
+    expect(site.ready, isTrue);
+    // It is for artwork only, so there is still no account for achievements.
+    expect(button(WizardStrings.continueWithoutAccount), findsOneWidget);
   });
 
-  testWidgets('credentials entered before skipping are kept', (tester) async {
-    desktop(tester);
-    await open(
-      tester,
-      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('setup-username')), 'player');
-    await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('Verify'));
-    await tester.pumpAndSettle();
+  group('emulators', () {
+    EmulatorOffer offer(String kind, String path, {Emulator? moved}) =>
+        EmulatorOffer(FoundEmulator(kind, path), path, moved: moved);
+    bool ticked(WidgetTester tester, String title) => tester
+        .widget<UiCheckRow>(find.widgetWithText(UiCheckRow, title).first)
+        .value!;
 
-    await tester.tap(find.text('Skip setup'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    testWidgets('Continue adds the ticked ones, one of each kind to start with',
+        (tester) async {
+      desktop(tester);
+      await open(
+        tester,
+        SetupWizard(
+          initialStep: 3,
+          findEmulators: () async =>
+              [offer('xemu', 'a'), offer('xemu', 'b'), offer('cemu', 'c')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+          [for (final t in 'abc'.split('')) ticked(tester, t)],
+          [true, false, true]);
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(PrefKeys.raUsername), 'player');
-    expect(prefs.getBool(PrefKeys.setupDone), isTrue);
+      await tester.tap(find.text('b').first);
+      await tester.pump();
+      expect(button(WizardStrings.addAndContinue(3)), findsOneWidget);
+      await tester.tap(find.text('a').first);
+      await tester.pump();
+      expect(await EmulatorStore.emulators(), isEmpty);
+
+      await tester.tap(button(WizardStrings.addAndContinue(2)));
+      await tester.pumpAndSettle();
+      expect([for (final e in await EmulatorStore.emulators()) e.exePath],
+          ['b', 'c']);
+      expect(find.text('Pick a style'), findsOneWidget);
+    });
+
+    testWidgets('a moved one takes its new path, a second copy stays unticked',
+        (tester) async {
+      desktop(tester);
+      final gone = Emulator(
+          id: 'kept', name: 'Mine', exePath: 'old', kindId: 'xemu');
+      final here = Emulator(
+          id: 'here', name: 'Cemu', exePath: 'c1', kindId: 'cemu');
+      await EmulatorStore.addEmulator(gone);
+      await EmulatorStore.addEmulator(here);
+      await open(
+        tester,
+        SetupWizard(
+          initialStep: 3,
+          findEmulators: () async =>
+              [offer('xemu', 'new', moved: gone), offer('cemu', 'c2')],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(WizardStrings.emulatorsAdded), findsOneWidget);
+      expect(ticked(tester, 'Mine'), isTrue);
+      expect(ticked(tester, 'c2'), isFalse);
+      await tester.tap(button(WizardStrings.addAndContinue(1)));
+      await tester.pumpAndSettle();
+      expect(
+          {for (final e in await EmulatorStore.emulators()) e.id: e.exePath},
+          {'kept': 'new', 'here': 'c1'});
+    });
+
+    testWidgets('finding none, or a search that fails, does not stop setup',
+        (tester) async {
+      desktop(tester);
+      await open(
+        tester,
+        SetupWizard(
+            initialStep: 3, findEmulators: () async => throw Exception('no')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+          find.text(SettingsStrings.noNewEmulatorsInstalled), findsOneWidget);
+      await tester.tap(button('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pick a style'), findsOneWidget);
+    });
   });
 
-  testWidgets('editing a field after verifying locks Continue again', (
-    tester,
-  ) async {
-    desktop(tester);
+  testWidgets('the last step says what a scan does without an account',
+      (tester) async {
     await open(
       tester,
-      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
+      SetupWizard(
+        initialStep: 5,
+        downloads: ArtworkDownloads(
+            screenScraper: FakeScreenScraper(user: 'player')),
+      ),
     );
-    await tester.pump();
-    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('setup-username')), 'player');
-    await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('Verify'));
-    await tester.pumpAndSettle();
-    expect(continueEnabled(tester), isTrue);
-
-    // Typing over a verified name must not carry the old confirmation
-    // forward, otherwise the screen says "Signed in as <whatever is typed>"
-    // and Continue stays unlocked for a pair that was never checked.
-    await tester.enterText(find.byKey(const Key('setup-username')), 'typo');
-    await tester.pumpAndSettle();
-
-    expect(continueEnabled(tester), isFalse);
-    expect(find.textContaining('Signed in as'), findsNothing);
+    expect(find.text(WizardStrings.readyWithoutAccount(const [])),
+        findsOneWidget);
+    expect(find.text(WizardStrings.readyCovers), findsOneWidget);
   });
 
-  testWidgets('the re-lock survives leaving and returning to the step', (
-    tester,
-  ) async {
-    desktop(tester);
-    await open(
-      tester,
-      SetupWizard(verifyCredentials: (u, k) async => '/UserPic/Player.png'),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Continue'));
+  testWidgets('the last step speaks of achievements with an account',
+      (tester) async {
+    await saveAccount('player', 'good', '/UserPic/Player.png');
+    await open(tester, const SetupWizard(initialStep: 5));
     await tester.pumpAndSettle();
-
-    await tester.enterText(find.byKey(const Key('setup-username')), 'player');
-    await tester.enterText(find.byKey(const Key('setup-apikey')), 'good');
-    await tester.tap(find.text('Verify'));
-    await tester.pumpAndSettle();
-
-    // Dropping focus lets the PageView discard the step's state, so anything
-    // the step remembered about being verified is gone on the way back.
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
-
-    // Still verified: the text matches the pair that passed.
-    expect(continueEnabled(tester), isTrue);
-    expect(find.textContaining('Signed in as player'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('setup-username')), 'typo');
-    await tester.pumpAndSettle();
-
-    expect(continueEnabled(tester), isFalse);
-    expect(find.textContaining('Signed in as'), findsNothing);
+    expect(find.text(WizardStrings.readyBody(const [])), findsOneWidget);
   });
 
   testWidgets('correcting a console mapping persists an override', (
@@ -453,7 +491,7 @@ void main() {
     firstScanRequest.value = false;
     addTearDown(() => firstScanRequest.value = false);
 
-    await open(tester, const SetupWizard(initialStep: 4));
+    await open(tester, const SetupWizard(initialStep: 5));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Start scan'));
@@ -468,7 +506,7 @@ void main() {
     firstScanRequest.value = false;
     addTearDown(() => firstScanRequest.value = false);
 
-    await open(tester, const SetupWizard(initialStep: 4));
+    await open(tester, const SetupWizard(initialStep: 5));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Later'));
@@ -485,7 +523,7 @@ void main() {
   ) async {
     addTearDown(() => firstScanRequest.value = false);
 
-    await open(tester, const SetupWizard(initialStep: 4));
+    await open(tester, const SetupWizard(initialStep: 5));
     await tester.pumpAndSettle();
     expect(find.text('Ready for the first scan'), findsOneWidget);
 
@@ -503,14 +541,14 @@ void main() {
     await open(tester, const SetupWizard(initialStep: 2));
     await tester.pumpAndSettle();
 
-    expect(find.text('Step 3 of 5'), findsOneWidget);
+    expect(find.text('Step 3 of 6'), findsOneWidget);
     final bar = find.byType(WizardStepBar);
     expect(find.descendant(of: bar, matching: find.byIcon(Icons.check)),
         findsNWidgets(2));
     expect(
         tester.widget<UiProgressBar>(
             find.descendant(of: bar, matching: find.byType(UiProgressBar))).value,
-        3 / 5);
+        3 / 6);
     final current = tester.widget<Text>(
         find.descendant(of: bar, matching: find.text('Library')));
     expect(current.style?.fontWeight, FontWeight.w700);
@@ -525,7 +563,7 @@ void main() {
   testWidgets('picking Kiosk on the style step saves the mode', (tester) async {
     addTearDown(() => appModeListenable.value = AppMode.cleaning);
 
-    await open(tester, const SetupWizard(initialStep: 3));
+    await open(tester, const SetupWizard(initialStep: 4));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Kiosk'));
@@ -537,7 +575,7 @@ void main() {
   testWidgets('the scan step swaps Continue for the scan choices', (
     tester,
   ) async {
-    await open(tester, const SetupWizard(initialStep: 4));
+    await open(tester, const SetupWizard(initialStep: 5));
     await tester.pumpAndSettle();
 
     // One set of actions, in the footer: no dead Continue beside them.
@@ -573,7 +611,7 @@ void main() {
     await open(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Step 1 of 5, next: Account'), findsOneWidget);
+    expect(find.text('Step 1 of 6, next: Accounts'), findsOneWidget);
     expect(find.text('Style'), findsNothing);
     final go = tester.getRect(find.widgetWithText(UiButton, 'Continue'));
     expect((go.left, go.right, go.bottom), (16, 344, 784));
@@ -582,12 +620,23 @@ void main() {
 
   // Every step on a small phone, upright and on its side, with no overflow.
   for (final size in const [Size(360, 640), Size(800, 360)]) {
-    for (var step = 0; step < 5; step++) {
+    for (var step = 0; step < 6; step++) {
       testWidgets('step $step fits ${size.width.toInt()} wide', (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        await open(tester, SetupWizard(initialStep: step));
+        await open(
+          tester,
+          SetupWizard(
+            initialStep: step,
+            downloads: ArtworkDownloads(screenScraper: FakeScreenScraper()),
+            findEmulators: () async => [
+              for (final kind in ['xemu', 'cemu'])
+                EmulatorOffer(
+                    FoundEmulator(kind, '/a/long/way/down/to/the/$kind'), kind),
+            ],
+          ),
+        );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       });

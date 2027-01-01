@@ -50,6 +50,20 @@ Future<List<FoundEmulator>> findInstalledEmulators() async => searchPlaces(
     await installedEmulatorPlaces(),
     timeLimit: const Duration(seconds: 5));
 
+/// What of this device's emulators is worth offering: apps on Android,
+/// programs in the usual places elsewhere.
+Future<List<EmulatorOffer>> installedEmulatorOffers() async {
+  final existing = await EmulatorStore.emulators();
+  if (!Platform.isAndroid) {
+    return offersFor(await findInstalledEmulators(), existing);
+  }
+  return [
+    for (final app in emulatorsFromApps(await AndroidEmulators.installedApps(),
+        existing: existing))
+      EmulatorOffer(FoundEmulator(app.kindId, app.exePath), app.name),
+  ];
+}
+
 /// Every emulator anywhere under [root], for portable installs.
 Future<List<FoundEmulator>> findEmulators(Directory root) =>
     searchPlaces([EmulatorPlace(root.path, depth: null)]);

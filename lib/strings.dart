@@ -111,11 +111,14 @@ abstract final class WizardStrings {
   static const skipSetup = 'Skip setup';
   static const backButton = 'Back';
   static const continueButton = 'Continue';
+  static const continueWithoutAccount = 'Continue without an account';
+  static String addAndContinue(int n) => 'Add $n and continue';
   static const laterButton = 'Later';
   static const startScanButton = 'Start scan';
   static const stepWelcome = 'Welcome';
-  static const stepAccount = 'Account';
+  static const stepAccounts = 'Accounts';
   static const stepLibrary = 'Library';
+  static const stepEmulators = 'Emulators';
   static const stepStyle = 'Style';
   static const scan = 'Scan';
   static String stepOf(int step, int total) => 'Step $step of $total';
@@ -131,8 +134,8 @@ abstract final class WizardStrings {
       'RetroAchievements. It shows which games you are close to mastering and '
       'which ones you could delete.';
   static const welcomeSetupCovers =
-      'Setup takes about two minutes. You add your account and library folder, '
-      'pick a look and run the first scan.';
+      'Setup takes about two minutes. You sign in, add your library folder and '
+      'emulators, pick a look and run the first scan.';
   static const welcomeRestoreHint =
       'Moving from another device? Restore a backup instead.';
   static const restoreFromBackupButton = 'Restore from backup';
@@ -147,22 +150,26 @@ abstract final class WizardStrings {
   static const uiScaleNote = 'You can change all of this later in Settings.';
 
   // -- Credentials step
-  static const credentialsMissing =
-      'Enter both your username and your Web API key.';
   static const credentialsRejected =
       "Couldn't sign in. Check the username and key.";
-  static const accountTitle = 'Your RetroAchievements account';
-  static const accountBody =
-      'RARM reads your progress with your username and your Web API key. '
-      'The key stays on this device.';
+  static const accountsTitle = 'Your accounts';
+  static const accountsBody =
+      'RetroAchievements has the achievements and your progress. Without an '
+      'account, RARM still lists and starts your games.';
   static const getApiKeyButton = 'Get my API key';
-  static const getApiKeyNote =
-      'Opens your RetroAchievements settings page, where the key is listed.';
-  static const usernameLabel = 'Username';
   static const apiKeyLabel = 'Web API key';
-  static const checkingButton = 'Checking…';
-  static const verifyButton = 'Verify';
-  static String signedInAs(String username) => 'Signed in as $username.';
+
+  // -- Emulators step
+  static const emulatorsTitle = 'Your emulators';
+  static const emulatorsBody =
+      'RARM starts each game in an emulator and picks a fitting one for each '
+      'system.';
+  static const emulatorsTick = 'Continue adds the ticked ones.';
+  static const emulatorsAdded = 'Already added';
+  static const emulatorsFound = 'Found on this device';
+  static const emulatorsSearching = 'Looking for emulators…';
+  static const emulatorsNote =
+      'You can add more later in Settings, under Systems.';
 
   // -- Folder step
   static const autoDetect = 'Auto-detect';
@@ -187,6 +194,14 @@ abstract final class WizardStrings {
       '${folders.length == 1 ? folders.single : 'your library folders'}, works out '
       'which game it is and looks it up on RetroAchievements. On a large '
       'library this can take a while.';
+  static String readyWithoutAccount(List<String> folders) =>
+      'RARM now lists every game in '
+      '${folders.length == 1 ? folders.single : 'your library folders'}. To see '
+      'achievements, sign in to RetroAchievements in Settings and update your '
+      'library.';
+  static const readyCovers =
+      'If games are missing covers, RARM then asks whether to look for them '
+      'online.';
   static const readyDuration =
       'You can keep using the app while it runs. Progress shows in the side '
       'menu, where you can cancel at any time.';
@@ -401,6 +416,9 @@ abstract final class LibraryStrings {
       'system${skipped.length == 1 ? '' : 's'}: '
       '${skipped.take(3).join(', ')}'
       '${skipped.length > 3 ? '…' : ''}';
+  static const listedWithoutAccount =
+      'Your games are listed. Sign in to RetroAchievements in Settings to see '
+      'their achievements.';
   static String setUpdates(int n, String sample) =>
       '$n game${n == 1 ? '' : 's'} got new achievements: '
       '$sample${n > 3 ? '…' : ''}';

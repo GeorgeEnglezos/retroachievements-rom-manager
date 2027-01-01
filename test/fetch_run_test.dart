@@ -129,6 +129,29 @@ void main() {
     expect(reloaded.games.where((g) => g.matched), hasLength(2));
   });
 
+  test('without an account the games are listed, and matched once there is one',
+      () async {
+    rom('one.md');
+    Future<FolderRunResult> scan({_FakeRa? service}) => runFolderFetch(
+          folderPath: romDir.path,
+          plan: const FetchPlan(
+              scope: FetchScope.all, match: true, progress: true),
+          extensions: const {'md'},
+          library: library,
+          run: ScanRun()..start(),
+          raCache: RaCache(baseDir: cacheDir),
+          detailCache: {},
+          service: service,
+          consoleId: 1,
+          hash: (path) async => 'md5',
+          lookupGameId: service == null ? null : (md5) async => 7,
+        );
+
+    final listed = (await scan()).saved.games.single;
+    expect((listed.fileSize, listed.matched, listed.noMatch), (1, false, false));
+    expect((await scan(service: _FakeRa())).saved.games.single.gameId, 7);
+  });
+
   test('ticks the run once per file and reports its target count', () async {
     rom('one.md');
     rom('two.md');
