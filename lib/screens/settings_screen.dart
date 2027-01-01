@@ -29,6 +29,7 @@ import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
 import '../services/rom_tap.dart';
 import '../widgets/shortcut_art_list.dart';
+import '../widgets/space_dialogs.dart' show mustWait;
 import '../widgets/system_settings_section.dart';
 import '../widgets/ui/ui_card.dart';
 import '../widgets/ui/ui_segmented.dart';
@@ -137,6 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _clearData() async {
+    if (mustWait(context)) return;
     final targets = await showClearDataDialog(context);
     if (targets == null || targets.isEmpty || !mounted) return;
     try {

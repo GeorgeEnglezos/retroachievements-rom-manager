@@ -86,8 +86,8 @@ abstract final class ShellStrings {
   static const cancel = 'Cancel';
   static const stopping = 'Stopping…';
   static const stop = 'Stop';
-  static String runProgress(String title, int done, int total) =>
-      '$title, $done of $total';
+  static String runProgress(String title, int done, int total, String label) =>
+      total > 0 ? '$title, $done of $total' : '$title: $label';
 }
 
 /// Setup wizard, restore backup, pick library folder.
@@ -971,7 +971,6 @@ abstract final class StorageStrings {
   static const trim = 'Trim';
   static const fix = 'Fix';
   static const convert = 'Convert';
-  static const show = 'Show';
   static const chd = 'CHD';
   static const rvz = 'RVZ';
   static String trimRow(int n, String size) =>
@@ -980,7 +979,7 @@ abstract final class StorageStrings {
   static String convertRow(int n, String format, String size) =>
       '${_games(n)} to $format, about $size';
   static const estimates =
-      'RVZ and CHD savings are estimates. The 3DS figure is exact.';
+      'RVZ and CHD savings are estimates. The trim figures are exact.';
   static const allEstimates = 'These savings are estimates.';
   static String onlyFixable(int n) =>
       'No space to free up, but ${_games(n)} can be fixed.';
@@ -991,6 +990,87 @@ abstract final class StorageStrings {
   static const convertOnComputer =
       'Converting to RVZ or CHD needs RARM on a computer.';
   static const waitForUpdate = 'Wait until the library update is finished.';
+
+  // -- One file per game
+  static const oneFilePerGame = 'One file per game';
+  static const oneFileIntro =
+      'Put a game, its newest update and its DLC in one file.';
+  static const combine = 'Combine';
+  static String combineRow(int games, int files) =>
+      '${_games(games)} ${games == 1 ? 'is' : 'are'} in $files files';
+  static String oldUpdates(int games, String size) =>
+      '${_games(games)} also ${games == 1 ? 'keeps' : 'keep'} old updates, '
+      '$size.';
+  static const combineIntro =
+      'Puts each game, its newest update and its DLC in one file. You can '
+      "split it again from the game's page.";
+  static const combineBefore =
+      'Each new file is checked first. Then the separate files, and any old '
+      'updates, go to the Recycle Bin, or are deleted for good on a drive '
+      'without one, such as most memory cards and network folders.';
+  static const flashCartridges =
+      'Flash cartridges may not start combined cartridge files (.xci). Keep '
+      'those games separate if you use one.';
+  static String combineGames(int n) => 'Combine ${_games(n)}';
+  static String notEnoughRoom(String needs, String free) =>
+      'The ticked games need $needs of free space. The drive has $free.';
+  static String tooBig(String holds, String needs) =>
+      '$holds, needs $needs free';
+  static String holds({
+    bool update = false,
+    String? updateVersion,
+    int dlc = 0,
+    int old = 0,
+  }) => [
+        'Game',
+        if (update) updateVersion == null ? 'update' : 'update $updateVersion',
+        if (dlc > 0) '$dlc DLC',
+        if (old > 0) '$old old left out',
+      ].join(', ');
+  static const twoGames = 'the game is there more than once';
+  static const holdsMore = 'the game file already has other content in it';
+  static const cartridgeUpdate = 'an update or DLC is a cartridge file';
+  static const whichIsNew = "RARM can't tell which update or DLC is the newest";
+  static String combining(int n, int all) => 'Combining, game $n of $all';
+  static String combined(int n) => '${_games(n)} combined';
+  static const combinedBin =
+      'The old files are in the Recycle Bin, if the drive has one. They use '
+      'space until you empty it.';
+  static const usingRyujinx = 'Using Ryujinx?';
+  static const openRyujinxOnce =
+      'Open it once, so it finds the updates and DLC in the new files. Their '
+      'folder has to be in its list of game folders.';
+  static const splitting = 'Splitting the file';
+  static const splitDone = 'The game is in separate files again';
+  static String splitInto(int n) => 'RARM made $n files. The combined file is '
+      'in the Recycle Bin, if the drive has one.';
+  static String wasCombined(String name) => '$name was combined';
+  static const whyOldKept =
+      "Some of the separate files couldn't be moved to the Recycle Bin. You "
+      'can delete them yourself: the new file has everything.';
+  static const whyCombineMismatch =
+      "The originals couldn't be made from the new file, so RARM kept them.";
+  static const whyCannotWrite =
+      "The new file couldn't be made. Close any program that uses the game. A "
+      'drive formatted as FAT32, like many memory cards, takes no file over 4 '
+      'GB.';
+  static const whyNoRoom =
+      "The drive doesn't have enough free space for the new file.";
+  static const waitForOther =
+      'Wait until the library update or the other job is finished.';
+  static const files = 'Files';
+  static const filesGame = 'Game';
+  static const filesUpdate = 'Update';
+  static const filesDlc = 'DLC';
+  static const newest = 'newest';
+  static const old = 'old';
+  static String fileCount(int n) => '$n ${n == 1 ? 'file' : 'files'}';
+  static const oneFile = 'One file';
+  static const inside = 'Inside';
+  static const combineOne = 'Combine into one file';
+  static const splitOne = 'Split into separate files';
+  static const oldLeftOut = 'Old updates are left out.';
+  static String cantCombine(String why) => "Can't be combined: $why.";
 
   // -- Free up space: the programs it needs
   static const chdNeedsTool = 'CHD needs a tool called chdman';
@@ -1059,22 +1139,15 @@ abstract final class StorageStrings {
   static String trimming(int n, int all) => 'Trimming, game $n of $all';
   static String fixing(int n, int all) => 'Fixing, game $n of $all';
   static String converting(int n, int all) => 'Converting, game $n of $all';
-  static String percent(int n) => '$n%';
-  static const stoppingNow = 'The current game stays as it was.';
   static const stopped = 'Stopped';
   static String andNotChanged(int n) => ', $n not changed';
-  static const stopping = 'Stopping…';
-  static const stop = 'Stop';
-  static String convertingNow(int? percent) =>
-      '${percent == null ? 'Converting' : '$percent%'}, then RARM checks that '
-      'RetroAchievements still knows it. You can keep using RARM.';
-  static const checkingNow =
-      'Checking that the new file is the same game. You can keep using RARM.';
-  static const keepUsing = 'You can keep using RARM.';
-  static const waiting = 'waiting';
-  static const done = 'done';
-  static String doneSmaller(String size) => 'done, $size smaller';
-  static const notChanged = 'not changed';
+  static String runningNow(String name, {int? percent, bool checking = false}) =>
+      [name, if (checking) 'checking', if (percent != null) '$percent%']
+          .join(', ');
+  static String runningHere(String title, int? percent) =>
+      '${percent == null ? title : '$title, $percent%'}. You can close this '
+      'page.';
+  static const details = 'Details';
 
   // -- Free up space: how it went
   static String trimmed(int n) => '${_games(n)} trimmed';
@@ -1118,6 +1191,8 @@ abstract final class StorageStrings {
       "The file couldn't be changed. Close any program that uses it, and "
       'check that its folder can be changed.';
   static const putSpaceBack = 'Put the trimmed space back';
+  static const puttingSpaceBack =
+      'Putting the space back. A big file can take a few minutes.';
   static const spaceBack = 'The file has its original size again';
   static const spaceBackFailed =
       "The space couldn't be put back. The drive may be full.";

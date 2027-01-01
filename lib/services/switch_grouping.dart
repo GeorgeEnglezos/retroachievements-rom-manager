@@ -17,7 +17,7 @@ const _switchExtensions = {'.nsp', '.xci', '.nca', '.nro', '.nso'};
 bool isSwitchFile(String fileName) =>
     _switchExtensions.contains(p.extension(fileName).toLowerCase());
 
-// The title id, e.g. [010025C0145D4000]. Some dumpers write `x` for the low
+// The title id, e.g. [0100AAA0BBBC4000]. Some dumpers write `x` for the low
 // digits of a pack covering several DLC ids: [010015200002300x].
 final _titleIdPattern = RegExp(r'\[([0-9a-fA-F]{12}[0-9a-fA-FxX]{4})\]');
 // The update revision as Nintendo counts it, 65536 per release: [v196608].
@@ -162,11 +162,16 @@ List<String> switchPartLabels(List<String> fileNames) {
   ];
 }
 
-String _updateLabel(String fileName) {
+String _updateLabel(String fileName) => switch (switchVersionName(fileName)) {
+      final v? => RomStatusStrings.partUpdateVersion(v),
+      null => RomStatusStrings.partUpdate,
+    };
+
+/// The version of the update [fileName], as the game shows it when the name
+/// has that, else the number of the release. Null when the name has neither.
+String? switchVersionName(String fileName) {
   final semver = _semverPattern.firstMatch(fileName)?.group(1);
-  if (semver != null) return RomStatusStrings.partUpdateVersion(semver);
+  if (semver != null) return semver;
   final v = switchVersion(fileName) ?? 0;
-  return v == 0
-      ? RomStatusStrings.partUpdate
-      : RomStatusStrings.partUpdateVersion('v${v ~/ 65536}');
+  return v == 0 ? null : 'v${v ~/ 65536}';
 }

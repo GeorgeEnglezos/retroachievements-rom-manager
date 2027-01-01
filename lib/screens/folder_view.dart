@@ -53,6 +53,7 @@ import '../widgets/game_detail_dialog.dart';
 import '../widgets/row_display.dart';
 import '../widgets/require_credentials.dart';
 import '../widgets/rom_list_view.dart';
+import '../widgets/space_dialogs.dart' show mustWait;
 import '../theme/ui_tokens.dart';
 import '../strings.dart';
 
@@ -541,6 +542,7 @@ class _FolderViewState extends State<FolderView> {
   }
 
   Future<void> _fetchSingleRom(RomResult rom) async {
+    if (mustWait(context)) return;
     final credentials = await requireCredentials(context);
     if (credentials == null) return;
 

@@ -7,6 +7,7 @@ import '../models/folder_stats.dart' show formatBytes;
 import '../services/disc_decompressor.dart';
 import '../services/disc_tools.dart';
 import '../services/file_actions.dart';
+import '../services/free_space.dart';
 import '../services/scan_progress.dart';
 import '../services/space_finder.dart';
 import '../services/space_worker.dart';
@@ -20,6 +21,10 @@ import 'ui/ui_button.dart';
 /// The jobs this device can do; converting needs a computer.
 Iterable<SpaceAdvice> doableSpace(List<SpaceAdvice> advice) =>
     advice.where((a) => !a.action.converts || DiscDecompressor.isSupportedPlatform);
+
+/// The jobs that free space or fix a game; combining is listed apart.
+Iterable<SpaceAdvice> freeingSpace(List<SpaceAdvice> advice) =>
+    doableSpace(advice).where((a) => a.action != SpaceAction.combine);
 
 /// How many games of [rows] free space, and how many can only be fixed.
 (int, int) spaceGames(Iterable<SpaceAdvice> rows) {
@@ -47,6 +52,7 @@ class SpacePanel extends StatefulWidget {
   final SpaceWorker? worker;
   final Future<String?> Function() findChdman;
   final Future<String?> Function() findDolphinTool;
+  final Future<int?> Function(String path) findFreeSpace;
 
   const SpacePanel({
     super.key,
@@ -57,6 +63,7 @@ class SpacePanel extends StatefulWidget {
     this.worker,
     this.findChdman = chdmanPath,
     this.findDolphinTool = DiscDecompressor.resolveToolPath,
+    this.findFreeSpace = freeSpace,
   });
 
   @override
@@ -130,13 +137,17 @@ class _SpacePanelState extends State<SpacePanel> {
   Future<void> _start(SpaceAdvice advice) async {
     // Both write to the library.
     if (ScanProgress.instance.running) return _snack(StorageStrings.waitForUpdate);
-    final chosen =
-        await showSpaceDialog(context, advice, widget.nameFor(advice.systemPath));
+    final free = advice.action == SpaceAction.combine
+        ? await widget.findFreeSpace(advice.systemPath)
+        : null;
+    if (!mounted) return;
+    final chosen = await showSpaceDialog(
+        context, advice, widget.nameFor(advice.systemPath),
+        free: free);
     if (chosen == null || !mounted) return;
     // An update can have started while the window was open.
     if (ScanProgress.instance.running) return _snack(StorageStrings.waitForUpdate);
-    _worker.start(advice, chosen);
-    await showSpaceProgress(context, _worker);
+    await runSpaceJob(context, _worker, advice, chosen);
   }
 
   @override
@@ -147,7 +158,16 @@ class _SpacePanelState extends State<SpacePanel> {
     final ui = context.ui;
     final muted = ui.body.copyWith(color: ui.muted);
     final small = muted.copyWith(fontSize: 13, height: 18 / 13);
-    final rows = doableSpace(widget.advice).toList();
+    final rows = freeingSpace(widget.advice).toList();
+    final combining = [
+      for (final a in widget.advice)
+        if (a.action == SpaceAction.combine) a,
+    ];
+    final withOld = [
+      for (final a in combining)
+        for (final i in a.items)
+          if (i.oldUpdates > 0) i,
+    ];
     final saving = rows.fold(0, (s, r) => s + r.saving);
     final (games, fixable) = spaceGames(rows);
     final busy = _worker.running;
@@ -169,7 +189,7 @@ class _SpacePanelState extends State<SpacePanel> {
       ],
       if (rows.isEmpty)
         Text(
-            widget.advice.isEmpty
+            widget.advice.length == combining.length
                 ? StorageStrings.nothingToFree
                 : StorageStrings.nothingToFreeHere,
             style: muted)
@@ -188,11 +208,11 @@ class _SpacePanelState extends State<SpacePanel> {
             TextSpan(text: StorageStrings.inGames(games), style: muted),
           ]),
         ),
-      if (_worker.advice != null) ...[
+      if (_worker.advice != null && !busy) ...[
         const SizedBox(height: 14),
-        _Running(
+        _Finished(
             worker: _worker,
-            onShow: () => showSpaceProgress(context, _worker)),
+            onShow: () => showSpaceResult(context, _worker)),
       ],
       const SizedBox(height: 14),
       for (final (i, r) in rows.indexed) ...[
@@ -240,6 +260,26 @@ class _SpacePanelState extends State<SpacePanel> {
           name: widget.nameFor(r.systemPath),
           onPressed: busy || !ready(r) ? null : () => _start(r),
         ),
+      ],
+      if (combining.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Text(StorageStrings.oneFilePerGame,
+            style: ui.body.copyWith(
+                fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        Text(StorageStrings.oneFileIntro, style: small),
+        const SizedBox(height: 12),
+        for (final r in combining)
+          _SpaceRow(
+            advice: r,
+            name: widget.nameFor(r.systemPath),
+            onPressed: busy ? null : () => _start(r),
+          ),
+        if (withOld.isNotEmpty)
+          Text(
+              StorageStrings.oldUpdates(withOld.length,
+                  formatBytes(withOld.fold(0, (s, i) => s + i.oldBytes))),
+              style: small),
       ],
       if (!DiscDecompressor.isSupportedPlatform)
         Container(
@@ -310,6 +350,11 @@ class _SpaceRow extends StatelessWidget {
           StorageStrings.convertRow(n, StorageStrings.chd, size),
           StorageStrings.convert
         ),
+      SpaceAction.combine || SpaceAction.split => (
+          StorageStrings.combineRow(
+              n, advice.items.fold(0, (s, i) => s + i.files.length)),
+          StorageStrings.combine
+        ),
     };
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -337,7 +382,7 @@ class _SpaceRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           SizedBox(
-            width: 88,
+            width: 104,
             child: Semantics(
               button: true,
               enabled: onPressed != null,
@@ -394,11 +439,11 @@ class _ToolBox extends StatelessWidget {
   }
 }
 
-/// The run going on, or just finished, while its window is closed.
-class _Running extends StatelessWidget {
+/// The run that just finished, until its details have been seen.
+class _Finished extends StatelessWidget {
   final SpaceWorker worker;
   final VoidCallback onShow;
-  const _Running({required this.worker, required this.onShow});
+  const _Finished({required this.worker, required this.onShow});
 
   @override
   Widget build(BuildContext context) {
@@ -412,33 +457,14 @@ class _Running extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                    worker.running
-                        ? spaceRunTitle(worker)
-                        : spaceRunSummary(worker),
-                    style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-                if (worker.running) ...[
-                  const SizedBox(height: 8),
-                  SpaceBar(
-                    value: switch (worker.progress) {
-                      null => null,
-                      final now =>
-                        (worker.results.length + now) / worker.items.length,
-                    },
-                    height: 6,
-                  ),
-                ],
-              ],
-            ),
+            child: Text(spaceRunSummary(worker),
+                style: ui.body.copyWith(fontWeight: FontWeight.w600)),
           ),
           const SizedBox(width: 12),
           SizedBox(
-            width: 88,
+            width: 104,
             child: UiButton(
-              label: StorageStrings.show,
+              label: StorageStrings.details,
               variant: UiButtonVariant.secondary,
               onPressed: onShow,
             ),

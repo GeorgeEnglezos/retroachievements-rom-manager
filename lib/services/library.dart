@@ -36,7 +36,7 @@ class Library extends ChangeNotifier {
   Future<void>? _initFuture;
   Directory? _systemsDirCache;
 
-  /// Bumped by [clear] and [replaceFile]. Screens that keep their own copy of
+  /// Bumped by [clear], [replaceFile] and [filesReplaced]. Screens that keep their own copy of
   /// a system (and so can't just reload on every save) compare this to spot a
   /// wipe, or a game that was trimmed or converted.
   int get replacedCount => _replacedCount;
@@ -198,7 +198,7 @@ class Library extends ChangeNotifier {
   /// contents changed), [size] bytes big. What is known about the game stays,
   /// unless [forget] says it has to be looked up again.
   Future<void> replaceFile(String from, String to, int size,
-      {bool forget = false}) async {
+      {bool forget = false, Map<String, int> beside = const {}}) async {
     await init();
     await readHeaders([to]);
     final norm = romPathKey(from);
@@ -217,6 +217,9 @@ class Library extends ChangeNotifier {
                         'fileName': p.basename(to),
                         'fileSize': size,
                       }),
+          for (final MapEntry(key: path, value: size) in beside.entries)
+            if (!d.games.any((g) => romPathKey(g.filePath) == romPathKey(path)))
+              GameEntry.unscanned(path, fileSize: size),
         ]);
         _byId[nd.systemId] = nd;
         final file =
@@ -226,6 +229,13 @@ class Library extends ChangeNotifier {
       _replacedCount++;
       notifyListeners();
     });
+  }
+
+  /// The files a replaced one was made of are gone too; [replaceFile] came
+  /// while they were still there.
+  void filesReplaced() {
+    _replacedCount++;
+    notifyListeners();
   }
 
   Future<void> remove(String path) async {

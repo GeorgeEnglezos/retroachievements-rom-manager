@@ -31,7 +31,6 @@ import '../widgets/ui/ui_sheet.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/rom_list_view.dart';
 import '../widgets/row_display.dart';
-import '../widgets/space_dialogs.dart';
 import '../widgets/space_panel.dart';
 import '../strings.dart';
 
@@ -121,11 +120,6 @@ class _StorageScreenState extends State<StorageScreen> {
     _working = SpaceWorker.instance.running;
     if (!was || _working) return;
     _onIndexChanged();
-    // The user may be on another page by now.
-    if (!spaceWindowOpen) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(spaceRunSummary(SpaceWorker.instance))));
-    }
   }
 
   // System rows show the display name, which the Settings tab can switch.
@@ -754,7 +748,8 @@ class _AdviceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final doable = doableSpace(advice);
+    final doable = freeingSpace(advice);
+    final combining = advice.where((a) => a.action == SpaceAction.combine);
     final saving = doable.fold(0, (s, r) => s + r.saving);
     final (games, fixable) = spaceGames(doable);
     final systems = {for (final r in doable) r.systemPath}.length;
@@ -776,13 +771,18 @@ class _AdviceCard extends StatelessWidget {
                     style: ui.body.copyWith(fontWeight: FontWeight.w600)),
                 Text(
                     doable.isEmpty
-                        ? (advice.isEmpty
+                        ? (advice.length == combining.length
                             ? StorageStrings.nothingToFree
                             : StorageStrings.convertOnComputer)
                         : games == 0
                             ? StorageStrings.onlyFixable(fixable)
                             : StorageStrings.gamesInSystems(games, systems),
                     style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
+                for (final r in combining)
+                  Text(
+                      StorageStrings.combineRow(r.items.length,
+                          r.items.fold(0, (s, i) => s + i.files.length)),
+                      style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
               ],
             ),
           ),

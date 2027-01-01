@@ -4,8 +4,10 @@
 
 #include "rc_hash.h"
 #include "chd_cdreader.h"
+#include "md5.h"
 #include "zstd.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static raw_hash_log_callback g_log_callback = NULL;
@@ -124,4 +126,20 @@ FFI_PLUGIN_EXPORT int raw_hash_file(char* out33, uint32_t console_id, const char
     return 0;
   }
   return 1;
+}
+
+FFI_PLUGIN_EXPORT void* raw_hash_md5_start(void) {
+  md5_state_t* state = (md5_state_t*)malloc(sizeof(md5_state_t));
+  if (state) md5_init(state);
+  return state;
+}
+
+FFI_PLUGIN_EXPORT void raw_hash_md5_add(void* state, const uint8_t* data,
+                                        int32_t size) {
+  md5_append((md5_state_t*)state, data, size);
+}
+
+FFI_PLUGIN_EXPORT void raw_hash_md5_end(void* state, uint8_t* out16) {
+  md5_finish((md5_state_t*)state, out16);
+  free(state);
 }

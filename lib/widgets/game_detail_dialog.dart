@@ -15,6 +15,7 @@ import '../services/disc_grouping.dart';
 import '../services/file_actions.dart';
 import '../services/n3ds_files.dart';
 import '../services/n3ds_installs.dart';
+import '../services/switch_grouping.dart' show isSwitchFile;
 import '../services/title_parts.dart';
 import '../services/app_mode.dart';
 import '../services/game_lookup.dart';
@@ -22,6 +23,7 @@ import '../services/library.dart';
 import '../services/console_image.dart';
 import '../services/mastery_effort.dart';
 import '../services/member_key.dart';
+import '../services/play_view.dart';
 import '../services/playlist_store.dart';
 import '../services/ra_image_cache.dart';
 import '../services/ra_service.dart';
@@ -35,6 +37,7 @@ import 'confirm_recycle_dialog.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'image_viewer.dart';
 import 'phone_header.dart';
+import 'switch_files_section.dart';
 import 'ui/ui_button.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_progress_bar.dart';
@@ -502,6 +505,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                       _fileLocation,
                       style: ui.body.copyWith(fontSize: 13, color: ui.muted),
                     ),
+                    ?_switchFiles(),
                     const SizedBox(height: 14),
                     for (final (choice, icon, label) in _actions(
                       // The progress block carries Sync for a matched game.
@@ -759,7 +763,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
 
   String get _title => _isTitle
       ? titleName([for (final d in _discs) d.filePath])
-      : gameDisplayName(
+      : listingTitle(
           rom.gameTitle,
           _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName,
         );
@@ -771,6 +775,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     if (_metaRows().isNotEmpty)
       _buildMetaRows(),
     _fileBlock(),
+    ?_switchFiles(),
     SizedBox(height: _gap(12)),
     _actionGrid(withFetch: withFetch),
   ];
@@ -960,6 +965,30 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     final dir = p.dirname(rom.filePath);
     final size = rom.fileSizeLabel;
     return size == null ? dir : GameStrings.fileLocation(size, dir);
+  }
+
+  // What a Switch game's files are, and combining them.
+  Widget? _switchFiles() => gamingMode || !isSwitchFile(rom.fileName)
+      ? null
+      : SwitchFilesSection(
+          paths: [for (final d in _discs) d.filePath],
+          gap: _gap(14),
+          onChanged: _filesChanged,
+        );
+
+  void _filesChanged(List<String> paths) {
+    final left = _discs.where((d) => paths.contains(d.filePath)).toList();
+    // The game got another name: this page is of a file that is gone.
+    if (left.isEmpty) return Navigator.pop(context);
+    for (final d in left) {
+      d.fileSize = File(d.filePath).lengthSync();
+    }
+    setState(() {
+      _discs
+        ..clear()
+        ..addAll(left);
+      _selected = 0;
+    });
   }
 
   Widget _fileBlock() {

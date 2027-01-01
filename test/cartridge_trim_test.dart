@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:rarm/services/n3ds_trim.dart';
+import 'package:rarm/services/cartridge_trim.dart';
 
 import 'support/n3ds_image.dart';
 
@@ -18,26 +18,26 @@ void main() {
     test('cuts after the game and puts it back, block size 2^$shift', () async {
       final whole = n3dsImage(shift: shift);
       final f = put(whole);
-      expect(await trimN3ds(f.path), whole.length ~/ 2);
+      expect(await trimCartridge(f.path), whole.length ~/ 2);
       expect(f.readAsBytesSync(), whole.sublist(0, whole.length ~/ 2));
-      expect(n3dsTrimmed(f.path), whole.length ~/ 2);
-      await untrimN3ds(f.path);
+      expect(trimmedSpace(f.path), whole.length ~/ 2);
+      await untrimCartridge(f.path);
       expect(f.readAsBytesSync(), whole);
-      expect(n3dsTrimmed(f.path), 0);
+      expect(trimmedSpace(f.path), 0);
     });
   }
 
   test('never cuts a cartridge that saves in that space', () async {
     final whole = n3dsImage(savesThere: true);
     final f = put(whole);
-    expect(await trimN3ds(f.path), 0);
+    expect(await trimCartridge(f.path), 0);
     expect(f.readAsBytesSync(), whole);
   });
 
   test('never cuts data, however late it comes', () async {
     final filler = List.filled(0x800, 0xFF)..[0x7F0] = 1;
     final f = put(n3dsImage(filler: filler));
-    expect(await trimN3ds(f.path), 0);
+    expect(await trimCartridge(f.path), 0);
     expect(f.lengthSync(), 0x1000);
   });
 
@@ -50,11 +50,11 @@ void main() {
       (whole, 'package.cia'),
     ]) {
       final f = put(bytes, name);
-      expect(await trimN3ds(f.path), 0, reason: name);
+      expect(await trimCartridge(f.path), 0, reason: name);
       expect(f.readAsBytesSync(), bytes, reason: name);
     }
     // A file with a piece missing must not be padded to look whole.
-    expect(n3dsTrimmed(p.join(dir.path, 'short.3ds')), 0);
+    expect(trimmedSpace(p.join(dir.path, 'short.3ds')), 0);
   });
 
   test('corrects a wrong mark by changing one byte', () async {
@@ -75,7 +75,7 @@ void main() {
 
   test('ignores a header with impossible sizes', () {
     final huge = n3dsImage()..fillRange(0x104, 0x108, 0xFF);
-    expect(n3dsTrimmed(put(huge).path), 0);
-    expect(n3dsSpace(put(n3dsImage()..[0x18E] = 40).path), isNull);
+    expect(trimmedSpace(put(huge).path), 0);
+    expect(cartridgeSpace(put(n3dsImage()..[0x18E] = 40).path), isNull);
   });
 }

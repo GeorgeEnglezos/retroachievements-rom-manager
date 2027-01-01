@@ -55,4 +55,11 @@ FFI_PLUGIN_EXPORT int64_t raw_hash_zstd_decompress(uint8_t* dst, size_t dst_cap,
                                                    const uint8_t* src,
                                                    size_t src_size);
 
+// MD5 of data that comes in pieces. `raw_hash_md5_end` writes 16 bytes and
+// frees the state that `raw_hash_md5_start` returned.
+FFI_PLUGIN_EXPORT void* raw_hash_md5_start(void);
+FFI_PLUGIN_EXPORT void raw_hash_md5_add(void* state, const uint8_t* data,
+                                        int32_t size);
+FFI_PLUGIN_EXPORT void raw_hash_md5_end(void* state, uint8_t* out16);
+
 #endif // RAW_HASH_H

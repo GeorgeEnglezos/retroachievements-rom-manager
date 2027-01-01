@@ -5,10 +5,12 @@ import 'package:path/path.dart' as p;
 
 import 'disc_formats.dart';
 import 'n3ds_files.dart';
-import 'n3ds_trim.dart';
+import 'cartridge_trim.dart';
 import 'rom_name.dart';
 import 'scraper/rom_path_key.dart';
 import 'storage_scanner.dart';
+import 'switch_files.dart';
+import 'switch_sets.dart';
 
 /// What the Storage page can do to a system's games to free up space.
 enum SpaceAction {
@@ -18,7 +20,14 @@ enum SpaceAction {
   /// Correct 3DS games wrongly marked as encrypted. Frees nothing.
   fixMark,
   toRvz,
-  toChd;
+  toChd,
+
+  /// Put a Switch game, its update and its DLC in one file.
+  combine,
+
+  /// Make the files that went into one again. Never listed, only offered for a
+  /// single game.
+  split;
 
   bool get converts => this == toRvz || this == toChd;
 }
@@ -33,13 +42,44 @@ class SpaceItem {
   /// Exact for [SpaceAction.trim], an estimate for the conversions.
   final int saving;
 
-  const SpaceItem(this.files, {required this.bytes, required this.saving});
+  /// For [SpaceAction.combine]: what goes in the new file, the game first. Any
+  /// other of [files] is an old update.
+  final List<SwitchSource> parts;
+
+  /// What the game's file holds already, when it is a combined one.
+  final List<SwitchContent>? inside;
+
+  const SpaceItem(this.files,
+      {required this.bytes,
+      required this.saving,
+      this.parts = const [],
+      this.oldBytes = 0,
+      this.inside});
+
+  /// The room the new file takes.
+  int get needs => bytes - saving;
+  int get oldUpdates => files.length - parts.length;
+
+  /// What those take.
+  final int oldBytes;
 
   String get path => files.first;
 }
 
 /// Why a game isn't offered.
-enum LeftOut { keepsSave, encrypted, inPlaylist, incomplete, converted }
+enum LeftOut {
+  keepsSave,
+  encrypted,
+  inPlaylist,
+  incomplete,
+  converted,
+
+  // For one file per game.
+  twoGames,
+  holdsMore,
+  cartridgeUpdate,
+  whichIsNew,
+}
 
 /// One line of the Storage panel: an action and the games it is for.
 class SpaceAdvice {
@@ -61,6 +101,7 @@ class SpaceAdvice {
 }
 
 const _n3dsConsoleId = 62;
+const _switchConsoleId = -1;
 
 /// Dreamcast sets can have a .gdi and a .cue for the same tracks; the .gdi
 /// describes the disc better, so it comes first.
@@ -72,7 +113,8 @@ const convertingFolder = '.rarm-converting';
 
 /// Everything that can free space in the systems of [args].$1 (path to RA
 /// console id), the files RARM hides left out. The 3DS comes first, as it needs
-/// no other program, then RVZ, then CHD, each largest saving first. Top-level
+/// no other program, then RVZ, then CHD, each largest saving first; one file per
+/// game is last. Top-level
 /// so it can run in `compute`. `cleanUp` removes what a conversion left behind
 /// when RARM was cut off; never pass it while one may be running.
 Future<List<SpaceAdvice>> findSpace(
@@ -84,7 +126,8 @@ Future<List<SpaceAdvice>> findSpace(
     // Many converted Wii games can only be recognised with Dolphin at hand.
     final target =
         id == DiscFormats.wiiConsoleId ? null : DiscFormats.compressTargetFor(id);
-    if (id != _n3dsConsoleId && target == null) continue;
+    final cartridges = id == _n3dsConsoleId || id == _switchConsoleId;
+    if (!cartridges && target == null) continue;
     final files = <String, int>{};
     final listed = <String>{};
     final sheets = <String>[], music = <String>[];
@@ -126,6 +169,8 @@ Future<List<SpaceAdvice>> findSpace(
     }
     if (id == _n3dsConsoleId) {
       out.addAll(await _n3ds(path, files));
+    } else if (id == _switchConsoleId) {
+      out.addAll(_switch(path, files));
     } else {
       // Converted games would vanish from the library.
       if (!filter.allowsFile(p.join(path, 'a.${target!.name}'), path)) continue;
@@ -150,7 +195,7 @@ Future<List<SpaceAdvice>> _n3ds(String system, Map<String, int> files) async {
       if (header.content == N3dsContent.mislabelled && header.markAt != null) {
         fix.add(SpaceItem([path], bytes: size, saving: 0));
       }
-      final space = n3dsSpace(path);
+      final space = cartridgeSpace(path);
       if (space == null || size <= space.end) continue;
       if (space.savesThere) {
         skip(LeftOut.keepsSave);
@@ -175,6 +220,38 @@ Future<List<SpaceAdvice>> _n3ds(String system, Map<String, int> files) async {
         consoleId: _n3dsConsoleId,
         action: SpaceAction.fixMark,
         items: _largestFirst(fix)),
+  ];
+}
+
+List<SpaceAdvice> _switch(String system, Map<String, int> files) {
+  final trim = <SpaceItem>[];
+  for (final MapEntry(key: path, value: size) in files.entries) {
+    try {
+      final space = cartridgeSpace(path);
+      if (space == null || size <= space.end) continue;
+      if (looksLikeFiller(path, space.end, size)) {
+        trim.add(SpaceItem([path], bytes: size, saving: size - space.end));
+      }
+    } on FileSystemException {
+      // Unreadable: nothing to offer.
+    }
+  }
+  final (sets, leftOut) = switchSets(files);
+  return [
+    SpaceAdvice(
+        systemPath: system,
+        consoleId: _switchConsoleId,
+        action: SpaceAction.trim,
+        items: _largestFirst(trim)),
+    SpaceAdvice(
+        systemPath: system,
+        consoleId: _switchConsoleId,
+        action: SpaceAction.combine,
+        items: sets
+          ..sort((a, b) => a.needs != b.needs
+              ? b.needs.compareTo(a.needs)
+              : a.path.compareTo(b.path)),
+        leftOut: leftOut),
   ];
 }
 

@@ -72,6 +72,15 @@ class RawHash {
     'raw_hash_zstd_decompress',
   );
 
+  static final _md5Start = _dylib.lookupFunction<Pointer<Void> Function(),
+      Pointer<Void> Function()>('raw_hash_md5_start');
+  static final _md5Add = _dylib.lookupFunction<
+      Void Function(Pointer<Void>, Pointer<Uint8>, Int32),
+      void Function(Pointer<Void>, Pointer<Uint8>, int)>('raw_hash_md5_add');
+  static final _md5End = _dylib.lookupFunction<
+      Void Function(Pointer<Void>, Pointer<Uint8>),
+      void Function(Pointer<Void>, Pointer<Uint8>)>('raw_hash_md5_end');
+
   /// Zstandard-decompresses [src] into a buffer of exactly [dstSize] bytes.
   /// Returns null on error (bad stream or size mismatch).
   static Uint8List? zstdDecompress(Uint8List src, int dstSize) {
@@ -176,5 +185,29 @@ class RawHash {
   static void setLogCallback(
       Pointer<NativeFunction<Void Function(Pointer<Utf8>)>> callback) {
     _rawHashSetLogCallback(callback);
+  }
+}
+
+/// The MD5 of data that comes in pieces, several times as fast as in Dart.
+/// Throws an [ArgumentError] when the native library isn't there.
+class NativeMd5 {
+  final Pointer<Void> _state = RawHash._md5Start();
+
+  void add(List<int> bytes) {
+    final copy = malloc<Uint8>(bytes.length);
+    copy.asTypedList(bytes.length).setAll(0, bytes);
+    RawHash._md5Add(_state, copy, bytes.length);
+    malloc.free(copy);
+  }
+
+  /// The 32 hex digits. Nothing can be added after it.
+  String close() {
+    final out = malloc<Uint8>(16);
+    RawHash._md5End(_state, out);
+    final hex = [
+      for (final b in out.asTypedList(16)) b.toRadixString(16).padLeft(2, '0'),
+    ].join();
+    malloc.free(out);
+    return hex;
   }
 }

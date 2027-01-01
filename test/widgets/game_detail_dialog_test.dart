@@ -20,6 +20,7 @@ import 'package:rarm/widgets/ui/ui_progress_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/fixtures.dart';
+import '../support/switch_image.dart';
 
 RomResult _disc(String name) =>
     RomResult(filePath: 'psx/$name', fileName: name)
@@ -149,6 +150,39 @@ void main() {
     await tester.pump();
     expect(find.text('File 2 of 2'), findsOneWidget);
   });
+
+  for (final phone in [false, true]) {
+    testWidgets('a Switch game lists its files, phone: $phone', (tester) async {
+      tester.view.physicalSize = phone ? const Size(360, 800) : const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dir = Directory.systemTemp.createTempSync('switchpage');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final files = {
+        'Moon Quest [0100AAA0BBBC4000][v0].nsp': nsp(title(1)),
+        'Moon Quest [0100AAA0BBBC4800][v65536].nsp': nsp(title(2)),
+      };
+      final roms = [
+        for (final MapEntry(key: name, value: bytes) in files.entries)
+          RomResult(
+              filePath: (File(p.join(dir.path, name))..writeAsBytesSync(bytes)).path,
+              fileName: name)
+            ..status = RomStatus.localOnly,
+      ];
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: GameDetailDialog(rom: roms.first, discs: roms))));
+      await tester.runAsync(() async {
+        for (var i = 0; i < 100 && find.text('Files').evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+      });
+      expect(find.text('Files'), findsOneWidget);
+      expect(find.text('v1'), findsOneWidget);
+      expect(find.text('Combine into one file'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('single-ROM dialog shows no disc switcher', (tester) async {
     await tester.pumpWidget(

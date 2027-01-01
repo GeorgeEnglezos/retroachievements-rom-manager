@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/space_finder.dart';
 import 'package:rarm/services/space_worker.dart';
 import 'package:rarm/widgets/space_panel.dart';
 import 'package:rarm/widgets/ui/ui_button.dart';
+import 'package:rarm/services/switch_grouping.dart';
+import 'package:rarm/services/switch_sets.dart';
+import 'package:rarm/widgets/switch_files_section.dart';
 
 import '../support/fixtures.dart';
 
@@ -74,6 +78,7 @@ void main() {
     List<SpaceAdvice>? advice,
     String? chdman = 'chdman',
     String? dolphin = 'DolphinTool',
+    int? free,
   }) async {
     useDesktopViewport(tester);
     final worker = _FakeWorker();
@@ -88,6 +93,7 @@ void main() {
             worker: worker,
             findChdman: () async => chdman,
             findDolphinTool: () async => dolphin,
+            findFreeSpace: (_) async => free,
           ),
         ),
       ),
@@ -163,36 +169,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(worker.items.map((i) => p.basename(i.path)), ['Sky Kart.cci']);
-    expect(find.text('Trimming, game 1 of 1'), findsNWidgets(2));
+    expect(ScanProgress.instance.title, 'Trimming, game 1 of 1');
+    expect(ScanProgress.instance.label, 'Sky Kart');
     worker.finish(SpaceOutcome.done, freed: 200 * _mb);
     await tester.pumpAndSettle();
+    expect(ScanProgress.instance.running, isFalse);
+    // The message, and the line that stays on the page.
     expect(find.text('1 game trimmed'), findsNWidgets(2));
+    await tester.tap(find.text('Details').first);
+    await tester.pumpAndSettle();
     expect(find.text('200.0 MB freed.'), findsOneWidget);
   });
 
-  testWidgets('a run goes on with its window closed, and can be shown again', (
+  testWidgets('a run leaves the app free, and its details wait to be seen', (
     tester,
   ) async {
     final worker = await pump(tester);
     await tester.tap(find.text('Convert').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Convert 2 games'));
-    await tester.pump(const Duration(milliseconds: 400));
-    worker.finish(SpaceOutcome.done, freed: 700 * _mb);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('done, 700.0 MB smaller'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Close'));
-    // Not settled: the bar keeps moving.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Converting, game 2 of 2'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
     expect(enabled(tester, 'Trim'), isFalse);
+    worker.finish(SpaceOutcome.done, freed: 700 * _mb);
+    await tester.pump();
+    expect(ScanProgress.instance.title, 'Converting, game 2 of 2');
+    ScanProgress.instance.requestCancel();
+    expect(ScanProgress.instance.cancelLabel, 'Stopping…');
 
     worker.finish(SpaceOutcome.toolFailed, detail: 'first\ndisk full');
     await tester.pumpAndSettle();
-    expect(find.text('1 game converted, 1 not changed'), findsOneWidget);
-    await tester.tap(find.text('Show'));
+    expect(find.text('1 game converted, 1 not changed'), findsNWidgets(2));
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Details'));
     await tester.pumpAndSettle();
     expect(find.text('1 game converted'), findsOneWidget);
     expect(find.text('River was not changed'), findsOneWidget);
@@ -201,8 +209,137 @@ void main() {
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('Show'), findsNothing);
+    expect(find.text('Details'), findsNothing);
     expect(enabled(tester, 'Trim'), isTrue);
   });
 
+  // A game of [mb] with an update, and one old update more when [old].
+  SpaceItem set(String name, int mb, {bool old = false}) {
+    final paths = [
+      for (final n in [
+        '$name.nsp',
+        '$name [v131072].nsp',
+        if (old) '$name [v65536].nsp',
+      ])
+        p.join('roms', n),
+    ];
+    return SpaceItem(
+      paths,
+      bytes: mb * _mb + (old ? 10 * _mb : 0),
+      saving: old ? 10 * _mb : 0,
+      oldBytes: old ? 10 * _mb : 0,
+      parts: [
+        (path: paths[0], content: (part: TitlePart.base, version: 0), keepUpdate: true),
+        (path: paths[1], content: (part: TitlePart.update, version: 65536), keepUpdate: true),
+      ],
+    );
+  }
+
+  SpaceAdvice combining(List<SpaceItem> items) => SpaceAdvice(
+      systemPath: 'switch', consoleId: -1, action: SpaceAction.combine, items: items);
+
+  testWidgets('one file per game stands apart from the space to free', (tester) async {
+    await pump(tester, advice: [combining([set('Moon Quest', 900, old: true)])]);
+    expect(find.text('Nothing to free up in your library.'), findsOneWidget);
+    expect(find.text('1 game is in 3 files'), findsOneWidget);
+    expect(find.text('1 game also keeps old updates, 10.0 MB.'), findsOneWidget);
+  });
+
+  testWidgets('ticks as many games as the drive has room for', (tester) async {
+    final worker = await pump(tester,
+        advice: [combining([set('Big', 5000), set('Mid', 900), set('Small', 500)])],
+        free: 1100 * _mb);
+    await tester.tap(find.text('Combine'));
+    await tester.pumpAndSettle();
+    expect(enabled(tester, 'Combine 1 game'), isTrue);
+    expect(find.text('Game, update, needs 4.9 GB free'), findsOneWidget);
+
+    await tester.tap(find.text('Big'));
+    await tester.pump();
+    expect(find.text('Combine 1 game'), findsOneWidget, reason: 'it never fits');
+    await tester.tap(find.text('Mid'));
+    await tester.pump();
+    expect(enabled(tester, 'Combine 2 games'), isFalse);
+    await tester.tap(find.text('Small'));
+    await tester.pump();
+    await tester.tap(find.text('Combine 1 game'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(worker.items.single.path, p.join('roms', 'Mid.nsp'));
+    worker.finish(SpaceOutcome.done);
+    await tester.pumpAndSettle();
+    expect(find.text('1 game combined'), findsNWidgets(2));
+    await tester.tap(find.text('Details').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Using Ryujinx?'), findsOneWidget);
+  });
+
+  testWidgets("a game's page lists its files, combines and splits them", (tester) async {
+    useDesktopViewport(tester);
+    final worker = _FakeWorker();
+    final item = set('Moon Quest', 900, old: true);
+    SwitchOverview overview(List<String> paths) => paths.length == 1
+        ? (
+            item: null,
+            why: null,
+            inside: [for (final s in item.parts) s.content],
+            insideUpdate: 'Moon Quest [v131072].nsp',
+            originalsSize: 900 * _mb,
+            pieces: [(path: paths[0], part: TitlePart.base, version: 0, size: 900 * _mb)],
+          )
+        : (
+            item: item,
+            why: null,
+            inside: null,
+            insideUpdate: null,
+            originalsSize: 0,
+            pieces: [
+              (path: item.files[0], part: TitlePart.base, version: 0, size: 800 * _mb),
+              (path: item.files[2], part: TitlePart.update, version: 65536, size: 10 * _mb),
+              (path: item.files[1], part: TitlePart.update, version: 131072, size: 100 * _mb),
+            ],
+          );
+    final changes = <List<String>>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SwitchFilesSection(
+          paths: item.files,
+          onChanged: changes.add,
+          worker: worker,
+          look: (paths) async => overview(paths),
+          findFreeSpace: (_) async => null,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('v1, old'), findsOneWidget);
+    expect(find.text('v2, newest'), findsOneWidget);
+
+    await tester.tap(find.text('Combine into one file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Combine 1 game'));
+    await tester.pumpAndSettle();
+    expect(find.text('Combining, game 1 of 1. You can close this page.'), findsOneWidget);
+    expect(enabled(tester, 'Combine into one file'), isFalse);
+    worker.finish(SpaceOutcome.done);
+    await tester.pumpAndSettle();
+    expect(changes.single, [item.path]);
+    expect(find.text('Game, update v2'), findsOneWidget);
+    expect(find.text('Combine into one file'), findsNothing);
+
+    await tester.tap(find.text('Split into separate files'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(worker.advice!.action, SpaceAction.split);
+    worker.finish(SpaceOutcome.nameTaken);
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing was changed.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.tap(find.widgetWithText(UiButton, 'Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('A file with the new name is in the folder already.'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(changes, hasLength(1));
+  });
 }

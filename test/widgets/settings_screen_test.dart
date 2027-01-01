@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rarm/widgets/ui/ui_dialog.dart';
+import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/screens/settings_screen.dart';
 import 'package:rarm/models/home_index.dart';
 import 'package:rarm/services/app_mode.dart';
@@ -80,6 +82,25 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.textContaining('zz-new'), findsWidgets);
+  });
+
+  testWidgets('deleting and restoring data wait for a running job', (
+    tester,
+  ) async {
+    await pumpWide(tester);
+    ScanProgress.instance.publish(running: true, title: 'Combining');
+    addTearDown(ScanProgress.instance.stop);
+    for (final button in [
+      SettingsStrings.deleteDataButton,
+      SettingsStrings.restoreButton,
+    ]) {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(find.byType(UiDialog), findsNothing);
+      expect(find.text(StorageStrings.waitForOther), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.text(button))).clearSnackBars();
+      await tester.pumpAndSettle();
+    }
   });
 
   // The Data buttons say what they do but not what it costs, so each one

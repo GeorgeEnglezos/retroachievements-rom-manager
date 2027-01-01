@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'n3ds_files.dart';
+import 'switch_files.dart';
 
-/// The space after the game in a 3DS cartridge image, from its own header.
-typedef N3dsSpace = ({
+/// The space after the game in a 3DS or Switch cartridge image, from its own
+/// header.
+typedef CartridgeSpace = ({
   /// Where the game ends.
   int end,
 
@@ -19,8 +21,9 @@ typedef N3dsSpace = ({
   bool savesThere,
 });
 
-/// Null for anything but a whole cartridge image (.cci, .3ds).
-N3dsSpace? n3dsSpace(String path) {
+/// Null for anything but a whole cartridge image (.cci, .3ds, .xci).
+CartridgeSpace? cartridgeSpace(String path) {
+  if (p.extension(path).toLowerCase() == '.xci') return _xciSpace(path);
   if (!const {'.cci', '.3ds'}.contains(p.extension(path).toLowerCase())) {
     return null;
   }
@@ -59,9 +62,24 @@ N3dsSpace? n3dsSpace(String path) {
   }
 }
 
+/// A Switch cartridge says its size in one byte, in GB of which 7% is kept back.
+const _xciSizes = {0xFA: 1, 0xF8: 2, 0xF0: 4, 0xE0: 8, 0xE1: 16, 0xE2: 32};
+
+CartridgeSpace? _xciSpace(String path) {
+  final file = readSwitchFile(path);
+  // A combined file was never as big as its cartridge.
+  if (file == null || file.isCombined) return null;
+  final gigabytes = _xciSizes[file.cardSize];
+  if (gigabytes == null) return null;
+  final full = gigabytes * 0x3B800000;
+  return file.end > full
+      ? null
+      : (end: file.end, full: full, savesThere: false);
+}
+
 /// How much trimming left out of the file at [path]; 0 when it is whole.
-int n3dsTrimmed(String path) {
-  final space = n3dsSpace(path);
+int trimmedSpace(String path) {
+  final space = cartridgeSpace(path);
   if (space == null) return 0;
   final size = File(path).lengthSync();
   return size >= space.end && size < space.full ? space.full - size : 0;
@@ -77,7 +95,7 @@ bool _isFiller(Uint8List bytes) {
 }
 
 /// A quick look at whether only filler follows the game: the start, middle and
-/// end of it. [trimN3ds] reads all of it before it cuts.
+/// end of it. [trimCartridge] reads all of it before it cuts.
 bool looksLikeFiller(String path, int from, int size) {
   final f = File(path).openSync();
   try {
@@ -94,8 +112,8 @@ bool looksLikeFiller(String path, int from, int size) {
 /// Cuts the empty space after the game. Returns the bytes freed; 0 when there
 /// is data in it, or nothing to cut. Throws a [FileSystemException] when the
 /// file can't be changed.
-Future<int> trimN3ds(String path) => Isolate.run(() {
-      final space = n3dsSpace(path);
+Future<int> trimCartridge(String path) => Isolate.run(() {
+      final space = cartridgeSpace(path);
       if (space == null || space.savesThere) return 0;
       // Append opens an existing file for writing without emptying it.
       final f = File(path).openSync(mode: FileMode.append);
@@ -115,10 +133,10 @@ Future<int> trimN3ds(String path) => Isolate.run(() {
       }
     });
 
-/// Puts the space [trimN3ds] cut back, so the file is as big as its cartridge
+/// Puts the space [trimCartridge] cut back, so the file is as big as its cartridge
 /// again. Leaves the file as it was when the disk is full.
-Future<void> untrimN3ds(String path) => Isolate.run(() {
-      final missing = n3dsTrimmed(path);
+Future<void> untrimCartridge(String path) => Isolate.run(() {
+      final missing = trimmedSpace(path);
       if (missing == 0) return;
       final f = File(path).openSync(mode: FileMode.append);
       try {

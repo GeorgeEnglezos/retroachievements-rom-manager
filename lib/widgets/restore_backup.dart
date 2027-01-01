@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/backup_service.dart';
 import '../services/log_service.dart';
+import 'space_dialogs.dart' show mustWait;
 import 'ui/ui_button.dart';
 import 'ui/ui_dialog.dart';
 import '../strings.dart';
@@ -10,6 +11,7 @@ import '../strings.dart';
 /// the app is restarted. Used by Settings and the setup wizard. Lives in
 /// widgets/ (not services/) because it drives dialogs and SnackBars.
 Future<void> restoreBackup(BuildContext context) async {
+  if (mustWait(context)) return;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => UiDialog(

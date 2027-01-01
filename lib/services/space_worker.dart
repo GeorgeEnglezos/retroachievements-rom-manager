@@ -9,15 +9,18 @@ import 'disc_decompressor.dart';
 import 'disc_formats.dart';
 import 'disc_tools.dart';
 import 'file_actions.dart';
+import 'free_space.dart';
 import 'hash_service.dart';
 import 'ignored_candidates.dart';
 import 'library.dart';
 import 'log_service.dart';
 import 'member_key.dart';
-import 'n3ds_trim.dart';
+import 'cartridge_trim.dart';
 import 'playlist_store.dart';
 import 'scraper/scraped_store.dart';
+import 'scraper/rom_path_key.dart';
 import 'space_finder.dart';
+import 'switch_files.dart';
 
 /// How one game went. Everything but the first two left it as it was.
 enum SpaceOutcome {
@@ -44,6 +47,9 @@ enum SpaceOutcome {
   notSmaller,
   toolFailed,
   fileFailed,
+
+  /// The drive can't take the new file.
+  noRoom,
 }
 
 class SpaceResult {
@@ -53,11 +59,18 @@ class SpaceResult {
 
   /// What the converter said, for [SpaceOutcome.toolFailed].
   final String? detail;
-  const SpaceResult(this.item, this.outcome, {this.freed = 0, this.detail});
+
+  /// The files that came out of a combined one.
+  final List<String> made;
+  const SpaceResult(this.item, this.outcome,
+      {this.freed = 0, this.detail, this.made = const []});
 
   bool get ok =>
       outcome == SpaceOutcome.done || outcome == SpaceOutcome.originalKept;
 }
+
+/// What a drive should have left after a new file.
+const spareRoom = 64 * 1024 * 1024;
 
 /// Works through the games of one action, one at a time. Lives outside the
 /// window that started it, so closing that doesn't stop the work.
@@ -69,6 +82,7 @@ class SpaceWorker extends ChangeNotifier {
     this._hash = _computeHash,
     this._chdman = chdmanPath,
     this._dolphinTool = DiscDecompressor.resolveToolPath,
+    this._freeSpace = freeSpace,
   })  : _library = library ?? Library.instance,
         _scraped = scraped ?? ScrapedStore.instance;
 
@@ -80,6 +94,7 @@ class SpaceWorker extends ChangeNotifier {
   final Future<String?> Function(String path, int consoleId, String? tool) _hash;
   final Future<String?> Function() _chdman;
   final Future<String?> Function() _dolphinTool;
+  final Future<int?> Function(String folder) _freeSpace;
 
   /// What is being worked on, or was last; null before the first run and after
   /// [dismiss].
@@ -95,6 +110,7 @@ class SpaceWorker extends ChangeNotifier {
   bool checking = false;
   bool _stop = false;
   ToolRun? _tool;
+  SwitchStop? _switchStop;
   Future<void>? _run;
 
   int get freed => results.fold(0, (s, r) => s + r.freed);
@@ -130,6 +146,8 @@ class SpaceWorker extends ChangeNotifier {
           SpaceAction.toRvz ||
           SpaceAction.toChd =>
             await _convert(item, advice.action, advice.consoleId),
+          SpaceAction.combine => await _combine(item),
+          SpaceAction.split => await _split(item),
         };
       } catch (e) {
         LogService.error('SpaceWorker', 'Failed for ${item.path}', err: e);
@@ -137,6 +155,7 @@ class SpaceWorker extends ChangeNotifier {
       }
       // Null: stopped halfway, the original untouched.
       if (result != null) results.add(result);
+      if (result?.ok ?? false) _library.filesReplaced();
     }
     running = false;
     progress = null;
@@ -147,6 +166,7 @@ class SpaceWorker extends ChangeNotifier {
   void stop() {
     _stop = true;
     _tool?.stop();
+    _switchStop?.stop();
     notifyListeners();
   }
 
@@ -171,7 +191,7 @@ class SpaceWorker extends ChangeNotifier {
 
   Future<SpaceResult> _trim(SpaceItem item) async {
     await File(item.path).length(); // Throws when it is gone.
-    final freed = await trimN3ds(item.path);
+    final freed = await trimCartridge(item.path);
     if (freed == 0) return SpaceResult(item, SpaceOutcome.nothingToDo);
     await _library.replaceFile(
         item.path, item.path, await File(item.path).length());
@@ -187,6 +207,136 @@ class SpaceWorker extends ChangeNotifier {
         item.path, item.path, await File(item.path).length(),
         forget: true);
     return SpaceResult(item, SpaceOutcome.done);
+  }
+
+  void _tell(double? done, bool checking) {
+    progress = done;
+    this.checking = checking;
+    notifyListeners();
+  }
+
+  /// A new folder beside the file at [path]: the same drive, so what is made in
+  /// it only has to be renamed.
+  Future<Directory> _workBeside(String path) async {
+    final work = Directory(p.join(p.dirname(path), convertingFolder));
+    if (await work.exists()) await work.delete(recursive: true);
+    return work.create();
+  }
+
+  Future<void> _clear(Directory work) async {
+    try {
+      await work.delete(recursive: true);
+    } on FileSystemException catch (e) {
+      LogService.error('SpaceWorker', 'Cannot remove ${work.path}', err: e);
+    }
+  }
+
+  Future<bool> _hasRoom(String path, int needs) async {
+    final free = await _freeSpace(p.dirname(path));
+    return free == null || free >= needs + spareRoom;
+  }
+
+  /// Puts the finished [made] where [old] is, which goes to the bin. It waits
+  /// next to it under a name of its own, so there is a whole file at every
+  /// moment. Returns where it ended up; null when [old] can't go.
+  Future<String?> _swap(String made, String old, String target) async {
+    final waiting = '${p.withoutExtension(target)} (new)${p.extension(target)}';
+    if (await File(waiting).exists()) return null;
+    await File(made).rename(waiting);
+    if (!await _recycle(old)) {
+      await File(waiting).rename(made);
+      return null;
+    }
+    try {
+      await File(waiting).rename(target);
+      return target;
+    } on FileSystemException catch (e) {
+      LogService.error('SpaceWorker', 'Cannot rename $waiting', err: e);
+      return waiting;
+    }
+  }
+
+  /// The combined file takes the game's name, so shortcuts, artwork and
+  /// playlists still find it.
+  Future<SpaceResult?> _combine(SpaceItem item) async {
+    final game = item.path;
+    if (!await _hasRoom(game, item.needs)) {
+      return SpaceResult(item, SpaceOutcome.noRoom);
+    }
+    final work = await _workBeside(game);
+    final stop = _switchStop = SwitchStop();
+    try {
+      final made = p.join(work.path, p.basename(game));
+      final outcome = await combineSwitch(item.parts, made,
+          stop: stop, onProgress: _tell);
+      if (_stop || outcome == SwitchOutcome.stopped) return null;
+      if (outcome == SwitchOutcome.mismatch) {
+        return SpaceResult(item, SpaceOutcome.mismatch);
+      }
+      final size = await File(made).length();
+      final now = await _swap(made, game, game);
+      if (now == null) return SpaceResult(item, SpaceOutcome.fileFailed);
+      await _moveGame(game, now, size);
+      var kept = false;
+      for (final file in item.files.skip(1)) {
+        if (await _recycle(file)) {
+          await _library.removeGame(file);
+        } else {
+          kept = true;
+        }
+      }
+      return SpaceResult(
+          item, kept ? SpaceOutcome.originalKept : SpaceOutcome.done,
+          freed: kept || item.bytes < size ? 0 : item.bytes - size);
+    } finally {
+      _switchStop = null;
+      stop.free();
+      await _clear(work);
+    }
+  }
+
+  Future<SpaceResult?> _split(SpaceItem item) async {
+    final source = item.path, folder = p.dirname(source);
+    if (!await _hasRoom(source, item.needs)) {
+      return SpaceResult(item, SpaceOutcome.noRoom);
+    }
+    final work = await _workBeside(source);
+    final stop = _switchStop = SwitchStop();
+    try {
+      final (outcome, names) = await splitSwitch(source, work.path,
+          stop: stop, onProgress: _tell);
+      if (_stop || outcome == SwitchOutcome.stopped) return null;
+      if (outcome == SwitchOutcome.mismatch) {
+        return SpaceResult(item, SpaceOutcome.mismatch);
+      }
+      final targets = [for (final n in names) p.join(folder, n)];
+      for (final t in targets) {
+        if (romPathKey(t) != romPathKey(source) && await File(t).exists()) {
+          return SpaceResult(item, SpaceOutcome.nameTaken);
+        }
+      }
+      final beside = <String, int>{};
+      for (final (i, t) in targets.indexed.skip(1)) {
+        final made = File(p.join(work.path, names[i]));
+        await made.rename(t);
+        beside[t] = await File(t).length();
+      }
+      final game = File(p.join(work.path, names.first));
+      final size = await game.length();
+      final now = await _swap(game.path, source, targets.first);
+      if (now == null) {
+        for (final t in beside.keys) {
+          await File(t).delete();
+        }
+        return SpaceResult(item, SpaceOutcome.fileFailed);
+      }
+      await _moveGame(source, now, size, beside: beside);
+      return SpaceResult(item, SpaceOutcome.done, made: [now, ...beside.keys]);
+    } finally {
+      _switchStop = null;
+      stop.free();
+      await _clear(work);
+    }
   }
 
   Future<SpaceResult?> _convert(
@@ -205,11 +355,7 @@ class SpaceWorker extends ChangeNotifier {
     if (before == null) return SpaceResult(item, SpaceOutcome.cannotCheck);
     if (_stop) return null;
 
-    // In a folder of its own beside the game: the same drive, so the finished
-    // file only has to be renamed.
-    final work = Directory(p.join(p.dirname(source), convertingFolder));
-    if (await work.exists()) await work.delete(recursive: true);
-    await work.create();
+    final work = await _workBeside(source);
     // Its real name from the start, which the hash goes by.
     final made = p.join(work.path, p.basename(target));
     try {
@@ -291,17 +437,15 @@ class SpaceWorker extends ChangeNotifier {
       return SpaceResult(item, SpaceOutcome.toolFailed, detail: e.message);
     } finally {
       _tool = null;
-      try {
-        await work.delete(recursive: true);
-      } on FileSystemException catch (e) {
-        LogService.error('SpaceWorker', 'Cannot remove ${work.path}', err: e);
-      }
+      await _clear(work);
     }
   }
 
   /// Everything kept by file path goes along to the new file.
-  Future<void> _moveGame(String from, String to, int size) async {
-    await _library.replaceFile(from, to, size);
+  Future<void> _moveGame(String from, String to, int size,
+      {Map<String, int> beside = const {}}) async {
+    await _library.replaceFile(from, to, size, beside: beside);
+    if (from == to) return;
     await _scraped.move(from, to);
     final (a, b) = (
       memberKeyFor(gameId: null, filePath: from),

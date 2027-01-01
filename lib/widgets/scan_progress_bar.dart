@@ -24,7 +24,7 @@ class ScanProgressBar extends StatelessWidget {
         final title = p.title;
         final text = title == null
             ? p.label
-            : ShellStrings.runProgress(title, p.done, p.total);
+            : ShellStrings.runProgress(title, p.done, p.total, p.label);
         return Material(
           color: ui.surface,
           shape: Border(

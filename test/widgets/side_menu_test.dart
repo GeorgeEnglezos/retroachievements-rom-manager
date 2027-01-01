@@ -206,6 +206,29 @@ void main() {
     expect(find.textContaining('is out'), findsNothing);
   });
 
+  testWidgets('a job on the files shows its game and a working Stop', (
+    tester,
+  ) async {
+    var stops = 0;
+    ScanProgress.instance.publish(
+      running: true,
+      value: 0.42,
+      title: 'Combining, game 1 of 3',
+      label: 'Moon Quest, 42%',
+      onCancel: () => stops++,
+    );
+    await pumpMenu(tester);
+    expect(find.text('Combining, game 1 of 3'), findsOneWidget);
+    expect(find.text('Moon Quest, 42%'), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pump();
+    expect(stops, 1);
+    expect(find.text('Stopping…'), findsOneWidget);
+
+    await pumpMenu(tester, iconsOnly: true);
+    expect(_byHint('Combining, game 1 of 3'), findsOneWidget);
+  });
+
   testWidgets('library update shows its count, step and a working Cancel', (
     tester,
   ) async {

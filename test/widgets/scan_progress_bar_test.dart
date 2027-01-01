@@ -35,6 +35,22 @@ void main() {
     );
   });
 
+  testWidgets('a job without a count says what it is working on', (
+    tester,
+  ) async {
+    ScanProgress.instance.publish(
+      running: true,
+      title: 'Combining, game 1 of 3',
+      label: 'Moon Quest, 42%',
+    );
+    await pumpBar(tester);
+    expect(
+      find.text('Combining, game 1 of 3: Moon Quest, 42%'),
+      findsOneWidget,
+    );
+    expect(find.text('Stop'), findsOneWidget);
+  });
+
   // Spamming Cancel must not queue up cancels, and the button has to say the
   // press landed: silence is what makes users hammer it.
   testWidgets('cancel fires once and then reads as cancelling', (tester) async {
