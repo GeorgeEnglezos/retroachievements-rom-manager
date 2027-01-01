@@ -201,24 +201,18 @@ class TheGamesDb extends ArtworkSite {
 
   /// List name -> id -> name. The site gives a game's genres and companies as
   /// numbers.
-  // ponytail: three lookups per download run; save the lists to disk if short
+  // ponytail: three lookups per start of RARM; save the lists to disk if short
   // runs start to eat the month's lookups.
   final _names = <String, Map<String, dynamic>>{};
 
   Future<String?> _named(String list, Object? ids) async {
     final wanted = jsonList(ids);
     if (wanted.isEmpty) return null;
-    var names = _names[list];
-    if (names == null) {
-      _names[list] = names = const {};
-      try {
-        final json = await _get('/v1/$list', const {});
-        _names[list] = names = jsonMap(jsonMap(json['data'])[list.toLowerCase()]);
-      } on LookupStopped {
-        // The game keeps its other details; the next lookup reports the stop.
-      }
-    }
-    final found = [for (final id in wanted) ?jsonText(jsonMap(names?['$id'])['name'])];
+    // A stop ends the lookup of the game too: saved without these, it would
+    // count as complete and never be asked for again.
+    final names = _names[list] ??= jsonMap(
+        jsonMap((await _get('/v1/$list', const {}))['data'])[list.toLowerCase()]);
+    final found = [for (final id in wanted) ?jsonText(jsonMap(names['$id'])['name'])];
     return found.isEmpty ? null : found.join(', ');
   }
 

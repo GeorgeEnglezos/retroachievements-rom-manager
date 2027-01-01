@@ -116,7 +116,7 @@ class _ChangeCoverDialogState extends State<_ChangeCoverDialog> {
       _title.text,
       widget.consoleId,
     );
-    if (!mounted) return;
+    if (_search != search) return;
     final offers = [for (final c in found.covers) _Offer(c)];
     setState(() {
       _busy = false;
@@ -250,7 +250,9 @@ class _ChangeCoverDialogState extends State<_ChangeCoverDialog> {
               icon: Icons.travel_explore,
               title: CoverStrings.online,
               subtitle: switch (sites) {
-                [] => CoverStrings.notCovered,
+                [] => widget.downloads.hasSite
+                    ? CoverStrings.notCovered
+                    : ArtworkStrings.noKey,
                 [final site] => CoverStrings.onlyFrom(siteName(site.id)),
                 _ => CoverStrings.both,
               },

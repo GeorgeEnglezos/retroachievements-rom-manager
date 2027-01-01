@@ -1,4 +1,5 @@
 import 'scan_progress.dart';
+import 'space_worker.dart';
 
 /// One fetch run's progress and cancel state. Publishes to [ScanProgress] so
 /// the app-wide bar renders it on any route, and exposes [cancelled] for
@@ -17,9 +18,11 @@ class ScanRun {
 
   bool get cancelled => _cancelled;
 
-  /// True while any run holds the (singleton) bar. Entry points disable on
-  /// this so two runs cannot write the same SystemData at once.
-  static bool get busy => ScanProgress.instance.running;
+  /// True while any run holds the (singleton) bar, or games are being trimmed
+  /// or converted. Entry points disable on this so two runs cannot write the
+  /// same SystemData at once.
+  static bool get busy =>
+      ScanProgress.instance.running || SpaceWorker.instance.running;
 
   /// [title] names a run that isn't a library update.
   void start({int total = 0, String label = '', String? title}) {

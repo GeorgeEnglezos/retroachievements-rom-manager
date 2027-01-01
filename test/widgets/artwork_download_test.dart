@@ -590,7 +590,7 @@ void main() {
     await settings(tester, d);
     expect(source.checks, 0);
     expect(find.text('Connected. 19,950 lookups left today.'), findsOneWidget);
-    expect(find.text(ArtworkStrings.usedForRest), findsOneWidget);
+    expect(find.textContaining(ArtworkStrings.usedForRest), findsOneWidget);
 
     await downloadFrom(tester, 'Download for 2 games', 2);
     expect(

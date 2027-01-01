@@ -38,8 +38,25 @@ class HashService {
         bool unsupportedFormat,
         String? note
       })> computeHash(String filePath, int consoleId, {String? dolphinToolPath}) {
-    return Isolate.run(() => _hash(filePath, consoleId, dolphinToolPath));
+    // One at a time: the log callback is shared by the whole process, and a
+    // scan and a conversion can both be hashing.
+    final result =
+        _last.then((_) => _inIsolate(filePath, consoleId, dolphinToolPath));
+    _last = result.then((_) {}, onError: (_) {});
+    return result;
   }
+
+  static Future<void> _last = Future.value();
+
+  // On its own, so that what is sent along holds only these values.
+  static Future<
+      ({
+        String? hash,
+        List<String> log,
+        bool unsupportedFormat,
+        String? note
+      })> _inIsolate(String filePath, int consoleId, String? dolphinToolPath) =>
+      Isolate.run(() => _hash(filePath, consoleId, dolphinToolPath));
 
   static Future<
       ({
@@ -130,8 +147,8 @@ class HashService {
   }
 
   /// Runs [hashFn] with the rcheevos log callback wired into [log]. The callback
-  /// is process-global and only safe while hashing is sequential (FetchEngine
-  /// hashes one file at a time); concurrent hashing needs a thread-local shim.
+  /// is process-global and only safe while hashing is sequential, which
+  /// [computeHash] sees to.
   static String? _runNative(List<String> log, String? Function() hashFn) {
     final cb = NativeCallable<Void Function(Pointer<Utf8>)>.isolateLocal(
       (Pointer<Utf8> msg) => log.add(msg.toDartString()),

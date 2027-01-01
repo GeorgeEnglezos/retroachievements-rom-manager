@@ -16,6 +16,11 @@ import 'thegamesdb.dart';
 /// persistence. Keys are normalized+lowercased ROM paths so lookups survive case
 /// differences. What each app said is kept apart, so importing from one never
 /// loses what another had; [get] returns them combined. Pass [baseDir] in tests.
+/// The saved path of a picture in `data/thegamesdb`, as Windows or any other
+/// system writes it in JSON.
+final _downloaded =
+    RegExp(r'"[^"]*[/\\]data[/\\]+thegamesdb[/\\]+([^"/\\]+)"');
+
 class ScrapedStore extends ChangeNotifier {
   ScrapedStore({this._baseDir});
 
@@ -52,7 +57,12 @@ class ScrapedStore extends ChangeNotifier {
     try {
       final f = await _file();
       if (!await f.exists()) return;
-      final data = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      // Downloaded pictures sit beside this file, which may have come from
+      // another computer in a backup.
+      final text = (await f.readAsString()).replaceAllMapped(
+          _downloaded,
+          (m) => jsonEncode(p.join(f.parent.path, 'thegamesdb', m[1]!)));
+      final data = jsonDecode(text) as Map<String, dynamic>;
       for (final e in data.entries) {
         final saved = e.value as Map<String, dynamic>;
         // Up to 0.1.0 only these lists were read, one plain game per ROM.
@@ -141,6 +151,20 @@ class ScrapedStore extends ChangeNotifier {
     for (final key in romPaths.map(romPathKey)) {
       if (_byApp[key]?.remove(app) != null) _combine(key);
     }
+    await _save();
+  }
+
+  /// Hands what the ROM at [from] has to the file that replaced it.
+  Future<void> move(String from, String to) async {
+    await load();
+    final apps = _byApp.remove(romPathKey(from));
+    if (apps == null) return;
+    _mem.remove(romPathKey(from));
+    final key = romPathKey(to);
+    _byApp[key] = {
+      for (final a in apps.entries) a.key: a.value.copyWith(romPath: to),
+    };
+    _combine(key);
     await _save();
   }
 

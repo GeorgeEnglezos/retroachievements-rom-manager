@@ -97,7 +97,7 @@ class _FolderViewState extends State<FolderView> {
   final PlaylistStore _playlistStore = PlaylistStore();
   late final Library _lib = widget.library ?? Library.instance;
   final Map<String, SystemData> _systemData = {};
-  late int _seenClearCount = _lib.clearCount;
+  int _seenReplaced = 0;
   List<Playlist> _playlists = [];
   Map<String, Set<String>> _membership = {};
   bool _loading = true;
@@ -201,6 +201,7 @@ class _FolderViewState extends State<FolderView> {
   @override
   void initState() {
     super.initState();
+    _seenReplaced = _lib.replacedCount;
     _lib.addListener(_onLibraryChanged);
     appModeListenable.addListener(_onModeChanged);
     _loadPersisted();
@@ -222,12 +223,13 @@ class _FolderViewState extends State<FolderView> {
     if (mounted) setState(() {});
   }
 
-  // Only a wipe reloads: this view saves to the library itself mid-fetch, so
-  // reloading on every save would swap the ROM list out from under the fetch.
-  // Without it, the stale _systemData would be saved straight back after a wipe.
+  // Only a wipe reloads, or games being trimmed or converted: this view saves
+  // to the library itself mid-fetch, so reloading on every save would swap the
+  // ROM list out from under the fetch. Without it, the stale _systemData would
+  // be saved straight back.
   void _onLibraryChanged() {
-    if (_lib.clearCount == _seenClearCount) return;
-    _seenClearCount = _lib.clearCount;
+    if (_lib.replacedCount == _seenReplaced) return;
+    _seenReplaced = _lib.replacedCount;
     _systemData.clear();
     _loadPersisted();
   }

@@ -34,6 +34,24 @@ void main() {
     expect(store.get('/nope'), isNull);
   });
 
+  test('downloaded pictures are found after moving to another computer',
+      () async {
+    const away = {
+      'boxart': r'C:\Users\someone\RARM\data\thegamesdb\a 1.png',
+      'title': '/home/someone/rarm/data/thegamesdb/b.png',
+      'logo': '/roms/psx/media/logo.png',
+    };
+    await store.putAll({
+      'gamelist': [const ScrapedGame.untitled(rom, images: away)],
+    });
+    String here(String name) => p.join(dir.path, 'data', 'thegamesdb', name);
+    expect((await reopened()).get(rom)?.images, {
+      'boxart': here('a 1.png'),
+      'title': here('b.png'),
+      'logo': away['logo'],
+    });
+  });
+
   test('apps fill each other\'s gaps, the more trusted one winning', () async {
     // The less trusted app first: the order of importing must not matter.
     await store.putAll({

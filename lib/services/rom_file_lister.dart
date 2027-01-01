@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:rarm/services/scan_settings.dart';
+import 'package:rarm/services/space_finder.dart' show convertingFolder;
 
 /// A ROM file plus its size, gathered off the UI thread.
 class RomFile {
@@ -28,6 +29,7 @@ Future<List<RomFile>> listRomFiles(
     try {
       await for (final entity in dir.list(recursive: true, followLinks: false)) {
         if (entity is! File) continue;
+        if (entity.path.contains(convertingFolder)) continue;
         if (!ScanSettings.hasEnabledExtension(entity.path, enabledExtensions)) {
           continue;
         }

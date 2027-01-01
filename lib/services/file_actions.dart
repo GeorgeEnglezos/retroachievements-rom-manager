@@ -122,6 +122,23 @@ class FileActions {
     }
   }
 
+  /// Shows the recycle bin in the system's file manager.
+  static Future<bool> openRecycleBin() async {
+    try {
+      final (program, target) = Platform.isWindows
+          ? ('explorer.exe', 'shell:RecycleBinFolder')
+          : Platform.isMacOS
+              ? ('open', p.join(Platform.environment['HOME'] ?? '', '.Trash'))
+              : ('xdg-open', 'trash:///');
+      final result = await Process.run(program, [target]);
+      // Explorer's exit code is 1 even when it worked.
+      return Platform.isWindows || result.exitCode == 0;
+    } catch (e) {
+      LogService.error('FileActions/openRecycleBin', 'Failed', err: e);
+      return false;
+    }
+  }
+
   /// Opens [path] with the OS default handler for its file type.
   static Future<bool> launchWithDefaultApp(String path) async {
     try {

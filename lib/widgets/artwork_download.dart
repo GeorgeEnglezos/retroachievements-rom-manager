@@ -40,49 +40,49 @@ const _words = <ArtKind,
   ArtKind.covers: (
     name: ArtworkStrings.covers,
     lack: ArtworkStrings.aCover,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.gotCovers,
   ),
   ArtKind.details: (
     name: ArtworkStrings.details,
     lack: ArtworkStrings.someDetails,
-    it: 'them',
+    it: ArtworkStrings.them,
     got: ArtworkStrings.gotDetails,
   ),
   ArtKind.screenshots: (
     name: ArtworkStrings.screenshots,
     lack: ArtworkStrings.aScreenshot,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.gotScreenshots,
   ),
   ArtKind.titleScreens: (
     name: ArtworkStrings.titleScreens,
     lack: ArtworkStrings.aTitleScreen,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.gotTitleScreens,
   ),
   ArtKind.boxes3d: (
     name: ArtworkStrings.boxes3d,
     lack: ArtworkStrings.a3dBox,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.got3dBoxes,
   ),
   ArtKind.media: (
     name: ArtworkStrings.media,
     lack: ArtworkStrings.someMedia,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.gotMedia,
   ),
   ArtKind.fanArt: (
     name: ArtworkStrings.fanArt,
     lack: ArtworkStrings.someFanArt,
-    it: 'it',
+    it: ArtworkStrings.it,
     got: ArtworkStrings.gotFanArt,
   ),
   ArtKind.logos: (
     name: ArtworkStrings.logos,
     lack: ArtworkStrings.aLogo,
-    it: 'one',
+    it: ArtworkStrings.one,
     got: ArtworkStrings.gotLogos,
   ),
 };
@@ -266,12 +266,18 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
           ArtworkStrings.theGamesDb,
           !theGamesDb.canAsk
               ? _lookups(theGamesDb)
-              : screenScraper.canAsk &&
+              : [
+                  // Known once the site has answered with them.
+                  theGamesDb.lookupsLeft == null
+                      ? ArtworkStrings.noSignIn
+                      : ArtworkStrings.connected,
+                  screenScraper.canAsk &&
                       _choices.kinds.every((k) =>
                           _choices.pick(k) ==
                           (site: ScreenScraper.siteId, only: false))
-                  ? ArtworkStrings.usedForRest
-                  : [ArtworkStrings.connected, ?_lookups(theGamesDb)].join(' '),
+                      ? ArtworkStrings.usedForRest
+                      : _lookups(theGamesDb),
+                ].nonNulls.join(' '),
         ),
         if (missing != null)
           row(

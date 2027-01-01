@@ -136,9 +136,12 @@ class ArtworkDownloads {
   /// Whether a download could find anything now.
   bool get canDownload => _sites.any((s) => s.canAsk);
 
+  /// Whether there is any site to ask.
+  bool get hasSite => _sites.any((s) => s.ready);
+
   /// The sites in use that know [consoleId], for a search by hand.
   List<ArtworkSite> sitesFor(int? consoleId) =>
-      [for (final s in _sites) if (s.consoles.containsKey(consoleId)) s];
+      [for (final s in _sites) if (s.ready && s.consoles.containsKey(consoleId)) s];
 
   /// Learns how many lookups are left where that isn't known, or was none.
   /// TheGamesDB charges one for the answer, so it is only asked when it is all

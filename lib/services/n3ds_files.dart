@@ -33,12 +33,17 @@ class N3dsFile {
   final int size;
   final int modified;
 
+  /// Where the byte with the "not encrypted" mark is. Only known right after
+  /// reading, and never for a package, whose contents carry checksums.
+  final int? markAt;
+
   const N3dsFile({
     required this.titleId,
     this.version = 0,
     this.content = N3dsContent.readable,
     this.size = 0,
     this.modified = 0,
+    this.markAt,
   });
 
   TitlePart get part => switch (titleId.substring(0, 8)) {
@@ -141,7 +146,7 @@ Future<bool> _read(List<String> paths, Directory dataDir) async {
           old?.modified == modified) {
         continue;
       }
-      final file = await _readHeader(path, stat.size, modified);
+      final file = await readN3dsHeader(path, stat.size, modified);
       if (file == null) continue;
       if (jsonEncode(file) == jsonEncode(old)) continue;
       _known[romPathKey(path)] = file;
@@ -174,8 +179,9 @@ int? tmdSignatureSize(int kind) => switch (kind) {
       _ => null,
     };
 
-/// Null when the file isn't laid out the way its name says.
-Future<N3dsFile?> _readHeader(String path, int size, int modified) async {
+/// What the file at [path] says about itself, read anew. Null when it isn't
+/// laid out the way its name says.
+Future<N3dsFile?> readN3dsHeader(String path, int size, int modified) async {
   final f = await File(path).open();
   try {
     Future<ByteData> at(int offset, int length) async {
@@ -212,7 +218,7 @@ Future<N3dsFile?> _readHeader(String path, int size, int modified) async {
     final magic = String.fromCharCodes(Uint8List.sublistView(h, 0x100, 0x104));
     // A cartridge image holds several parts, the game first; .cxi is just that.
     final game = switch (magic) {
-      'NCSD' => h.getUint32(0x120, le) * 0x200,
+      'NCSD' => h.getUint32(0x120, le) * (0x200 << h.getUint8(0x18E)),
       'NCCH' => 0,
       _ => null,
     };
@@ -222,6 +228,7 @@ Future<N3dsFile?> _readHeader(String path, int size, int modified) async {
       content: await _content(at, game),
       size: size,
       modified: modified,
+      markAt: game + 0x18F,
     );
   } finally {
     await f.close();
@@ -238,8 +245,10 @@ Future<N3dsContent> _content(
       String.fromCharCodes(Uint8List.sublistView(d, from, to));
   if (text(h, 0x100, 0x104) != 'NCCH') return N3dsContent.encrypted;
   if (h.getUint8(0x18F) & 4 != 0) return N3dsContent.readable;
-  final programs = h.getUint32(0x1A0, le) * 0x200;
-  final assets = h.getUint32(0x1B0, le) * 0x200;
+  // Offsets count in blocks, doubled as often as this byte says.
+  final unit = 0x200 << h.getUint8(0x18E);
+  final programs = h.getUint32(0x1A0, le) * unit;
+  final assets = h.getUint32(0x1B0, le) * unit;
   final plain = [
     if (h.getUint32(0x180, le) != 0)
       // The second header repeats the game's id.

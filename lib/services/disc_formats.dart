@@ -58,19 +58,18 @@ class DiscFormats {
 
   /// CD/DVD systems (RA console ids) whose raw images can become CHD: Sega CD,
   /// PlayStation, PS2, Saturn, Dreamcast, PSP, 3DO, PC-FX, Neo Geo CD,
-  /// PC Engine CD, Jaguar CD.
-  static const _chdConsoles = {9, 12, 21, 39, 40, 41, 43, 49, 56, 76, 77};
+  /// PC Engine CD. Not Jaguar CD, whose emulators don't read CHD.
+  static const _chdConsoles = {9, 12, 21, 39, 40, 41, 43, 49, 56, 76};
+
+  /// PS2 and PSP, whose .iso files are DVD and UMD images.
+  static const dvdConsoles = {21, pspConsoleId};
+  static const pspConsoleId = 41;
 
   /// RA console id for the Wii, whose RVZ only DolphinTool can hash.
   static const wiiConsoleId = 19;
 
   /// GameCube and Wii.
   static const _rvzConsoles = {16, wiiConsoleId};
-
-  static const _rawCdExts = {'iso', 'bin', 'cue', 'gdi', 'img'};
-  static const _sheetExts = {'cue', 'gdi'};
-  static const _trackExts = {'bin', 'img'};
-  static const _rawGcWiiExts = {'iso', 'gcm', 'wbfs'};
 
   /// The format worth converting [consoleId]'s raw discs to, or null when the
   /// system has none (cartridges, unknown).
@@ -80,17 +79,4 @@ class DiscFormats {
           : _rvzConsoles.contains(consoleId)
               ? DiscTarget.rvz
               : null;
-
-  /// True when [path] is an uncompressed image that could become [target].
-  /// NKit is skipped: RA can't hash it before or after conversion.
-  static bool isUncompressedDisc(String path, DiscTarget target) =>
-      !isNkit(path) &&
-      (target == DiscTarget.chd ? _rawCdExts : _rawGcWiiExts)
-          .contains(bareExtension(path));
-
-  /// True for a .cue/.gdi sheet, which stands for its track files.
-  static bool isCueSheet(String path) => _sheetExts.contains(bareExtension(path));
-
-  /// True for a raw track (.bin/.img) that a sheet may reference.
-  static bool isTrackFile(String path) => _trackExts.contains(bareExtension(path));
 }

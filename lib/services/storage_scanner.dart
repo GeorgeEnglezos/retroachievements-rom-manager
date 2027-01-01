@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'disc_formats.dart';
 import 'scan_settings.dart';
+import 'space_finder.dart' show convertingFolder;
 import 'storage_treemap.dart';
 
 /// The scan filters applied while measuring storage, so the Storage tab hides
@@ -17,6 +17,7 @@ class StorageFilter {
   /// A file worth counting, found while walking [root]: enabled extension, not
   /// excluded, and not inside an ignored subfolder.
   bool allowsFile(String path, String root) =>
+      !path.contains(convertingFolder) &&
       ScanSettings.hasEnabledExtension(path, enabledExtensions) &&
       !ScanSettings.isFileExcluded(path, excludedLower) &&
       !ScanSettings.isUnderIgnoredFolder(path, root, ignoredLower);
@@ -71,54 +72,6 @@ Future<Map<String, int>> systemSizes((List<String>, StorageFilter) args) async {
   return out;
 }
 
-/// Uncompressed disc images per system path in [args].$1 (path to RA console
-/// id), for the compression advisor. In a folder holding a .cue/.gdi sheet, the
-/// sheet stands for its track files, so `games` counts each such set once.
-/// Systems with no [DiscTarget] or no raw images are left out. Top-level so it
-/// can run in `compute`.
-Future<Map<String, ({int games, int bytes})>> uncompressedDiscs(
-    (Map<String, int?>, StorageFilter) args) async {
-  final (systems, filter) = args;
-  final out = <String, ({int games, int bytes})>{};
-  for (final MapEntry(key: path, value: consoleId) in systems.entries) {
-    final target = DiscFormats.compressTargetFor(consoleId);
-    if (target == null) continue;
-    var games = 0, bytes = 0;
-    // Tracks only count as games in folders with no sheet to stand for them.
-    final sheetDirs = <String>{};
-    final tracksPerDir = <String, int>{};
-    try {
-      await for (final entity
-          in Directory(path).list(recursive: true, followLinks: false)) {
-        if (entity is! File ||
-            !filter.allowsFile(entity.path, path) ||
-            !DiscFormats.isUncompressedDisc(entity.path, target)) {
-          continue;
-        }
-        bytes += await _fileLength(entity);
-        if (DiscFormats.isTrackFile(entity.path)) {
-          tracksPerDir.update(entity.parent.path, (n) => n + 1,
-              ifAbsent: () => 1);
-        } else {
-          games++;
-          if (DiscFormats.isCueSheet(entity.path)) {
-            sheetDirs.add(entity.parent.path);
-          }
-        }
-      }
-    } on FileSystemException {
-      // Unreadable or missing folder: keep whatever was counted.
-    }
-    // ponytail: a sheet hides every track in its folder, so a loose .bin next
-    // to another game's .cue goes uncounted; parse the sheets if that matters.
-    for (final MapEntry(key: dir, value: n) in tracksPerDir.entries) {
-      if (!sheetDirs.contains(dir)) games += n;
-    }
-    if (games > 0) out[path] = (games: games, bytes: bytes);
-  }
-  return out;
-}
-
 /// Recursive total of every allowed file under [dir]. Files inside ignored
 /// subfolders, excluded files, and non-ROM extensions are skipped; unreadable
 /// entries too.
@@ -143,31 +96,3 @@ Future<int> _fileLength(File file) async {
     return 0;
   }
 }
-
-/// One row of the compression advisor: a system's raw disc images, what
-/// format they would convert to and the rough saving.
-typedef CompressionAdvice = ({
-  String path,
-  int games,
-  int bytes,
-  DiscTarget target,
-  int saving,
-});
-
-/// Turns [uncompressedDiscs]' output into advisor rows, largest saving first.
-/// Systems whose console ([consoleIds]) has no [DiscTarget] are left out.
-List<CompressionAdvice> compressionAdvice(
-  Map<String, ({int games, int bytes})> discs,
-  Map<String, int?> consoleIds,
-) =>
-    [
-      for (final MapEntry(key: path, value: d) in discs.entries)
-        if (DiscFormats.compressTargetFor(consoleIds[path]) case final t?)
-          (
-            path: path,
-            games: d.games,
-            bytes: d.bytes,
-            target: t,
-            saving: t.estimatedSaving(d.bytes),
-          ),
-    ]..sort((a, b) => b.saving.compareTo(a.saving));

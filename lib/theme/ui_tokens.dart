@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+/// The amber of a box that asks for something, not an error. The same in every
+/// palette: only its outline and a faint wash are drawn with it.
+const kNotice = Color(0xFFC98A1B);
+
 /// Motion: one duration per kind of change and one curve, so every effect in
 /// the app moves at the same pace. Timers and debounces are not motion.
 abstract final class UiMotion {

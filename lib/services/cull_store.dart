@@ -98,6 +98,14 @@ class CullStore {
     await _persist();
   }
 
+  /// Keeps a decision when the game's member key changes.
+  Future<void> rename(String from, String to) async {
+    await _ensureLoaded();
+    if (!_decided.remove(from)) return;
+    _decided.add(to);
+    await _persist();
+  }
+
   /// "Start over" for one console: forgets the given decisions so the games
   /// re-enter the deck. Playlists are untouched (trashed games stay in Trash).
   Future<void> resetConsole(Iterable<String> memberKeys) async {

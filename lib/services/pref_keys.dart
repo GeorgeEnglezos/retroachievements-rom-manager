@@ -30,6 +30,9 @@ abstract final class PrefKeys {
   // Order in which a shortcut's icon is picked (shortcut_art.dart).
   static const shortcutArtOrder = 'shortcut_art_order';
 
+  // The chdman program the user chose (disc_tools.dart).
+  static const chdmanPath = 'chdman_path';
+
   // Library root folder (owned by library_folder.dart, also read by settings).
   static const lastFolder = 'last_folder';
 

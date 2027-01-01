@@ -105,6 +105,50 @@ void main() {
     expect(find.text('Sync progress'), findsOneWidget);
   });
 
+  testWidgets('a game that was converted shows its new file in the results', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final dataDir = Directory.systemTemp.createTempSync('hs_replace');
+    addTearDown(() => dataDir.deleteSync(recursive: true));
+    Directory('${dataDir.path}/data/systems').createSync(recursive: true);
+    File('${dataDir.path}/data/systems/snes.json').writeAsStringSync(
+      jsonEncode(
+        SystemData(
+          systemId: 'snes',
+          systemPath: '${dataDir.path}/SNES',
+          games: [_matched('${dataDir.path}/SNES')],
+          dismissedDuplicatePairs: const {},
+          consoleId: 3,
+        ).toJson(),
+      ),
+    );
+    await tester.runAsync(() async {
+      // In here, so its write lock runs on real time too.
+      final lib = Library(baseDir: dataDir);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeSearch(
+              store: PlaylistStore(),
+              onPlaylistChanged: () async {},
+              idle: (field) => field ?? const SizedBox.shrink(),
+              library: lib,
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField).first, 'Blahblah');
+      await _waitFor(tester, find.text('1.0 KB'));
+      expect(find.text('1.0 KB'), findsOneWidget);
+
+      final old = '${dataDir.path}/SNES/Blahblah (USA).sfc';
+      await lib.replaceFile(old, old, 2048);
+      await _waitFor(tester, find.text('2.0 KB'));
+    });
+    expect(find.text('2.0 KB'), findsOneWidget);
+  });
+
   testWidgets('desktop: the header gets the search summary and excludes '
       'become removable tags', (tester) async {
     SharedPreferences.setMockInitialValues({});

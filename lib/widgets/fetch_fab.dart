@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/pref_keys.dart';
 import '../services/scan_progress.dart';
+import '../services/scan_run.dart';
+import '../services/space_worker.dart';
 import 'ra_image.dart';
 import 'ui/ui_focusable.dart';
 import '../strings.dart';
@@ -53,14 +55,17 @@ class _FetchFabState extends State<FetchFab> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: ScanProgress.instance,
+      animation:
+          Listenable.merge([ScanProgress.instance, SpaceWorker.instance]),
       builder: (context, _) {
-        final busy = ScanProgress.instance.running;
+        final busy = ScanRun.busy;
         final path = _avatarPath;
         return UiFocusZoom(
           child: FloatingActionButton(
             heroTag: 'updateLibrary',
-            tooltip: FetchStrings.fabTooltip,
+            tooltip: SpaceWorker.instance.running
+                ? StorageStrings.waitForSpace
+                : FetchStrings.fabTooltip,
             onPressed: busy ? null : widget.onPressed,
             // Fill the whole FAB with the avatar, clipped to the FAB's shape.
             // ponytail: 56/16 are the M3 default regular-FAB size and corner

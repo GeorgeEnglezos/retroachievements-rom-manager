@@ -95,7 +95,18 @@ class _HomeSearchState extends State<HomeSearch> {
   @override
   void initState() {
     super.initState();
+    _seenReplaced = _lib.replacedCount;
+    _lib.addListener(_onLibraryChanged);
     shellTabBack[kLibraryDest] = _clearSearch;
+  }
+
+  int _seenReplaced = 0;
+
+  // A trimmed or converted game has another size or name now.
+  void _onLibraryChanged() {
+    if (_lib.replacedCount == _seenReplaced) return;
+    _seenReplaced = _lib.replacedCount;
+    if (_searchQuery.isNotEmpty) _runSearch(_searchQuery);
   }
 
   // Android Back leaves the search first; false with nothing to leave.
@@ -111,6 +122,7 @@ class _HomeSearchState extends State<HomeSearch> {
     if (shellTabBack[kLibraryDest] == _clearSearch) {
       shellTabBack.remove(kLibraryDest);
     }
+    _lib.removeListener(_onLibraryChanged);
     _debounceTimer?.cancel();
     _searchController.dispose();
     _excludeController.dispose();

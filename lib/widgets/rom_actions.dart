@@ -15,6 +15,8 @@ import '../services/file_actions.dart';
 import '../services/icon_service.dart';
 import '../services/library.dart';
 import '../services/log_service.dart';
+import '../services/n3ds_trim.dart';
+import '../services/scan_run.dart';
 import '../services/console_map.dart';
 import 'confirm_recycle_dialog.dart';
 import 'game_detail_dialog.dart';
@@ -203,6 +205,8 @@ class RomActions {
       ],
       if (!gamingMode)
         [
+          if (!ScanRun.busy && n3dsTrimmed(rom.filePath) > 0)
+            _item(ui, 'untrim', Icons.unfold_more, StorageStrings.putSpaceBack),
           _item(ui, 'exclude', Icons.block, GameActionStrings.exclude),
           _item(
             ui,
@@ -318,6 +322,16 @@ class RomActions {
         if (rom.gameId != null &&
             !await FileActions.openUrl(FileActions.raGameUrl(rom.gameId!))) {
           snack(GameActionStrings.browserFailed);
+        }
+      case 'untrim':
+        try {
+          await untrimN3ds(rom.filePath);
+          await Library.instance.replaceFile(
+              rom.filePath, rom.filePath, await File(rom.filePath).length());
+          snack(StorageStrings.spaceBack);
+        } catch (e) {
+          LogService.error('RomActions/untrim', 'Failed', err: e);
+          snack(StorageStrings.spaceBackFailed);
         }
       case 'why_unsupported':
         await _showWhyUnsupported(context);

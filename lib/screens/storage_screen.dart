@@ -8,7 +8,6 @@ import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
 import '../services/file_actions.dart';
-import '../services/disc_formats.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
@@ -16,6 +15,8 @@ import '../services/playlist_store.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
 import '../services/scraper/scraped_store.dart';
+import '../services/space_finder.dart';
+import '../services/space_worker.dart';
 import '../services/storage_scanner.dart';
 import '../services/storage_treemap.dart' show TreemapItem;
 import '../theme/ui_tokens.dart';
@@ -26,11 +27,12 @@ import '../widgets/phone_header.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/ui/ui_button.dart';
 import '../widgets/ui/ui_card.dart';
-import '../widgets/ui/ui_panel.dart';
 import '../widgets/ui/ui_sheet.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/rom_list_view.dart';
 import '../widgets/row_display.dart';
+import '../widgets/space_dialogs.dart';
+import '../widgets/space_panel.dart';
 import '../strings.dart';
 
 /// One level of the storage drill-down: a title plus the folders/files shown at
@@ -66,8 +68,9 @@ class _StorageScreenState extends State<StorageScreen> {
   Map<String, int?> _consoleIds = {};
   // Root-level system path → how many games its Library card counts.
   Map<String, int> _gameCounts = {};
-  // Root-level system path → its uncompressed disc images (advice only).
-  Map<String, ({int games, int bytes})> _discAdvice = {};
+  // What can free up space, per system and job.
+  final _adviceNow = ValueNotifier<List<SpaceAdvice>>(const []);
+  List<SpaceAdvice> get _advice => _adviceNow.value;
   // Resolved game per file path → its RA icon in the left gutter. Null value =
   // looked up, no match.
   final Map<String, RomResult?> _fileRoms = {};
@@ -79,6 +82,7 @@ class _StorageScreenState extends State<StorageScreen> {
     super.initState();
     // Re-read after a scan writes new summaries, or a filter changes.
     _lib.addListener(_onIndexChanged);
+    SpaceWorker.instance.addListener(_onWorkerChanged);
     settingsChanged.addListener(_onFiltersChanged);
     nameModeListenable.addListener(_onNameModeChanged);
     shellTabBack[kStorageDest] = _back;
@@ -88,18 +92,40 @@ class _StorageScreenState extends State<StorageScreen> {
   @override
   void dispose() {
     _lib.removeListener(_onIndexChanged);
+    SpaceWorker.instance.removeListener(_onWorkerChanged);
     settingsChanged.removeListener(_onFiltersChanged);
     nameModeListenable.removeListener(_onNameModeChanged);
     if (shellTabBack[kStorageDest] == _back) shellTabBack.remove(kStorageDest);
     _filterDebounce?.cancel();
+    _adviceNow.dispose();
     super.dispose();
   }
 
   // A scan wrote new summaries; re-read. Only refresh at the root level so an
   // active drill-down isn't reset.
   void _onIndexChanged() {
-    if (!mounted || _stack.length > 1) return;
+    if (!mounted) return;
+    if (_stack.length > 1) {
+      _filtersDirty = true;
+      return;
+    }
+    // It saves after every game; read again once it is through.
+    if (SpaceWorker.instance.running) return;
     _load();
+  }
+
+  bool _working = SpaceWorker.instance.running;
+
+  void _onWorkerChanged() {
+    final was = _working;
+    _working = SpaceWorker.instance.running;
+    if (!was || _working) return;
+    _onIndexChanged();
+    // The user may be on another page by now.
+    if (!spaceWindowOpen) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(spaceRunSummary(SpaceWorker.instance))));
+    }
   }
 
   // System rows show the display name, which the Settings tab can switch.
@@ -150,7 +176,10 @@ class _StorageScreenState extends State<StorageScreen> {
         await ScanSettings.enabledExtensions(),
       );
 
+  int _loads = 0;
+
   Future<void> _load() async {
+    final load = ++_loads;
     final summaries = await _lib.summaries();
     final filter = await _filter();
     final consoleIds = <String, int?>{
@@ -159,30 +188,52 @@ class _StorageScreenState extends State<StorageScreen> {
     };
     // Measure filtered on-disk size per system (off the UI isolate) so totals
     // match the drill-down, not just the matched-ROM bytes in each summary.
-    // The disc advisor walks in a second isolate at the same time.
+    // The search for space to free walks in a second isolate at the same time.
     final (sizes, advice) = await (
       compute<(List<String>, StorageFilter), Map<String, int>>(
           systemSizes, ([for (final s in summaries) s.systemPath], filter)),
-      compute<(Map<String, int?>, StorageFilter),
-              Map<String, ({int games, int bytes})>>(
-          uncompressedDiscs, (consoleIds, filter)),
+      compute<(Map<String, int?>, StorageFilter, {bool cleanUp}),
+              List<SpaceAdvice>>(
+          findSpace,
+          // Only before there is anything to press, so nothing can be running.
+          (consoleIds, filter, cleanUp: _loading && !SpaceWorker.instance.running)),
     ).wait;
     final items = [
       for (final s in summaries)
         TreemapItem(p.basename(s.systemPath), sizes[s.systemPath] ?? 0,
             path: s.systemPath),
     ];
-    if (!mounted) return;
+    // A later one has newer numbers.
+    if (!mounted || load != _loads) return;
     setState(() {
       _consoleIds = consoleIds;
       _gameCounts = {for (final s in summaries) s.systemPath: s.titles};
-      _discAdvice = advice;
+      _adviceNow.value = advice;
       _stack
         ..clear()
         ..add(_Level(StorageStrings.allSystems, items));
       _loading = false;
     });
   }
+
+  void _openSpace() => showUiSheet<void>(
+    context,
+    (_) => UiSheet(
+      title: StorageStrings.freeUpSpace,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        // Follows the run that is started from here.
+        child: ValueListenableBuilder(
+          valueListenable: _adviceNow,
+          builder: (_, advice, _) => SpacePanel(
+            advice: advice,
+            nameFor: _systemName,
+            titled: false,
+          ),
+        ),
+      ),
+    ),
+  );
 
   Future<void> _drill(TreemapItem item) async {
     if (item.path == null || _drilling) return;
@@ -441,7 +492,6 @@ class _StorageScreenState extends State<StorageScreen> {
               : (isFile ? () => _openFile(it.path!) : () => _drill(it))));
       leadings.add(_leadingFor(it, isRoot: isRoot, isFile: isFile));
     }
-    final advice = compressionAdvice(_discAdvice, _consoleIds);
     final list = RomListView(
       rows: rows,
       leadings: leadings,
@@ -466,23 +516,9 @@ class _StorageScreenState extends State<StorageScreen> {
                     nameFor: _systemName,
                     consoleIds: _consoleIds,
                     gameCounts: _gameCounts,
-                    advice: advice,
+                    advice: _advice,
                     onOpen: _drill,
-                    onAdvice: () => showUiSheet<void>(
-                      context,
-                      (_) => UiSheet(
-                        title: StorageStrings.compressionTitle,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                          child: _CompressionAdvisor(
-                            rows: advice,
-                            nameFor: _systemName,
-                            consoleIds: _consoleIds,
-                            titled: false,
-                          ),
-                        ),
-                      ),
-                    ),
+                    onAdvice: _openSpace,
                   )
                 : Column(
                     children: [
@@ -503,8 +539,8 @@ class _StorageScreenState extends State<StorageScreen> {
     }
 
     return LayoutBuilder(builder: (context, box) {
-      // The advisor stands beside the list when the window has room for both,
-      // above it otherwise (capped so short windows keep room for the list).
+      // The advisor stands beside the list when the window has room for both;
+      // otherwise one line above it opens it, as on a phone.
       final aside = isRoot && box.maxWidth >= 900;
       final main = Padding(
         padding: const EdgeInsets.fromLTRB(29, 16, 24, 0),
@@ -517,16 +553,7 @@ class _StorageScreenState extends State<StorageScreen> {
             ),
             if (isRoot && !aside) ...[
               const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: box.maxHeight / 3),
-                child: UiPanel(
-                  child: _CompressionAdvisor(
-                    rows: advice,
-                    nameFor: _systemName,
-                    consoleIds: _consoleIds,
-                  ),
-                ),
-              ),
+              _AdviceCard(advice: _advice, onTap: _openSpace),
             ],
             const SizedBox(height: 6),
             Expanded(
@@ -546,16 +573,15 @@ class _StorageScreenState extends State<StorageScreen> {
         children: [
           Expanded(child: main),
           Container(
-            width: 400,
+            width: 448,
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
             decoration: BoxDecoration(
               color: ui.surface,
               border: Border(left: BorderSide(color: ui.hairline)),
             ),
-            child: _CompressionAdvisor(
-              rows: advice,
+            child: SpacePanel(
+              advice: _advice,
               nameFor: _systemName,
-              consoleIds: _consoleIds,
               fill: true,
             ),
           ),
@@ -601,7 +627,7 @@ class _PhoneTotal extends StatelessWidget {
   }
 }
 
-/// The phone's root level: the total, the compression saving in one line, then
+/// The phone's root level: the total, the space to free in one line, then
 /// a tall row per system with its full name, game count and size bar.
 class _PhoneSystems extends StatelessWidget {
   final List<TreemapItem> items;
@@ -610,7 +636,7 @@ class _PhoneSystems extends StatelessWidget {
   final String Function(String path) nameFor;
   final Map<String, int?> consoleIds;
   final Map<String, int> gameCounts;
-  final List<CompressionAdvice> advice;
+  final List<SpaceAdvice> advice;
   final void Function(TreemapItem item) onOpen;
   final VoidCallback onAdvice;
 
@@ -637,11 +663,10 @@ class _PhoneSystems extends StatelessWidget {
           bytes: total,
         ),
       ),
-      if (advice.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: _AdviceCard(advice: advice, onTap: onAdvice),
-        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: _AdviceCard(advice: advice, onTap: onAdvice),
+      ),
       const SizedBox(height: 8),
       for (final it in items) _row(context, it),
     ],
@@ -720,17 +745,19 @@ class _PhoneSystems extends StatelessWidget {
   }
 }
 
-/// The compression advice in one line; a tap opens the full list.
+/// The space that can be freed in one line; a tap opens the full list.
 class _AdviceCard extends StatelessWidget {
-  final List<CompressionAdvice> advice;
+  final List<SpaceAdvice> advice;
   final VoidCallback onTap;
   const _AdviceCard({required this.advice, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final saving = advice.fold(0, (s, r) => s + r.saving);
-    final games = advice.fold(0, (s, r) => s + r.games);
+    final doable = doableSpace(advice);
+    final saving = doable.fold(0, (s, r) => s + r.saving);
+    final (games, fixable) = spaceGames(doable);
+    final systems = {for (final r in doable) r.systemPath}.length;
     return UiCard(
       onTap: onTap,
       flourish: FocusFlourish.none,
@@ -742,247 +769,25 @@ class _AdviceCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(StorageStrings.couldFree(formatBytes(saving)),
+                Text(
+                    saving == 0
+                        ? StorageStrings.freeUpSpace
+                        : StorageStrings.couldFree(formatBytes(saving)),
                     style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-                Text(StorageStrings.gamesInSystems(games, advice.length),
+                Text(
+                    doable.isEmpty
+                        ? (advice.isEmpty
+                            ? StorageStrings.nothingToFree
+                            : StorageStrings.convertOnComputer)
+                        : games == 0
+                            ? StorageStrings.onlyFixable(fixable)
+                            : StorageStrings.gamesInSystems(games, systems),
                     style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
               ],
             ),
           ),
           const SizedBox(width: 10),
           Icon(Icons.chevron_right, size: 20, color: ui.muted),
-        ],
-      ),
-    );
-  }
-}
-
-/// Per system: how many raw disc images, their size, the format to convert
-/// to and the rough saving, under the library-wide total. Advice only;
-/// nothing is converted here. [fill] lays it out for the full-height side
-/// panel, with the estimates note pinned to the bottom.
-class _CompressionAdvisor extends StatelessWidget {
-  final List<CompressionAdvice> rows;
-  final String Function(String path) nameFor;
-  final Map<String, int?> consoleIds;
-  final bool fill;
-
-  /// Off in the phone sheet, whose own bar carries the title.
-  final bool titled;
-
-  const _CompressionAdvisor({
-    required this.rows,
-    required this.nameFor,
-    required this.consoleIds,
-    this.fill = false,
-    this.titled = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final saving = rows.fold(0, (s, r) => s + r.saving);
-    final games = rows.fold(0, (s, r) => s + r.games);
-    final widest = rows.fold(0, (m, r) => r.bytes > m ? r.bytes : m);
-    final muted = ui.body.copyWith(color: ui.muted);
-    final note = Container(
-      padding: const EdgeInsets.only(top: 14),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: ui.hairline)),
-      ),
-      child: Text(StorageStrings.estimates,
-          style: ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted)),
-    );
-    final top = <Widget>[
-      if (titled) ...[
-        Text(StorageStrings.compressionTitle,
-            style: ui.body.copyWith(
-                fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 6),
-      ],
-      Text(StorageStrings.compressionHint, style: muted),
-      const SizedBox(height: 18),
-      if (rows.isEmpty)
-        Text(StorageStrings.noUncompressedDiscs, style: muted)
-      else ...[
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            border: Border.symmetric(
-                horizontal: BorderSide(color: ui.hairline)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(formatBytes(saving),
-                  style: ui.mono.copyWith(
-                      fontSize: 34,
-                      height: 38 / 34,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.68)),
-              Text(StorageStrings.couldBeFreed(rows.length, games),
-                  style: muted),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 18,
-                runSpacing: 4,
-                children: [
-                  _Legend(color: ui.trough, label: StorageStrings.sizeAfter),
-                  _Legend(color: ui.progress, label: StorageStrings.spaceSaved),
-                ],
-              ),
-            ],
-          ),
-        ),
-        for (var i = 0; i < rows.length; i++)
-          _AdviceRow(
-            row: rows[i],
-            name: nameFor(rows[i].path),
-            consoleId: consoleIds[rows[i].path],
-            widest: widest,
-            last: i == rows.length - 1,
-          ),
-      ],
-    ];
-    if (!fill) {
-      return SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [...top, const SizedBox(height: 14), note],
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: top,
-            ),
-          ),
-        ),
-        note,
-      ],
-    );
-  }
-}
-
-class _Legend extends StatelessWidget {
-  final Color color;
-  final String label;
-  const _Legend({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-              color: color, borderRadius: BorderRadius.circular(2)),
-        ),
-        const SizedBox(width: 7),
-        Text(label, style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
-      ],
-    );
-  }
-}
-
-/// One system in the advisor: its logo, name and saving, what it holds and
-/// the target format, and a bar of its size (after converting, then saved)
-/// against the biggest system's.
-class _AdviceRow extends StatelessWidget {
-  final CompressionAdvice row;
-  final String name;
-  final int? consoleId;
-  final int widest;
-  final bool last;
-
-  const _AdviceRow({
-    required this.row,
-    required this.name,
-    required this.consoleId,
-    required this.widest,
-    required this.last,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
-    final scale = widest == 0 ? 0.0 : row.bytes / widest;
-    final savedShare = row.bytes == 0 ? 0.0 : row.saving / row.bytes;
-    final detail = StorageStrings.compressionRow(
-          row.games,
-          formatBytes(row.bytes),
-          row.target == DiscTarget.chd ? StorageStrings.chd : StorageStrings.rvz,
-        ) +
-        (consoleId == DiscFormats.wiiConsoleId ? StorageStrings.wiiRvzNote : '');
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(
-        border: last
-            ? null
-            : Border(bottom: BorderSide(color: ui.hairline)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ConsoleLogoPlate(
-              consoleId: consoleId, width: 56, height: 32, outlined: true),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: strong),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(StorageStrings.save(formatBytes(row.saving)),
-                        style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
-                  ],
-                ),
-                Text(detail, style: ui.body.copyWith(color: ui.muted)),
-                const SizedBox(height: 8),
-                FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: scale.clamp(0.0, 1.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: SizedBox(
-                      height: 10,
-                      // Stretch: a childless ColoredBox takes the smallest
-                      // height it is allowed, which is zero in a plain Row.
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            flex: (1000 * (1 - savedShare)).round(),
-                            child: ColoredBox(color: ui.trough),
-                          ),
-                          Expanded(
-                            flex: (1000 * savedShare).round(),
-                            child: ColoredBox(color: ui.progress),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );

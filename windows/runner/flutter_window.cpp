@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -62,6 +63,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_CLOSE: {
+      // Flutter asks the app before closing only while this is the process's
+      // one window, and Windows leaves a hidden helper window behind after a
+      // file picker. Send the same question here, so a running converter is
+      // always stopped. A second click closes without waiting.
+      if (!flutter_controller_ || close_asked_) break;
+      close_asked_ = true;
+      const std::string ask =
+          R"({"method":"System.requestAppExit","args":[{"type":"required"}]})";
+      flutter_controller_->engine()->messenger()->Send(
+          "flutter/platform", reinterpret_cast<const uint8_t*>(ask.data()),
+          ask.size(), [hwnd](const uint8_t*, size_t) {
+            ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+          });
+      return 0;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

@@ -28,6 +28,9 @@ class FlutterWindow : public Win32Window {
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  // Whether the app was asked about closing since the last close click.
+  bool close_asked_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

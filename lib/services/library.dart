@@ -36,10 +36,11 @@ class Library extends ChangeNotifier {
   Future<void>? _initFuture;
   Directory? _systemsDirCache;
 
-  /// Bumped by [clear]. Screens that keep their own copy of a system (and so
-  /// can't just reload on every save) compare this to spot a wipe.
-  int get clearCount => _clearCount;
-  int _clearCount = 0;
+  /// Bumped by [clear] and [replaceFile]. Screens that keep their own copy of
+  /// a system (and so can't just reload on every save) compare this to spot a
+  /// wipe, or a game that was trimmed or converted.
+  int get replacedCount => _replacedCount;
+  int _replacedCount = 0;
 
   // Serializes mutations so concurrent saves can't double-assign ids.
   Future<void> _writeLock = Future.value();
@@ -193,6 +194,40 @@ class Library extends ChangeNotifier {
     });
   }
 
+  /// The ROM at [from] is now the file at [to] (the same path when only its
+  /// contents changed), [size] bytes big. What is known about the game stays,
+  /// unless [forget] says it has to be looked up again.
+  Future<void> replaceFile(String from, String to, int size,
+      {bool forget = false}) async {
+    await init();
+    await readHeaders([to]);
+    final norm = romPathKey(from);
+    return _locked(() async {
+      for (final d in _byId.values.toList()) {
+        if (!d.games.any((g) => romPathKey(g.filePath) == norm)) continue;
+        final nd = d.copyWith(games: [
+          for (final g in d.games)
+            romPathKey(g.filePath) != norm
+                ? g
+                : forget
+                    ? GameEntry.unscanned(to, fileSize: size)
+                    : GameEntry.fromJson({
+                        ...g.toJson(),
+                        'filePath': to,
+                        'fileName': p.basename(to),
+                        'fileSize': size,
+                      }),
+        ]);
+        _byId[nd.systemId] = nd;
+        final file =
+            File(p.join((await _systemsDir()).path, '${nd.systemId}.json'));
+        await writeAtomic(file, jsonEncode(nd.toJson()));
+      }
+      _replacedCount++;
+      notifyListeners();
+    });
+  }
+
   Future<void> remove(String path) async {
     await init();
     return _locked(() async {
@@ -211,7 +246,7 @@ class Library extends ChangeNotifier {
     await init();
     return _locked(() async {
       _byId.clear();
-      _clearCount++;
+      _replacedCount++;
       final dir = await _systemsDir();
       await for (final f in dir.list()) {
         if (f is File && f.path.endsWith('.json')) await f.delete();

@@ -464,7 +464,12 @@ abstract final class ArtworkStrings {
   static const refusedHere =
       'It refused your sign-in. Sign in again under Accounts.';
   static const usedForRest =
-      "Connected. Used for games ScreenScraper doesn't find.";
+      "Used for games ScreenScraper doesn't find.";
+  static const noSignIn = 'No sign-in needed.';
+  // How a game's missing pictures are referred to: "3 games miss one".
+  static const one = 'one';
+  static const them = 'them';
+  static const it = 'it';
   static const connected = 'Connected.';
   static String connectedToday(int? left) => left == null
       ? connected
@@ -948,34 +953,174 @@ abstract final class StorageStrings {
       'Largest first. Open a system to see its folders and files.';
   static String headerSummary(String size, int systems) =>
       '$size in $systems ${systems == 1 ? 'system' : 'systems'}';
-  static const compressionTitle = 'Compression advisor';
-  static const compressionHint =
-      'Uncompressed disc images found in your library, and what converting '
-      'them would save.';
-  static String couldBeFreed(int systems, int games) =>
-      'could be freed across $systems ${systems == 1 ? 'system' : 'systems'}, '
-      '$games ${games == 1 ? 'game' : 'games'}';
-  static const sizeAfter = 'Size after converting';
-  static const spaceSaved = 'Space saved';
-  static String save(String saving) => 'save $saving';
   static String systemsLargestFirst(int systems) =>
       '$systems ${systems == 1 ? 'system' : 'systems'}, largest first';
   static String items(int n) =>
       '$n ${n == 1 ? 'item' : 'items'}, largest first';
-  static String couldFree(String size) => 'Compression could free $size';
   static String gamesInSystems(int games, int systems) =>
       '$games ${games == 1 ? 'game' : 'games'} in '
       '$systems ${systems == 1 ? 'system' : 'systems'}';
-  static const estimates =
-      'These are estimates. CHD saves about 40% and RVZ about 50%. CHD suits '
-      'PlayStation, Saturn, Sega CD, PC Engine CD and Dreamcast. RVZ suits '
-      'GameCube and Wii.';
-  static const noUncompressedDiscs = 'No uncompressed disc images found.';
+  static String _games(int n) => '$n ${n == 1 ? 'game' : 'games'}';
+  static String couldFree(String size) => 'Free up $size';
+
+  // -- Free up space: the panel
+  static const freeUpSpace = 'Free up space';
+  static String inGames(int n) => ' in ${_games(n)}';
+  static const nothingToFree = 'Nothing to free up in your library.';
+  static const nothingToFreeHere = 'Nothing to free up on this device.';
+  static const trim = 'Trim';
+  static const fix = 'Fix';
+  static const convert = 'Convert';
+  static const show = 'Show';
   static const chd = 'CHD';
   static const rvz = 'RVZ';
-  static String compressionRow(int games, String size, String target) =>
-      '$games ${games == 1 ? 'game' : 'games'}, $size. Convert to $target.';
-  static const wiiRvzNote = ' Wii RVZ hashes only with DolphinTool (desktop).';
+  static String trimRow(int n, String size) =>
+      'Trim ${_games(n)}, frees $size';
+  static String fixRow(int n) => '${_games(n)} wrongly marked as encrypted';
+  static String convertRow(int n, String format, String size) =>
+      '${_games(n)} to $format, about $size';
+  static const estimates =
+      'RVZ and CHD savings are estimates. The 3DS figure is exact.';
+  static const allEstimates = 'These savings are estimates.';
+  static String onlyFixable(int n) =>
+      'No space to free up, but ${_games(n)} can be fixed.';
+  static const waitForSpace = 'Wait until Free up space is finished.';
+  static const openSettings = 'Open Settings';
+  static String rowButton(String button, String system, String detail) =>
+      '$button, $system: $detail';
+  static const convertOnComputer =
+      'Converting to RVZ or CHD needs RARM on a computer.';
+  static const waitForUpdate = 'Wait until the library update is finished.';
+
+  // -- Free up space: the programs it needs
+  static const chdNeedsTool = 'CHD needs a tool called chdman';
+  static const chdToolHelp =
+      'It comes with MAME, a free program. Download the official build, open '
+      'it to unpack it, then choose the chdman file.';
+  static const chdToolHelpPackage =
+      'It comes with MAME, a free program. Install it with your package '
+      'manager (on Debian and Ubuntu it is called mame-tools). RARM then finds '
+      'it, or you can choose the chdman file.';
+  static const chdToolHelpMac =
+      'It comes with MAME, a free program. Install rom-tools with Homebrew. '
+      'RARM then finds it, or you can choose the chdman file.';
+  static const goToMame = 'Go to MAME on GitHub ↗';
+  static const chooseChdman = 'Choose chdman file';
+  static const chdmanReady = 'chdman is ready to use';
+  static const notChdman = "That file isn't chdman, or it can't run here";
+  static const chdmanTooOld =
+      'That chdman is too old. Download a newer MAME and choose its chdman.';
+  static const rvzNeedsTool = "RVZ needs Dolphin's converter";
+  static const rvzToolHelp =
+      "RARM didn't find DolphinTool, which comes with Dolphin. Add Dolphin "
+      'under Emulators in Settings, or update it if it is there already.';
+
+  // -- Free up space: choosing the games
+  static String trimTitle(String system) => 'Trim $system games';
+  static const trimIntro =
+      'Cuts the empty space at the end of each file. You can put it back later '
+      "from the game's menu.";
+  static String trimGames(int n) => 'Trim ${_games(n)}';
+  static String fixTitle(String system) => 'Fix $system games';
+  static const fixIntro =
+      'These games are decrypted but still marked as encrypted, so some '
+      'emulators refuse to start them. This corrects the mark. The game itself '
+      "doesn't change.";
+  static String fixGames(int n) => 'Fix ${_games(n)}';
+  static String convertTitle(String system, String format) =>
+      'Convert $system to $format';
+  static const usesDolphin = 'Uses the converter that comes with your Dolphin.';
+  static const usesChdman = 'Uses your chdman.';
+  static String convertGames(int n) => 'Convert ${_games(n)}';
+  static const allGames = 'All games';
+  static String about(String size) => 'about $size';
+  static const convertBefore =
+      'This can take a few minutes per game, and the drive needs room for each '
+      'new file.';
+  static const convertAfter =
+      'Each new file is checked first. Then the original goes to the Recycle '
+      'Bin, or is deleted for good on a drive without one, such as most '
+      'memory cards and network folders.';
+  static const convertShortcuts =
+      'Shortcuts and other launchers that point to the old file have to be '
+      'made again.';
+  static String checkEmulator(String format) =>
+      'Check that the emulator you use opens $format files.';
+  static String leftOut(int n, String why) =>
+      '${_games(n)} ${n == 1 ? 'is' : 'are'} left out: $why.';
+  static const keepsSave = 'the save is kept in that space';
+  static const stillEncrypted = 'the file is encrypted';
+  static const inM3u = 'listed in an .m3u file, which would stop working';
+  static const trackMissing =
+      'a track is missing, or no .cue file names its tracks';
+  static const alreadyConverted = 'the converted file is there already';
+
+  // -- Free up space: while it runs
+  static String trimming(int n, int all) => 'Trimming, game $n of $all';
+  static String fixing(int n, int all) => 'Fixing, game $n of $all';
+  static String converting(int n, int all) => 'Converting, game $n of $all';
+  static String percent(int n) => '$n%';
+  static const stoppingNow = 'The current game stays as it was.';
+  static const stopped = 'Stopped';
+  static String andNotChanged(int n) => ', $n not changed';
+  static const stopping = 'Stopping…';
+  static const stop = 'Stop';
+  static String convertingNow(int? percent) =>
+      '${percent == null ? 'Converting' : '$percent%'}, then RARM checks that '
+      'RetroAchievements still knows it. You can keep using RARM.';
+  static const checkingNow =
+      'Checking that the new file is the same game. You can keep using RARM.';
+  static const keepUsing = 'You can keep using RARM.';
+  static const waiting = 'waiting';
+  static const done = 'done';
+  static String doneSmaller(String size) => 'done, $size smaller';
+  static const notChanged = 'not changed';
+
+  // -- Free up space: how it went
+  static String trimmed(int n) => '${_games(n)} trimmed';
+  static String fixed(int n) => '${_games(n)} fixed';
+  static String converted(int n) => '${_games(n)} converted';
+  static String smallerEmptyBin(String size) =>
+      '$size smaller. The space is free once the Recycle Bin is empty.';
+  static String freed(String size) => '$size freed.';
+  static String fixedNext(int n) =>
+      'To look ${n == 1 ? 'it' : 'them'} up on RetroAchievements, press the '
+      'round update button on the Library page.';
+  static const nothingChanged = 'Nothing was changed.';
+  static const nothingFreed = 'No space was freed.';
+  static String stoppedBefore(int n) =>
+      '${_games(n)} ${n == 1 ? 'was' : 'were'} not changed.';
+  static const openRecycleBin = 'Open Recycle Bin';
+  static const recycleBinFailed = "Couldn't open the Recycle Bin";
+  static const doneButton = 'Done';
+  static String wasNotChanged(String name) => '$name was not changed';
+  static String wasConverted(String name) => '$name was converted';
+  static const whyOriginalKept =
+      "The original couldn't be moved to the Recycle Bin, so both files are "
+      'there. Delete the original yourself to free the space.';
+  static const whyCannotCheck =
+      "RARM can't read this file well enough to check the new one against it.";
+  static const whyMismatch =
+      "The new file didn't match the original, so RARM kept the original.";
+  static const whyNotEmpty = 'There is data in that space, so it stays.';
+  static const whyNameTaken =
+      'A file with the new name is in the folder already.';
+  static const whyNoTool =
+      "RARM couldn't find the converter. Set it up again on the Storage page.";
+  static const whyChanged = 'The file is different from when it was listed.';
+  static String whyToolFailed(String said) =>
+      'The converter stopped with an error, so RARM kept the original. The '
+      'drive may have no room for the new file.${said.isEmpty ? '' : ' It said: $said'}';
+  static const whyNotSmaller =
+      "The new file wasn't smaller, so RARM kept the original.";
+  static const whyFileFailed = "The file couldn't be changed.";
+  static const whyFileInUse =
+      "The file couldn't be changed. Close any program that uses it, and "
+      'check that its folder can be changed.';
+  static const putSpaceBack = 'Put the trimmed space back';
+  static const spaceBack = 'The file has its original size again';
+  static const spaceBackFailed =
+      "The space couldn't be put back. The drive may be full.";
 }
 
 /// Logs screen.
@@ -1517,7 +1662,7 @@ abstract final class SettingsStrings {
   static const clearScrapedData = 'Imported and downloaded artwork';
   static const clearScrapedDataCost =
       'Covers and descriptions taken from other apps, like Skraper or ES-DE, '
-      'or downloaded. You can get them again.';
+      'or downloaded. You can get them again, but not covers you chose by hand.';
   static const clearRaData = 'Downloaded RetroAchievements data';
   static const clearRaDataCost =
       'Cached game lists. Re-downloaded on the next fetch, so clear this '
@@ -1626,11 +1771,11 @@ abstract final class N3dsStrings {
       'so Azahar refuses it. Decrypt it again with an up to date tool.';
   static const install = 'Needs installing first';
   static const installGameBody =
-      "3DS emulators don't start .cia files. In Azahar, choose File > Install "
-      'CIA, then start the game from its list. A .cci or .3ds file starts '
-      'right away.';
+      "3DS emulators don't start .cia files. Install it with Install CIA in "
+      "Azahar, then start the game from Azahar's list. A .cci or .3ds file "
+      'starts right away.';
   static const installPartBody =
-      'In Azahar, choose File > Install CIA. The game then uses it by itself.';
+      'Install it with Install CIA in Azahar. The game then uses it by itself.';
 }
 
 /// Files RetroAchievements knows but doesn't accept for achievements.

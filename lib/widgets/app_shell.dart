@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -9,6 +10,7 @@ import '../services/play_view.dart';
 import '../services/retroarch_cores.dart';
 import '../services/settings_bus.dart';
 import '../services/side_menu.dart';
+import '../services/space_worker.dart';
 import '../screens/cull_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/home_screen.dart';
@@ -63,6 +65,7 @@ final Map<int, bool Function()> shellTabBack = {};
 /// The dest indices of the tabs that register in [shellTabBack].
 const int kLibraryDest = 1;
 const int kStorageDest = 4;
+const int kSettingsDest = 6;
 
 /// Top-level responsive navigation shell. Holds the destinations in an
 /// IndexedStack so each keeps its state across nav switches.
@@ -81,9 +84,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   String _version = '';
   ReleaseUpdate? _update;
 
+  late final _exit = AppLifecycleListener(onExitRequested: () async {
+    await SpaceWorker.instance.stopForExit();
+    return AppExitResponse.exit;
+  });
+
   @override
   void initState() {
     super.initState();
+    _exit;
     shellNavigate = _navigateFromPushed;
     HardwareKeyboard.instance.addHandler(_onKey);
     _loadVersion();
@@ -151,6 +160,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     if (shellNavigate == _navigateFromPushed) shellNavigate = null;
+    _exit.dispose();
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     super.dispose();

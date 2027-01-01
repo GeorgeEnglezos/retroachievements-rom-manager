@@ -1,0 +1,325 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import 'disc_formats.dart';
+import 'n3ds_files.dart';
+import 'n3ds_trim.dart';
+import 'rom_name.dart';
+import 'scraper/rom_path_key.dart';
+import 'storage_scanner.dart';
+
+/// What the Storage page can do to a system's games to free up space.
+enum SpaceAction {
+  /// Cut the empty space at the end of 3DS cartridge images.
+  trim,
+
+  /// Correct 3DS games wrongly marked as encrypted. Frees nothing.
+  fixMark,
+  toRvz,
+  toChd;
+
+  bool get converts => this == toRvz || this == toChd;
+}
+
+/// One game an action can work on.
+class SpaceItem {
+  /// The file that is the game, then the ones that belong to it: a .cue sheet
+  /// and its tracks.
+  final List<String> files;
+  final int bytes;
+
+  /// Exact for [SpaceAction.trim], an estimate for the conversions.
+  final int saving;
+
+  const SpaceItem(this.files, {required this.bytes, required this.saving});
+
+  String get path => files.first;
+}
+
+/// Why a game isn't offered.
+enum LeftOut { keepsSave, encrypted, inPlaylist, incomplete, converted }
+
+/// One line of the Storage panel: an action and the games it is for.
+class SpaceAdvice {
+  final String systemPath;
+  final int consoleId;
+  final SpaceAction action;
+  final List<SpaceItem> items;
+  final Map<LeftOut, int> leftOut;
+
+  const SpaceAdvice({
+    required this.systemPath,
+    required this.consoleId,
+    required this.action,
+    required this.items,
+    this.leftOut = const {},
+  });
+
+  int get saving => items.fold(0, (s, i) => s + i.saving);
+}
+
+const _n3dsConsoleId = 62;
+
+/// Dreamcast sets can have a .gdi and a .cue for the same tracks; the .gdi
+/// describes the disc better, so it comes first.
+const _sheetTypes = ['gdi', 'cue'];
+const _musicTypes = {'mp3', 'ogg', 'flac', 'wav'};
+
+/// Where a converter writes, beside the game. Never listed as a game.
+const convertingFolder = '.rarm-converting';
+
+/// Everything that can free space in the systems of [args].$1 (path to RA
+/// console id), the files RARM hides left out. The 3DS comes first, as it needs
+/// no other program, then RVZ, then CHD, each largest saving first. Top-level
+/// so it can run in `compute`. `cleanUp` removes what a conversion left behind
+/// when RARM was cut off; never pass it while one may be running.
+Future<List<SpaceAdvice>> findSpace(
+    (Map<String, int?>, StorageFilter, {bool cleanUp}) args) async {
+  final (systems, filter, :cleanUp) = args;
+  final out = <SpaceAdvice>[];
+  for (final MapEntry(key: path, value: id) in systems.entries) {
+    if (id == null) continue;
+    // Many converted Wii games can only be recognised with Dolphin at hand.
+    final target =
+        id == DiscFormats.wiiConsoleId ? null : DiscFormats.compressTargetFor(id);
+    if (id != _n3dsConsoleId && target == null) continue;
+    final files = <String, int>{};
+    final listed = <String>{};
+    final sheets = <String>[], music = <String>[];
+    final leftovers = <Directory>[];
+    try {
+      await for (final e
+          in Directory(path).list(recursive: true, followLinks: false)) {
+        if (e.path.contains(convertingFolder)) {
+          if (cleanUp && e is Directory) leftovers.add(e);
+          continue;
+        }
+        if (e is! File) continue;
+        try {
+          if (bareExtension(e.path) == 'm3u') {
+            listed.addAll(_lines(e.path)
+                .where((l) => !l.startsWith('#'))
+                .map((l) => _beside(e.path, l)));
+          } else if (filter.allowsFile(e.path, path)) {
+            files[e.path] = await e.length();
+          }
+          // Read even when hidden: the tracks they name are no games.
+          if (_sheetTypes.contains(bareExtension(e.path))) sheets.add(e.path);
+          if (_musicTypes.contains(bareExtension(e.path))) {
+            music.add(romPathKey(e.path));
+          }
+        } on FileSystemException {
+          // Unreadable, or gone since: not offered.
+        }
+      }
+    } on FileSystemException {
+      // Unreadable or missing folder: keep whatever was found.
+    }
+    for (final d in leftovers) {
+      try {
+        await d.delete(recursive: true);
+      } on FileSystemException {
+        // Still in use; the next start tries again.
+      }
+    }
+    if (id == _n3dsConsoleId) {
+      out.addAll(await _n3ds(path, files));
+    } else {
+      // Converted games would vanish from the library.
+      if (!filter.allowsFile(p.join(path, 'a.${target!.name}'), path)) continue;
+      out.add(_discs(path, id, target, files, listed, sheets, music));
+    }
+  }
+  return out.where((a) => a.items.isNotEmpty).toList()
+    ..sort((a, b) => a.action != b.action
+        ? a.action.index - b.action.index
+        : b.saving.compareTo(a.saving));
+}
+
+Future<List<SpaceAdvice>> _n3ds(String system, Map<String, int> files) async {
+  final trim = <SpaceItem>[], fix = <SpaceItem>[];
+  final leftOut = <LeftOut, int>{};
+  void skip(LeftOut why) => leftOut.update(why, (n) => n + 1, ifAbsent: () => 1);
+  for (final MapEntry(key: path, value: size) in files.entries) {
+    if (!isN3dsFile(path)) continue;
+    try {
+      final header = await readN3dsHeader(path, size, 0);
+      if (header == null) continue;
+      if (header.content == N3dsContent.mislabelled && header.markAt != null) {
+        fix.add(SpaceItem([path], bytes: size, saving: 0));
+      }
+      final space = n3dsSpace(path);
+      if (space == null || size <= space.end) continue;
+      if (space.savesThere) {
+        skip(LeftOut.keepsSave);
+      } else if (header.content == N3dsContent.encrypted) {
+        skip(LeftOut.encrypted);
+      } else if (looksLikeFiller(path, space.end, size)) {
+        trim.add(SpaceItem([path], bytes: size, saving: size - space.end));
+      }
+    } on Exception {
+      // Cut short or unreadable: nothing to offer.
+    }
+  }
+  return [
+    SpaceAdvice(
+        systemPath: system,
+        consoleId: _n3dsConsoleId,
+        action: SpaceAction.trim,
+        items: _largestFirst(trim),
+        leftOut: leftOut),
+    SpaceAdvice(
+        systemPath: system,
+        consoleId: _n3dsConsoleId,
+        action: SpaceAction.fixMark,
+        items: _largestFirst(fix)),
+  ];
+}
+
+SpaceAdvice _discs(String system, int consoleId, DiscTarget target,
+    Map<String, int> files, Set<String> listed, List<String> sheets,
+    List<String> music) {
+  final items = <SpaceItem>[];
+  final leftOut = <LeftOut, int>{};
+  void skip(LeftOut why) => leftOut.update(why, (n) => n + 1, ifAbsent: () => 1);
+  final onDisk = {for (final f in files.keys) romPathKey(f): f};
+  final targets = <String>{};
+
+  void offer(List<String> set) {
+    final made = '${p.withoutExtension(set.first)}.${target.name}';
+    if (File(made).existsSync()) return skip(LeftOut.converted);
+    // Two files that would become the same one: only the first.
+    if (!targets.add(romPathKey(made))) return;
+    // The playlist names this file, so the set would no longer start.
+    if (set.any((f) => listed.contains(romPathKey(f)))) {
+      return skip(LeftOut.inPlaylist);
+    }
+    final bytes = set.fold(0, (s, f) => s + (files[f] ?? _size(f)));
+    if (bytes == 0) return;
+    items.add(SpaceItem(set,
+        bytes: bytes, saving: target.estimatedSaving(bytes)));
+  }
+
+  if (target == DiscTarget.chd) {
+    // A sheet stands for the tracks it names.
+    final sets = <List<String>>[];
+    final ownerOf = <String, List<String>>{};
+    final unread = <String>{};
+    for (final sheet in [
+      for (final ext in _sheetTypes)
+        ...sheets.where((f) => bareExtension(f) == ext),
+    ]) {
+      final List<String> names;
+      try {
+        names = sheetTracks(sheet, _lines(sheet));
+      } on FileSystemException {
+        unread.add(p.dirname(sheet));
+        continue;
+      }
+      final tracks = [
+        for (final n in names) onDisk[_beside(sheet, n)] ?? p.join(p.dirname(sheet), n),
+      ];
+      final owner = tracks.isEmpty ? null : ownerOf[romPathKey(tracks.first)];
+      if (owner != null) {
+        owner.add(sheet);
+        continue;
+      }
+      // A DVD isn't made of tracks: the one .iso its sheet names is the game.
+      final set = DiscFormats.dvdConsoles.contains(consoleId) &&
+              tracks.length == 1 &&
+              bareExtension(tracks.single) == 'iso'
+          ? [tracks.single, sheet]
+          : [sheet, ...tracks.toSet()];
+      // A track two sheets share can't go with either.
+      final taken = tracks.any((t) => ownerOf.containsKey(romPathKey(t)));
+      for (final t in tracks) {
+        ownerOf.putIfAbsent(romPathKey(t), () => set);
+      }
+      if (!files.containsKey(sheet)) continue;
+      if (tracks.isEmpty ||
+          taken ||
+          !tracks.every(
+              (t) => p.isWithin(system, t) && File(t).existsSync())) {
+        skip(LeftOut.incomplete);
+      } else {
+        sets.add(set);
+      }
+    }
+    sets.forEach(offer);
+    for (final f in files.keys) {
+      if (bareExtension(f) != 'iso' || ownerOf.containsKey(romPathKey(f))) {
+        continue;
+      }
+      // Its music is in files of its own, and no sheet says how they go
+      // together: converted alone, the game would be silent.
+      final stem = romPathKey(p.withoutExtension(f));
+      if (unread.contains(p.dirname(f)) ||
+          music.any((m) => m.startsWith(stem))) {
+        skip(LeftOut.incomplete);
+      } else {
+        offer([f]);
+      }
+    }
+  } else {
+    for (final f in files.keys) {
+      // NKit is skipped: RA can't hash it before or after conversion.
+      if (const {'iso', 'gcm'}.contains(bareExtension(f)) &&
+          !DiscFormats.isNkit(f)) {
+        offer([f]);
+      }
+    }
+  }
+  return SpaceAdvice(
+      systemPath: system,
+      consoleId: consoleId,
+      action: target == DiscTarget.chd ? SpaceAction.toChd : SpaceAction.toRvz,
+      items: _largestFirst(items),
+      leftOut: leftOut);
+}
+
+List<SpaceItem> _largestFirst(List<SpaceItem> items) => items
+  ..sort((a, b) => a.saving != b.saving
+      ? b.saving.compareTo(a.saving)
+      : a.path.compareTo(b.path));
+
+int _size(String path) {
+  try {
+    return File(path).lengthSync();
+  } on FileSystemException {
+    return 0;
+  }
+}
+
+/// The key of the file [name] that [sheet] names, as it stands next to it.
+String _beside(String sheet, String name) =>
+    romPathKey(p.join(p.dirname(sheet), name.replaceAll('\\', p.separator)));
+
+List<String> _lines(String path) {
+  final bytes = File(path).readAsBytesSync();
+  String text;
+  try {
+    text = utf8.decode(bytes);
+  } on FormatException {
+    text = latin1.decode(bytes);
+  }
+  return const LineSplitter()
+      .convert(text)
+      .map((l) => l.trim())
+      .where((l) => l.isNotEmpty)
+      .toList();
+}
+
+final _cueFile = RegExp(r'^FILE\s+(?:"([^"]+)"|(\S+))', caseSensitive: false);
+final _gdiTrack =
+    RegExp(r'^\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))\s+\d+$');
+
+/// The track files the lines of a .cue or .gdi [sheet] name.
+List<String> sheetTracks(String sheet, List<String> lines) {
+  final pattern = bareExtension(sheet) == 'gdi' ? _gdiTrack : _cueFile;
+  return [
+    for (final line in lines)
+      if (pattern.firstMatch(line) case final m?) (m[1] ?? m[2])!,
+  ];
+}

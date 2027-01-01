@@ -15,7 +15,7 @@ const kDefaultRomExtensions = <String>{
   'ccd', 'sub', 'fds', 'unf', 'unif', 'vb', 'vec', 'wsc', 'ws', 'dsk',
   'adf', 'rom', 'j64', 'jag', '32x', 'min', 'zip', '7z',
   // NKit uses `.nkit.iso`/`.nkit.gcm`, covered by 'iso'/'gcm'; no 'nkit' ext.
-  'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'ciso',
+  'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'ciso', 'gdi',
   ..._displayOnlyExtensions,
 };
 
@@ -32,7 +32,7 @@ const _displayOnlyExtensions = <String>{
 /// list would otherwise freeze to an old default. Not user-disableable;
 /// switch to a one-time migration flag if that's ever needed.
 const _alwaysScanExtensions = <String>{
-  'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'ciso', 'min', '7z',
+  'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'ciso', 'gdi', 'min', '7z',
   ..._displayOnlyExtensions,
 };
 

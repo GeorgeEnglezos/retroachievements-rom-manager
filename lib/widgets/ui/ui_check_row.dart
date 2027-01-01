@@ -33,7 +33,10 @@ class UiCheckRow extends StatelessWidget {
           onTap: tap,
           child: Opacity(
             opacity: tap == null ? 0.55 : 1,
-            child: Padding(
+            child: Container(
+              // A finger needs the full control height.
+              constraints: BoxConstraints(
+                  minHeight: context.hasSideMenuLayout ? 0 : context.controlHeight),
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 children: [

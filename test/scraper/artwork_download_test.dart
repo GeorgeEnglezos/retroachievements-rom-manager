@@ -416,6 +416,18 @@ void main() {
     expect((await d.uncovered()).where(d.tried), isEmpty);
   });
 
+  test('a game waits when its genre could not be looked up', () async {
+    await system('snes', 3, ['Racer.sfc']);
+    override = (url) =>
+        url.path == '/v1/Genres' ? http.Response('down', 503) : null;
+    final d = downloads();
+    final games = await d.uncovered();
+    await d.download(games);
+    override = null;
+    await d.download(games);
+    expect(store.get(p.join(tmp.path, 'snes', 'Racer.sfc'))?.genre, 'Racing');
+  });
+
   test('a refused key, and no key at all', () async {
     await system('snes', 3, ['Racer.sfc']);
     override = (_) => json({

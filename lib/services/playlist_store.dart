@@ -215,6 +215,18 @@ class PlaylistStore extends ChangeNotifier {
     return nowMember;
   }
 
+  /// Swaps a member key for another in every playlist that holds it.
+  Future<void> renameMember(String from, String to) async {
+    await _ensureLoaded();
+    var changed = false;
+    for (final pl in _mem.values) {
+      if (!pl.members.remove(from)) continue;
+      pl.members.add(to);
+      changed = true;
+    }
+    if (changed) await _persist();
+  }
+
   Future<void> setMembers(String id, Set<String> members) async {
     await _ensureLoaded();
     final pl = _mem[id];

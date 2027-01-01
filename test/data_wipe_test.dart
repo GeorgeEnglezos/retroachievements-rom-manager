@@ -204,13 +204,13 @@ void main() {
       ),
     );
     expect(await lib.summaries(), isNotEmpty);
-    final before = lib.clearCount;
+    final before = lib.replacedCount;
 
     await DataWipe(baseDir: base, library: lib).clear({ClearTarget.scans});
 
     expect(await lib.summaries(), isEmpty);
     // Screens holding their own copy of a system watch this to reload.
-    expect(lib.clearCount, before + 1);
+    expect(lib.replacedCount, before + 1);
   });
 
   test('an empty selection deletes nothing', () async {

@@ -10,7 +10,6 @@ import 'package:rarm/models/system_data.dart';
 import 'package:rarm/screens/storage_screen.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
-import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/page_header.dart';
 import 'package:rarm/widgets/phone_header.dart';
@@ -97,15 +96,6 @@ void main() {
     expect(factors, [1.0, 0.25]);
   });
 
-  testWidgets('the advisor draws its size bars at their full height',
-      (tester) async {
-    await pumpSeeded(tester, 1440);
-    final saved = find.byWidgetPredicate((w) =>
-        w is ColoredBox && w.color == UiTokens.standard.progress);
-    expect(saved, findsWidgets);
-    expect(tester.getSize(saved.first).height, 10);
-  });
-
   testWidgets('a picked cover shows on a game that has no match', (
     tester,
   ) async {
@@ -166,18 +156,18 @@ void main() {
       expect(find.text('2 systems, largest first'), findsOneWidget);
       expect(find.text('PlayStation 2'), findsOneWidget);
       expect(find.text('ps2, 1 game'), findsOneWidget);
-      expect(find.textContaining('Compression could free'), findsOneWidget);
+      expect(find.textContaining('Free up '), findsOneWidget);
       expect(find.text('2 games in 2 systems'), findsOneWidget);
     });
 
-    testWidgets('the saving opens the whole advisor', (tester) async {
+    testWidgets('the saving opens the whole panel', (tester) async {
       await pumpSeeded(tester, 360);
 
-      await tester.tap(find.textContaining('Compression could free'));
+      await tester.tap(find.textContaining('Free up '));
       await tester.pumpAndSettle();
 
-      expect(find.text('Compression advisor'), findsOneWidget);
-      expect(find.text('Size after converting'), findsOneWidget);
+      expect(find.text('Free up space'), findsOneWidget);
+      expect(find.text('1 game to CHD, about 1.6\u00A0KB'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

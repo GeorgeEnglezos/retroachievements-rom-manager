@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'disc_tools.dart' show findOnPath;
 import 'emulator_store.dart';
+import 'flatpak_host.dart';
 
 /// Runs Dolphin's `DolphinTool` CLI to convert rvz/wbfs/... into a hashable
 /// `.iso`. Desktop-only; every entry point degrades to null/false without it.
@@ -14,14 +16,14 @@ class DiscDecompressor {
   static bool get isSupportedPlatform =>
       Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
-  /// Given a Dolphin executable path, returns the sibling `DolphinTool` path,
-  /// or null if [dolphinExe] isn't a Dolphin build. Pure, no I/O.
-  static String? toolPathNextTo(String dolphinExe) {
-    final base = p.basenameWithoutExtension(dolphinExe).toLowerCase();
-    if (base != 'dolphin' && base != 'dolphinqt') return null;
-    final ext = Platform.isWindows ? '.exe' : '';
-    return p.join(p.dirname(dolphinExe), 'DolphinTool$ext');
-  }
+  /// Where DolphinTool can be for the Dolphin at [dolphinExe]. Linux packages
+  /// call it `dolphin-tool`.
+  static List<String> toolPathsNextTo(String dolphinExe) => [
+        for (final name in Platform.isWindows
+            ? const ['DolphinTool.exe']
+            : const ['dolphin-tool', 'DolphinTool'])
+          p.join(p.dirname(dolphinExe), name),
+      ];
 
   /// DolphinTool path from the configured Dolphin emulator, or null. Call on
   /// the main isolate (reads SharedPreferences).
@@ -29,10 +31,11 @@ class DiscDecompressor {
     if (!isSupportedPlatform) return null;
     for (final emu in await EmulatorStore.emulators()) {
       if (emu.kindId != 'dolphin') continue;
-      final tool = toolPathNextTo(emu.exePath);
-      if (tool != null && File(tool).existsSync()) return tool;
+      for (final tool in toolPathsNextTo(emu.exePath)) {
+        if (await programExists(tool)) return tool;
+      }
     }
-    return null;
+    return findOnPath('dolphin-tool');
   }
 
   /// Decompresses [srcPath] to a temp `.iso` (caller deletes it); on failure
@@ -50,7 +53,7 @@ class DiscDecompressor {
     );
     final proc = await Process.start(
       toolPath,
-      ['convert', '-u', _panicFreeUserDir(), '-i', srcPath, '-o', out,
+      ['convert', '-u', panicFreeUserDir(), '-i', srcPath, '-o', out,
         '-f', 'iso'],
     );
     final err = StringBuffer();
@@ -86,7 +89,7 @@ class DiscDecompressor {
 
   /// Private Dolphin user folder with panic dialogs off (`-u`), so failures
   /// return errors instead of a blocking message box.
-  static String _panicFreeUserDir() {
+  static String panicFreeUserDir() {
     final dir = p.join(Directory.systemTemp.path, 'ravld_dolphin_user');
     final ini = File(p.join(dir, 'Config', 'Dolphin.ini'));
     if (!ini.existsSync()) {
