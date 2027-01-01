@@ -126,18 +126,23 @@ void main() {
     await tester.pump();
     expect(find.text('Sample Quest'), findsOneWidget);
     expect(find.byKey(const Key('n3dsNotice')), findsNothing);
-    for (final (label, notice) in [
-      ('Base .3ds', N3dsStrings.mislabelledBody),
-      ('Base .cia', N3dsStrings.encryptedBody),
-      ('Update 1.2', N3dsStrings.installPartBody),
+    for (final (tile, label, notice) in [
+      ('Game', 'Base .3ds', N3dsStrings.mislabelledBody),
+      ('Game', 'Base .cia', N3dsStrings.encryptedBody),
+      ('Update', 'Update 1.2', N3dsStrings.installPartBody),
       // RARM can't correct a package, so Storage offers no Fix for it.
-      ('Update 1.3', N3dsStrings.mislabelledPackageBody),
+      ('Update', 'Update 1.3', N3dsStrings.mislabelledPackageBody),
     ]) {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
-      await tester.pump();
+      await tester.ensureVisible(find.text(tile));
+      await tester.tap(find.text(tile));
+      await tester.pumpAndSettle();
+      expect(find.text(label), findsOneWidget);
       expect(find.text(notice), findsOneWidget);
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pumpAndSettle();
     }
+    expect(find.text('1.3, 2 files'), findsOneWidget);
+    expect(find.text('None here'), findsOneWidget, reason: 'no DLC');
 
     // Kiosk mode has no Storage page to send anyone to.
     appModeListenable.value = AppMode.gaming;
@@ -145,7 +150,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-            body: GameDetailDialog(rom: files[1], discs: files))));
+            body: GameDetailDialog(rom: files[1], discs: [files[1]]))));
     await tester.pump();
     expect(find.text(N3dsStrings.mislabelledKioskBody), findsOneWidget);
   });
@@ -171,17 +176,23 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('FF7 (Disc 1).chd'), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    expect(find.text('FF7 (Disc 1).chd'), findsNothing);
+    await tester.tap(find.byTooltip('Choose the disc Play starts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Disc 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Play disc 2'), findsOneWidget);
 
-    await tester.tap(find.text('2'));
-    await tester.pump();
+    await tester.ensureVisible(find.text('Files'));
+    await tester.tap(find.text('Files'));
+    await tester.pumpAndSettle();
+    expect(find.text('FF7 (Disc 1).chd'), findsOneWidget);
     expect(find.text('FF7 (Disc 2).chd'), findsOneWidget);
+    expect(find.text('Disc 2, Play starts this'), findsOneWidget);
   });
 
   for (final phone in [false, true]) {
-    testWidgets('a Switch game lists its files, phone: $phone', (tester) async {
+    testWidgets('a Switch game shows its files as tiles, phone: $phone', (tester) async {
       tester.view.physicalSize = phone ? const Size(360, 800) : const Size(1200, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -201,16 +212,18 @@ void main() {
       await tester.pumpWidget(MaterialApp(
           home: Scaffold(body: GameDetailDialog(rom: roms.first, discs: roms))));
       await tester.runAsync(() async {
-        for (var i = 0; i < 100 && find.text('Files').evaluate().isEmpty; i++) {
+        for (var i = 0; i < 100 && find.text('Combine into one file').evaluate().isEmpty; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
           await tester.pump();
         }
       });
-      expect(find.text('Files'), findsOneWidget);
-      expect(find.text('v1'), findsOneWidget);
       expect(find.text('Combine into one file'), findsOneWidget);
-      // The list replaces the lone file's name, size and folder.
-      expect(find.text(files.keys.first), findsOneWidget);
+      expect(find.text('v1'), findsOneWidget);
+      expect(find.text('None here'), findsOneWidget);
+      expect(find.text(files.keys.last), findsNothing);
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      expect(find.text(files.keys.last), findsOneWidget);
       expect(find.textContaining(dir.path), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -241,7 +254,8 @@ void main() {
       MaterialApp(home: GameDetailDialog(rom: _disc('Solo (USA).chd'))),
     );
     await tester.pump();
-    expect(find.byIcon(Icons.album), findsNothing);
+    expect(find.byTooltip('Choose the disc Play starts'), findsNothing);
+    expect(find.text('Play'), findsOneWidget);
   });
 
   testWidgets('local-only dialog shows local info but no RA sections', (

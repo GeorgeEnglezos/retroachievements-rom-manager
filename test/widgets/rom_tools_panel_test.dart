@@ -393,7 +393,6 @@ void main() {
             why: null,
             old: null,
             inside: null,
-            insideUpdate: null,
             originalsSize: 0,
             pieces: [
               (path: item.files[0], part: TitlePart.base, version: 0, size: 800 * _mb),
@@ -427,7 +426,7 @@ void main() {
     expect(changes, hasLength(1));
   });
 
-  testWidgets("a game's page lists its files, combines and splits them", (tester) async {
+  testWidgets("a game's page combines its files and splits them", (tester) async {
     useDesktopViewport(tester);
     final worker = _FakeWorker();
     final item = set('Moon Quest', 900), old = oldOf('Moon Quest');
@@ -437,7 +436,6 @@ void main() {
             why: null,
             old: old,
             inside: [for (final s in item.parts) s.content],
-            insideUpdate: 'Moon Quest [v131072].nsp',
             originalsSize: 900 * _mb,
             pieces: [
               (path: paths[0], part: TitlePart.base, version: 0, size: 900 * _mb),
@@ -449,7 +447,6 @@ void main() {
             why: null,
             old: old,
             inside: null,
-            insideUpdate: null,
             originalsSize: 0,
             pieces: [
               (path: item.files[0], part: TitlePart.base, version: 0, size: 800 * _mb),
@@ -470,8 +467,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('v1, old'), findsOneWidget);
-    expect(find.text('v2, newest'), findsOneWidget);
+    expect(find.text('Older updates stay where they are.'), findsOneWidget);
 
     await tester.tap(find.text('Combine into one file'));
     await tester.pumpAndSettle();
@@ -482,7 +478,6 @@ void main() {
     worker.finish(SpaceOutcome.done);
     await tester.pumpAndSettle();
     expect(changes.single, [item.path, old.path]);
-    expect(find.text('Game, update v2'), findsOneWidget);
     expect(find.text('Combine into one file'), findsNothing);
 
     await tester.tap(find.text('Split into separate files'));

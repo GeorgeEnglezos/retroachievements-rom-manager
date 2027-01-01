@@ -52,10 +52,9 @@ typedef SwitchOverview = ({
   /// What [SpaceAction.oldUpdates] would delete, or null.
   SpaceItem? old,
 
-  /// What is in the game's file, when RARM combined it, the name its update
-  /// had, and the room those files take on their own.
+  /// What is in the game's file, when RARM combined it, and the room those
+  /// files take on their own.
   List<SwitchContent>? inside,
-  String? insideUpdate,
   int originalsSize,
 
   /// The files there are now: the game, the updates from old to new, the DLC.
@@ -80,11 +79,6 @@ Future<SwitchOverview> switchOverview(List<String> paths, {SwitchKeys? keys}) =>
         old: _oldUpdates(
             pieces, game?.game ?? pieces.map((x) => x.game).nonNulls.firstOrNull),
         inside: inside,
-        insideUpdate: switch (
-            inside?.indexWhere((c) => c.part == TitlePart.update) ?? -1) {
-          -1 => null,
-          final i => originals!.$1[i],
-        },
         originalsSize: originals?.$2 ?? 0,
         pieces: [
           for (final x in pieces)
@@ -97,6 +91,53 @@ Future<SwitchOverview> switchOverview(List<String> paths, {SwitchKeys? keys}) =>
         ],
       );
     });
+
+/// What a game's file holds besides the game. [unknown] counts the titles that
+/// are an update or DLC, without it being known which.
+typedef SwitchHolds = ({bool update, String? version, int dlc, int unknown});
+
+/// Null when the file at [path] can't be read, or holds several games.
+Future<SwitchHolds?> switchHolds(String path, {String? keysPath}) =>
+    Isolate.run(() {
+      final file = readSwitchFile(path);
+      if (file == null || file.titles == 0) return null;
+      if (file.isCombined) {
+        final parts = combinedContents(path);
+        if (parts == null) return null;
+        final update = parts.indexWhere((c) => c.part == TitlePart.update);
+        return (
+          update: update >= 0,
+          version: update < 0
+              ? null
+              : switchVersionName(originalFiles(path).$1[update]) ??
+                  _versionName(parts[update].version),
+          dlc: parts.where((c) => c.part == TitlePart.dlc).length,
+          unknown: 0,
+        );
+      }
+      final keys = keysPath == null ? null : SwitchKeys.read(keysPath);
+      final read =
+          keys == null ? const <SwitchTitle>[] : readSwitchTitles(file, keys);
+      final all = read.length == file.titles;
+      final ids = all ? [for (final t in read) t.id] : file.ticketIds.toList();
+      if (ids.map(_gameOf).toSet().length > 1) return null;
+      int count(TitlePart part) => all
+          ? read.where((t) => t.part == part).length
+          : ids.where((id) => switchPart('[$id].nsp') == part).length;
+      final updates = count(TitlePart.update), dlc = count(TitlePart.dlc);
+      return (
+        update: updates > 0,
+        version: _versionName(
+            read.where((t) => t.part == TitlePart.update).lastOrNull?.version),
+        dlc: dlc,
+        // One of them is the game. Tickets leave out the titles without one.
+        unknown: all ? 0 : max(0, file.titles - 1 - updates - dlc),
+      );
+    });
+
+String? _versionName(int? version) => version == null || version == 0
+    ? null
+    : switchVersionName('[v$version].nsp');
 
 final _wildcardId = RegExp(r'\[[0-9a-fA-F]{12}[0-9a-fA-F]*[xX]+[0-9a-fA-F]*\]');
 

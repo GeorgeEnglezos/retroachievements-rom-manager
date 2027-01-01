@@ -228,6 +228,28 @@ void main() {
     });
   }
 
+  test('what else is in the file of a game', () async {
+    final keysPath = put('my.keys', Uint8List.fromList(_keyFile().codeUnits)).path;
+    final whole = put('Sample Game.xci', xci({
+      ..._title(1, id, 0, 0x80),
+      ..._title(2, up, 131072, 0x81, ticket: true),
+      ..._title(3, dlc, 0, 0x82),
+    })).path;
+    expect(await switchHolds(whole, keysPath: keysPath),
+        (update: true, version: 'v2', dlc: 1, unknown: 0));
+    // Only the update has a ticket, which says what it is without keys.
+    expect(await switchHolds(whole),
+        (update: true, version: null, dlc: 0, unknown: 1));
+    expect(await switchHolds(put('One.xci', xci(_title(1, id, 0, 0x80))).path),
+        (update: false, version: null, dlc: 0, unknown: 0));
+    final two = put('Two.nsp', nsp({
+      ..._title(1, id, 0, 0x80),
+      ..._title(2, '0100DDD0EEEF2000', 0, 0x80),
+    })).path;
+    expect(await switchHolds(two, keysPath: keysPath), isNull);
+    expect(await switchHolds(put('Not.xci', nsp(title(1))).path), isNull);
+  });
+
   test('with keys the names of the files do not matter', () async {
     put('Sample Game.nsp', nsp(_title(1, id, 0, 0x80)));
     put('What [0100DDD0EEEF2000][v9].nsp', nsp(_title(2, up, 131072, 0x81)));

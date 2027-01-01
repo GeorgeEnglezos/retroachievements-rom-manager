@@ -1176,11 +1176,20 @@ abstract final class StorageStrings {
   static const filesGame = 'Game';
   static const filesUpdate = 'Update';
   static const filesDlc = 'DLC';
-  static const newest = 'newest';
-  static const old = 'old';
   static String fileCount(int n) => '$n ${n == 1 ? 'file' : 'files'}';
-  static const oneFile = 'One file';
-  static const inside = 'Inside';
+  static const noneHere = 'None here';
+  static const notKnown = 'Not known';
+  static const seeFiles = 'See the files';
+  static String updateInside(String? version) =>
+      version == null ? 'In the game file' : '$version, in the game file';
+  static String dlcInside(int n) => '$n in the game file';
+  static String alsoHolds(int n) => n == 1
+      ? 'The game file also holds an update or DLC.'
+      : 'The game file also holds $n updates or DLC.';
+  static const keysCanTell =
+      'RARM can tell which with a keys file, set in Storage, ROM tools.';
+  static const playStartsGame =
+      'Play starts the game file. Open a tile to see its files.';
   static const combineOne = 'Combine into one file';
   static const splitOne = 'Split into separate files';
   static const oldLeftOut = 'Older updates stay where they are.';
@@ -1594,6 +1603,10 @@ abstract final class GameActionStrings {
   static const exclude = 'Exclude from scans';
   // The redesigned menu and details: Beta moves into a tag at the right.
   static const playLabel = 'Play';
+  static String playDisc(int n) => 'Play disc $n';
+  static String disc(int n) => 'Disc $n';
+  static const chooseDisc = 'Choose the disc Play starts';
+  static String discStarts(int n) => '${disc(n)}, Play starts this';
   static const betaTag = 'Beta';
   static const desktopShortcutLabel = 'Create desktop shortcut';
   static const desktopShortcutShort = 'Desktop shortcut';

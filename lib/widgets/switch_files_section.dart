@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
-import '../models/folder_stats.dart' show formatBytes;
 import '../services/free_space.dart';
 import '../services/space_finder.dart';
 import '../services/space_worker.dart';
@@ -14,13 +13,12 @@ import '../theme/ui_tokens.dart';
 import 'space_dialogs.dart';
 import 'ui/ui_button.dart';
 
-/// The files of a Switch game on its page: what each one is, and a button to
-/// put them in one file or to take that apart again. Only [single] for a game
-/// that is one file as it came.
+/// Under a Switch game's page: a button to put its files in one, or to take
+/// that apart again, and how that goes. Nothing for a game that is one file as
+/// it came.
 class SwitchFilesSection extends StatefulWidget {
   final List<String> paths;
   final double gap;
-  final Widget single;
 
   /// The game's files after a change, the game first.
   final ValueChanged<List<String>> onChanged;
@@ -35,7 +33,6 @@ class SwitchFilesSection extends StatefulWidget {
     required this.paths,
     required this.onChanged,
     this.gap = 16,
-    this.single = const SizedBox.shrink(),
     this.worker,
     this.look = _overview,
     this.findFreeSpace = freeSpace,
@@ -141,8 +138,11 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
   @override
   Widget build(BuildContext context) {
     final now = _now;
-    if (now == null || (now.pieces.length < 2 && now.inside == null)) {
-      return widget.single;
+    if (now == null ||
+        ((now.pieces.length < 2 || (now.item == null && now.why == null)) &&
+            now.inside == null &&
+            _result == null)) {
+      return const SizedBox.shrink();
     }
     final ui = context.ui;
     final small = ui.body.copyWith(fontSize: 13, height: 18 / 13);
@@ -154,26 +154,6 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
     final busy = current != null && _isHere(current);
     final waits = !busy && _worker.waiting.any(_isHere);
     final done = _worker.progress;
-    final updates = now.pieces.where((x) => x.part == TitlePart.update).length;
-    final dlc = now.pieces.where((x) => x.part == TitlePart.dlc).toList();
-
-    Widget row(String label, String? detail, int? size) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                  width: 64,
-                  child: Text(label,
-                      style: small.copyWith(fontWeight: FontWeight.w600))),
-              Expanded(child: Text(detail ?? '', style: muted)),
-              if (size != null) ...[
-                const SizedBox(width: 12),
-                Text(formatBytes(size), style: muted),
-              ],
-            ],
-          ),
-        );
 
     return Container(
       margin: EdgeInsets.only(top: widget.gap),
@@ -184,44 +164,7 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row(StorageStrings.files,
-              {for (final x in now.pieces) p.dirname(x.path)}.join('\n'), null),
-          for (final x in now.pieces)
-            if (x.part == TitlePart.base)
-              row(
-                  inside != null
-                      ? StorageStrings.oneFile
-                      : StorageStrings.filesGame,
-                  p.basename(x.path),
-                  x.size)
-            else if (x.part == TitlePart.update)
-              row(
-                  StorageStrings.filesUpdate,
-                  [
-                    ?switchVersionName(p.basename(x.path)),
-                    if (old.contains(x.path))
-                      StorageStrings.old
-                    else if (updates > 1 && old.isNotEmpty)
-                      StorageStrings.newest,
-                  ].join(', '),
-                  x.size),
-          if (dlc.isNotEmpty)
-            row(StorageStrings.filesDlc, StorageStrings.fileCount(dlc.length),
-                dlc.fold<int>(0, (s, x) => s + x.size)),
-          if (inside != null)
-            row(
-                StorageStrings.inside,
-                StorageStrings.holds(
-                  update: inside.any((c) => c.part == TitlePart.update),
-                  updateVersion: switch (now.insideUpdate) {
-                    final name? => switchVersionName(name),
-                    null => null,
-                  },
-                  dlc: inside.where((c) => c.part == TitlePart.dlc).length,
-                ),
-                null),
           if (item != null) ...[
-            const SizedBox(height: 10),
             UiButton(
               label: StorageStrings.combineOne,
               tooltip: StorageStrings.combineIntro,
@@ -238,12 +181,10 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
               const SizedBox(height: 6),
               Text(StorageStrings.fileLeftOut(1), style: muted),
             ],
-          ] else if (now.why case final why?) ...[
-            const SizedBox(height: 6),
+          ] else if (now.why case final why?)
             Text(StorageStrings.cantCombine(leftOutReason(why)), style: muted),
-          ],
           if (inside != null) ...[
-            const SizedBox(height: 10),
+            if (item != null) const SizedBox(height: 8),
             UiButton(
               label: StorageStrings.splitOne,
               tooltip: StorageStrings.undoSplit,

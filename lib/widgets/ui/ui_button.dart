@@ -29,6 +29,9 @@ class UiButton extends StatefulWidget {
   /// Space at each end; less where two share a phone's width.
   final double padding;
 
+  /// Overrides the corners, for two buttons joined into one.
+  final BorderRadius? corners;
+
   const UiButton({
     super.key,
     this.label = '',
@@ -39,6 +42,7 @@ class UiButton extends StatefulWidget {
     this.tooltip,
     this.height,
     this.padding = 14,
+    this.corners,
   });
 
   @override
@@ -51,6 +55,7 @@ class _ButtonState extends State<UiButton> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final corners = widget.corners ?? ui.roundMd;
     final enabled = widget.onPressed != null;
     final (Color bg, Color fg, bool outlined) = !enabled
         ? (ui.trough, ui.muted, false)
@@ -63,7 +68,7 @@ class _ButtonState extends State<UiButton> {
 
     final button = UiFocusable(
       onPressed: widget.onPressed,
-      borderRadius: ui.roundMd,
+      borderRadius: corners,
       flourish: FocusFlourish.none,
       child: GestureDetector(
         onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
@@ -79,12 +84,12 @@ class _ButtonState extends State<UiButton> {
           foregroundDecoration: pressed
               ? BoxDecoration(
                   color: fg.withValues(alpha: 0.08),
-                  borderRadius: ui.roundMd,
+                  borderRadius: corners,
                 )
               : null,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: ui.roundMd,
+            borderRadius: corners,
             border: outlined
                 ? Border.all(color: ui.border, width: ui.borderWidth)
                 : null,

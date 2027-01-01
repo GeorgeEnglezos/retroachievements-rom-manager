@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../strings.dart';
-import '../models/folder_stats.dart' show groupedCount;
+import '../models/folder_stats.dart' show formatBytes, groupedCount;
 import '../models/rom_result.dart';
 import '../models/rom_version.dart';
 import '../models/scraped_game.dart';
@@ -38,10 +38,11 @@ import 'confirm_recycle_dialog.dart';
 import 'image_viewer.dart';
 import 'phone_header.dart';
 import 'switch_files_section.dart';
+import 'title_tiles.dart';
 import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 import 'ui/ui_focusable.dart';
 import 'ui/ui_progress_bar.dart';
-import 'ui/ui_segmented.dart';
 import 'ra_image.dart';
 import 'rom_actions.dart';
 import 'rom_progress.dart';
@@ -139,7 +140,7 @@ class GameDetailDialog extends StatefulWidget {
   final VoidCallback? onPlaylistChanged;
   final VoidCallback? onFetch;
   // Multi-disc set (all discs of the game, sorted). When more than one, the
-  // dialog shows a disc switcher; [rom] is the initially selected disc.
+  // Play button has a disc menu; [rom] is the initially selected disc.
   final List<RomResult>? discs;
   // Per-disc fetch (multi-disc only); receives the selected disc.
   final void Function(RomResult rom)? onFetchDisc;
@@ -171,18 +172,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   ];
   // Open on the passed [rom] (the representative disc the tapped row shows) so
   // the dialog matches that row's box art instead of flashing an unmatched disc.
-  late int _selected = _discs.indexOf(widget.rom).clamp(0, _discs.length - 1);
+  // A Switch or 3DS game's page is always about the game's own file.
+  late int _selected =
+      _isTitle ? 0 : _discs.indexOf(widget.rom).clamp(0, _discs.length - 1);
   RomResult get rom => _discs[_selected];
   bool get _multiDisc => _discs.length > 1;
 
   // A Switch or 3DS title's files are parts of one game, not interchangeable discs.
   // Derived from the files themselves so callers pass nothing extra.
+  bool get _hasTiles => isTitlePart(_discs.first.filePath);
   bool get _isTitle => _multiDisc && isTitlePart(_discs.first.filePath);
-
-  // Only a title's base file boots: updates and DLC are content the
-  // emulator loads through it. Play always targets the base, whichever part
-  // the switcher has selected. [DiscGroup] sorts the base first.
-  RomResult get _playTarget => _isTitle ? _discs.first : rom;
 
   /// Looked up again once the cover was changed here; the caller's is from
   /// before that.
@@ -388,7 +387,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         }
       case 'delete':
         // Multi-disc aware, so it can't go through RomActions.
-        await _confirmDelete(ScaffoldMessenger.of(context));
+        await _confirmDelete(rom);
       default:
         // Reveal, copy, google, ra, shortcut and playlist behave exactly as
         // they do on a tile, down to the snackbar wording, so the tile owns
@@ -401,21 +400,22 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     }
   }
 
-  Future<void> _confirmDelete(ScaffoldMessengerState messenger) async {
+  Future<void> _confirmDelete(RomResult file) async {
+    final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmRecycleDialog(
       context,
-      deleteConfirmMessage(name: rom.fileName),
+      deleteConfirmMessage(name: file.fileName),
     );
     if (!ok || !mounted) return;
-    final deleted = await Library.instance.deleteRom(rom.filePath);
+    final deleted = await Library.instance.deleteRom(file.filePath);
     if (!mounted) return;
     if (!deleted) {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            isOffline(rom.filePath)
+            isOffline(file.filePath)
                 ? LibraryFolderStrings.needsFile(
-                    libraryFolderAround(rom.filePath))
+                    libraryFolderAround(file.filePath))
                 : GameActionStrings.deleteFailed,
           ),
         ),
@@ -427,12 +427,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     // Multi-disc: drop just this disc and stay open on the rest.
     if (_discs.length > 1) {
       setState(() {
-        _discs.removeAt(_selected);
-        if (_selected >= _discs.length) _selected = _discs.length - 1;
-        _achievements = null;
+        final shown = rom;
+        _discs.remove(file);
+        _selected = _discs.indexOf(shown).clamp(0, _discs.length - 1);
+        if (identical(shown, file)) _achievements = null;
         _isFavorite = widget.store?.isFavorite(_memberKey) ?? false;
       });
       _loadAchievements();
+      _readN3ds();
     } else {
       Navigator.pop(context);
     }
@@ -793,7 +795,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName,
         );
 
-  // Title, disc switcher, Play and Favorite, the facts, the file and
+  // Title, tiles, Play and Favorite, the facts, the file and
   // the actions: the left column, or the top of the single one.
   List<Widget> _gameColumn({required bool withFetch}) => [
     ..._titleBlock(),
@@ -804,7 +806,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     _actionGrid(withFetch: withFetch),
   ];
 
-  // Title, disc switcher, Play and Favorite.
+  // Title, tiles, Play and Favorite.
   List<Widget> _titleBlock() {
     final ui = context.ui;
     return [
@@ -817,7 +819,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           letterSpacing: -0.3,
         ),
       ),
-      if (_multiDisc) _buildDiscSwitcher(context),
+      if (_hasTiles)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: TitleTiles(files: _discs, onOpen: _openPart),
+        ),
       if (isOffline(rom.filePath))
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -828,27 +834,101 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 libraryFolderAround(rom.filePath)),
           ),
         ),
-      if (_n3dsNotice() case final notice?)
+      if (_n3dsNotice(rom, _install) case final notice?)
         Padding(padding: const EdgeInsets.only(top: 12), child: notice),
       SizedBox(height: _gap(18)),
       _playRow(),
+      if (_hasTiles &&
+          titlePart(rom.filePath) == TitlePart.base &&
+          !isN3dsPackage(rom.filePath)) ...[
+        const SizedBox(height: 6),
+        Text(
+          StorageStrings.playStartsGame,
+          style: context.ui.body.copyWith(
+              fontSize: 13, height: 18 / 13, color: context.ui.muted),
+        ),
+      ],
     ];
+  }
+
+  final _playKey = GlobalKey();
+
+  int _discNo(int i) => discNumber(_discs[i].fileName) ?? i + 1;
+
+  // The discs, under the Play button and as wide.
+  Future<void> _chooseDisc() async {
+    final ui = context.ui;
+    final box = _playKey.currentContext!.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final at = box.localToGlobal(Offset(0, box.size.height + 4),
+        ancestor: overlay);
+    final picked = await showMenu<int>(
+      context: context,
+      position: RelativeRect.fromRect(
+          at & Size(box.size.width, 0), Offset.zero & overlay.size),
+      constraints: BoxConstraints.tightFor(width: box.size.width),
+      initialValue: _selected,
+      items: [
+        for (var i = 0; i < _discs.length; i++)
+          PopupMenuItem(
+            value: i,
+            height: 44,
+            child: Row(
+              children: [
+                Icon(Icons.album_outlined, size: 18, color: ui.text),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(GameActionStrings.disc(_discNo(i)),
+                      style: ui.body),
+                ),
+                if (i == _selected) Icon(Icons.check, size: 16, color: ui.text),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (picked != null && mounted) _selectDisc(picked);
   }
 
   // Play (primary, beside Favorite). Narrower than two labels need (half a
   // phone), they stack.
   Widget _playRow() {
     final ui = context.ui;
-    final play = UiButton(
+    final choose = _multiDisc && !_isTitle;
+    final button = UiButton(
       icon: Icons.play_arrow,
-      label: GameActionStrings.playLabel,
+      label: choose
+          ? GameActionStrings.playDisc(_discNo(_selected))
+          : GameActionStrings.playLabel,
+      corners: choose
+          ? ui.roundMd.copyWith(
+              topRight: Radius.zero, bottomRight: Radius.zero)
+          : null,
       // Same launch path as the tile context menu (emulator lookup,
       // set-emulator prompt, error snack) so both surfaces behave identically.
       onPressed: () => RomActions(
-        rom: _playTarget,
+        rom: rom,
         store: widget.store ?? PlaylistStore(),
       ).handle(context, 'play'),
     );
+    final play = !choose
+        ? button
+        : Row(
+            key: _playKey,
+            children: [
+              Expanded(child: button),
+              const SizedBox(width: 1),
+              UiButton(
+                leading: Icon(Icons.expand_more, size: 18, color: ui.onPrimary),
+                padding: 10,
+                tooltip: GameActionStrings.chooseDisc,
+                corners: ui.roundMd
+                    .copyWith(topLeft: Radius.zero, bottomLeft: Radius.zero),
+                onPressed: _chooseDisc,
+              ),
+            ],
+          );
     if (widget.store == null) return play;
     final favorite = UiButton(
       variant: UiButtonVariant.secondary,
@@ -963,22 +1043,219 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   }
 
   // The file name, then its size and folder.
-  String get _fileLocation {
-    final dir = p.dirname(rom.filePath);
-    final size = rom.fileSizeLabel;
+  String get _fileLocation => _locationOf(rom);
+  String _locationOf(RomResult file) {
+    final dir = p.dirname(file.filePath);
+    final size = file.fileSizeLabel;
     return size == null || !playView.folderDetails ? dir : GameStrings.fileLocation(size, dir);
   }
 
-  // [single] names the one file. A Switch game in several files lists them all
-  // in its place, with the button that combines them.
-  Widget _files(Widget single) => gamingMode || !isSwitchFile(rom.fileName)
-      ? single
-      : SwitchFilesSection(
-          single: single,
-          paths: [for (final d in _discs) d.filePath],
-          gap: _gap(14),
-          onChanged: _filesChanged,
+  // [single] names the one file. Several discs fold away under one line, and
+  // the tiles at the top lead to the files of a Switch or 3DS game.
+  Widget _files(Widget single) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          !_multiDisc
+              ? single
+              : _isTitle
+                  ? const SizedBox.shrink()
+                  : _discFiles(),
+          if (!gamingMode && isSwitchFile(rom.fileName))
+            SwitchFilesSection(
+              paths: [for (final d in _discs) d.filePath],
+              gap: _gap(14),
+              onChanged: _filesChanged,
+            ),
+        ],
+      );
+
+  bool _filesOpen = false;
+
+  Widget _discFiles() {
+    final ui = context.ui;
+    final muted = ui.body
+        .copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    final strong = ui.body.copyWith(fontWeight: FontWeight.w600);
+    final sizes = [for (final d in _discs) ?d.fileSize];
+    void toggle() => setState(() => _filesOpen = !_filesOpen);
+    return Container(
+      margin: EdgeInsets.only(top: _gap(16)),
+      padding: EdgeInsets.only(top: _gap(8)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: ui.hairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _filesOpen,
+            child: UiFocusable(
+              onPressed: toggle,
+              borderRadius: ui.roundMd,
+              flourish: FocusFlourish.none,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: toggle,
+                child: SizedBox(
+                  height: context.controlHeight,
+                  child: Row(
+                    children: [
+                      Text(StorageStrings.files, style: strong),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          [
+                            StorageStrings.fileCount(_discs.length),
+                            if (playView.folderDetails &&
+                                sizes.length == _discs.length)
+                              formatBytes(sizes.fold(0, (a, b) => a + b)),
+                          ].join(', '),
+                          style: muted,
+                        ),
+                      ),
+                      Icon(_filesOpen ? Icons.expand_less : Icons.expand_more,
+                          size: 18, color: ui.text),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_filesOpen)
+            for (final (i, d) in _discs.indexed)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 8),
+                child: _fileLines(
+                  i == _selected
+                      ? GameActionStrings.discStarts(_discNo(i))
+                      : GameActionStrings.disc(_discNo(i)),
+                  d,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  // What a file is, its name, and its size and folder.
+  Widget _fileLines(String label, RomResult file) {
+    final ui = context.ui;
+    final small = ui.body.copyWith(fontSize: 13, height: 18 / 13);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        Text(file.fileName, style: small),
+        Text(_locationOf(file), style: small.copyWith(color: ui.muted)),
+      ],
+    );
+  }
+
+  // The files behind a tile, each with what can be done with it.
+  Future<void> _openPart(TitlePart part, List<RomResult> files) async {
+    final labels = titlePartLabels([for (final f in files) f.filePath]);
+    final installs = Future.wait([
+      for (final f in files)
+        switch (n3dsFile(f.filePath)) {
+          final file? when isN3dsPackage(f.filePath) => n3dsInstallState(file),
+          _ => Future<N3dsInstall?>.value(),
+        },
+    ]);
+    // Closed first: what it does can close or change the page.
+    final picked = await showDialog<(String, RomResult)>(
+      context: context,
+      builder: (dialog) => UiDialog(
+        title: switch (part) {
+          TitlePart.base => StorageStrings.filesGame,
+          TitlePart.update => StorageStrings.filesUpdate,
+          TitlePart.dlc => StorageStrings.filesDlc,
+        },
+        width: 520,
+        child: FutureBuilder(
+          future: installs,
+          builder: (_, found) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, f) in files.indexed)
+                _partFile(
+                  dialog,
+                  part == TitlePart.base && files.length == 1
+                      ? StorageStrings.filesGame
+                      : labels[i],
+                  f,
+                  found.data?[i],
+                  first: i == 0,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final (choice, file) = picked;
+    choice == 'delete'
+        ? await _confirmDelete(file)
+        : await RomActions(
+            rom: file,
+            store: widget.store ?? PlaylistStore(),
+          ).handle(context, choice);
+  }
+
+  Widget _partFile(BuildContext dialog, String label, RomResult file,
+      N3dsInstall? install, {required bool first}) {
+    final ui = context.ui;
+    Widget action(String choice, IconData icon, String text,
+            {bool danger = false}) =>
+        _ActionRow(
+          icon: icon,
+          label: text,
+          danger: danger,
+          onTap: () => Navigator.pop(dialog, (choice, file)),
         );
+    return Container(
+      padding: EdgeInsets.only(top: first ? 0 : 12, bottom: 12),
+      decoration: first
+          ? null
+          : BoxDecoration(border: Border(top: BorderSide(color: ui.hairline))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fileLines(label, file),
+          if (_installLine(file, install) case final line?)
+            Text(line, style: ui.body.copyWith(fontSize: 13)),
+          // The game's own stands on the page already.
+          if (!identical(file, rom))
+            if (_n3dsNotice(file, install) case final notice?)
+              Padding(padding: const EdgeInsets.only(top: 8), child: notice),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (!gamingMode) ...[
+                if (!Platform.isAndroid)
+                  IntrinsicWidth(
+                    child: action('reveal', Icons.folder_open_outlined,
+                        GameActionStrings.reveal),
+                  ),
+                IntrinsicWidth(
+                  child: action(
+                      'copy', Icons.copy, GameActionStrings.copyPath),
+                ),
+              ],
+              if (playView.delete)
+                IntrinsicWidth(
+                  child: action(
+                      'delete', Icons.delete_outline, deleteActionLabel,
+                      danger: true),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   void _filesChanged(List<String> paths) {
     final left = _discs.where((d) => paths.contains(d.filePath)).toList();
@@ -1366,49 +1643,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  Widget _buildDiscSwitcher(BuildContext context) {
-    final ui = context.ui;
-    // Discs are numbered; a title's parts are named (Base / Update /
-    // DLC), since which one you are looking at is not a number.
-    final labels = _isTitle
-        ? titlePartLabels([for (final d in _discs) d.filePath])
-        : [
-            for (var i = 0; i < _discs.length; i++)
-              (discNumber(_discs[i].fileName) ?? i + 1).toString(),
-          ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: UiSegmented<int>(
-              value: _selected,
-              onChanged: _selectDisc,
-              segments: [
-                for (var i = 0; i < _discs.length; i++)
-                  (
-                    value: i,
-                    label: labels[i],
-                    icon: _isTitle ? null : Icons.album,
-                  ),
-              ],
-            ),
-          ),
-          if (_installLine case final line?) ...[
-            const SizedBox(height: 4),
-            Text(line, style: ui.body.copyWith(fontSize: 12, color: ui.muted)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // Whether the selected 3DS update or DLC is in the emulator.
-  String? get _installLine {
-    if (!_isTitle || titlePart(rom.filePath) == TitlePart.base) return null;
-    return switch (_install) {
+  // Whether a 3DS update or DLC is in the emulator.
+  String? _installLine(RomResult rom, N3dsInstall? install) {
+    if (titlePart(rom.filePath) == TitlePart.base) return null;
+    return switch (install) {
       N3dsInstall.current => N3dsStrings.gameInstalled,
       N3dsInstall.older => N3dsStrings.fileOlder,
       N3dsInstall.none => N3dsStrings.fileNotInstalled,
@@ -1416,8 +1654,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     };
   }
 
-  // Why the selected 3DS file won't start in an emulator, and what to do.
-  Widget? _n3dsNotice() {
+  // Why a 3DS file won't start in an emulator, and what to do.
+  Widget? _n3dsNotice(RomResult rom, N3dsInstall? install) {
     final file = n3dsFile(rom.filePath);
     if (file == null) return null;
     final (title, body) = switch (file.content) {
@@ -1435,7 +1673,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       ),
       N3dsContent.readable
           when isN3dsPackage(rom.filePath) &&
-              _install == N3dsInstall.current =>
+              install == N3dsInstall.current =>
         file.part == TitlePart.base
             ? (N3dsStrings.gameInstalled, N3dsStrings.gameInstalledBody)
             : (null, null),
