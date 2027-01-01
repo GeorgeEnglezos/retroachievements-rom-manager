@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/rom_version.dart';
 import 'package:rarm/models/scraped_game.dart';
+import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/n3ds_files.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/playlist_store.dart';
@@ -87,6 +88,20 @@ void main() {
     expect(notice, findsNothing);
   });
 
+  test('a 3DS file that won\'t start has a page to say why', () {
+    addTearDown(clearN3dsFiles);
+    bool opens(String name, N3dsContent content) {
+      seedN3dsFile(name, N3dsFile(titleId: '0004000000000100', content: content));
+      return canOpenDetail(RomResult(filePath: name, fileName: name)
+        ..status = RomStatus.error);
+    }
+
+    expect(opens('a.cci', N3dsContent.mislabelled), isTrue);
+    expect(opens('b.cci', N3dsContent.encrypted), isTrue);
+    expect(opens('c.cia', N3dsContent.readable), isTrue);
+    expect(opens('d.cci', N3dsContent.readable), isFalse);
+  });
+
   testWidgets('a 3DS game says why the picked file won\'t start', (tester) async {
     addTearDown(clearN3dsFiles);
     RomResult file(String name, String id, N3dsContent content) {
@@ -102,6 +117,8 @@ void main() {
           N3dsContent.encrypted),
       file('Sample Quest Update v1.2.cia', '0004000E00000100',
           N3dsContent.readable),
+      file('Sample Quest Update v1.3.cia', '0004000E00000100',
+          N3dsContent.mislabelled),
     ];
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -113,12 +130,24 @@ void main() {
       ('Base .3ds', N3dsStrings.mislabelledBody),
       ('Base .cia', N3dsStrings.encryptedBody),
       ('Update 1.2', N3dsStrings.installPartBody),
+      // RARM can't correct a package, so Storage offers no Fix for it.
+      ('Update 1.3', N3dsStrings.mislabelledPackageBody),
     ]) {
       await tester.ensureVisible(find.text(label));
       await tester.tap(find.text(label));
       await tester.pump();
       expect(find.text(notice), findsOneWidget);
     }
+
+    // Kiosk mode has no Storage page to send anyone to.
+    appModeListenable.value = AppMode.gaming;
+    addTearDown(() => appModeListenable.value = AppMode.cleaning);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: GameDetailDialog(rom: files[1], discs: files))));
+    await tester.pump();
+    expect(find.text(N3dsStrings.mislabelledKioskBody), findsOneWidget);
   });
 
   group('achievementTypeLabel', () {
@@ -142,13 +171,13 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('File 1 of 2'), findsOneWidget);
+    expect(find.text('FF7 (Disc 1).chd'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
 
     await tester.tap(find.text('2'));
     await tester.pump();
-    expect(find.text('File 2 of 2'), findsOneWidget);
+    expect(find.text('FF7 (Disc 2).chd'), findsOneWidget);
   });
 
   for (final phone in [false, true]) {
@@ -180,16 +209,39 @@ void main() {
       expect(find.text('Files'), findsOneWidget);
       expect(find.text('v1'), findsOneWidget);
       expect(find.text('Combine into one file'), findsOneWidget);
+      // The list replaces the lone file's name, size and folder.
+      expect(find.text(files.keys.first), findsOneWidget);
+      expect(find.textContaining(dir.path), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Switch game in one file still shows its name and folder', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('switchpage');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    const name = 'Moon Quest [0100AAA0BBBC4000][v0].nsp';
+    final file = File(p.join(dir.path, name))..writeAsBytesSync(nsp(title(1)));
+    final rom = RomResult(filePath: file.path, fileName: name)
+      ..status = RomStatus.localOnly
+      ..gameTitle = 'Moon Quest';
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: GameDetailDialog(rom: rom))));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    expect(find.text(name), findsOneWidget);
+    expect(find.textContaining(dir.path), findsOneWidget);
+    expect(find.text('Files'), findsNothing);
+  });
 
   testWidgets('single-ROM dialog shows no disc switcher', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: GameDetailDialog(rom: _disc('Solo (USA).chd'))),
     );
     await tester.pump();
-    expect(find.textContaining('File '), findsNothing);
+    expect(find.byIcon(Icons.album), findsNothing);
   });
 
   testWidgets('local-only dialog shows local info but no RA sections', (
@@ -204,7 +256,6 @@ void main() {
 
     // Local info kept.
     expect(find.text('game.iso'), findsNWidgets(2)); // title and file line
-    expect(find.text('PlayStation 3'), findsOneWidget);
     // RA-only sections hidden (no achievement/player stats).
     expect(find.text('Achievements'), findsNothing);
     expect(find.text('Players'), findsNothing);
@@ -534,7 +585,7 @@ void main() {
   );
 
   testWidgets('the game column reads like the board: readable dates, the '
-      'beta note and the file under the facts', (tester) async {
+      'file under the facts', (tester) async {
     tester.view.physicalSize = const Size(1440, 960);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -554,11 +605,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: GameDetailDialog(rom: rom)));
     await tester.pump();
 
-    expect(find.text('Pocket, 1998'), findsOneWidget);
     expect(find.text('Sep 12, 1998'), findsOneWidget);
     expect(find.text('Set created'), findsOneWidget);
     expect(find.text('Jan 14, 2014'), findsOneWidget);
-    expect(find.text('Play is in beta.'), findsOneWidget);
     expect(find.text('1.0 MB in roms/gb'), findsOneWidget);
     expect(find.text('Your progress'), findsOneWidget);
   });

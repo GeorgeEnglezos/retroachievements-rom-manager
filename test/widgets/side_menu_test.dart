@@ -209,24 +209,30 @@ void main() {
   testWidgets('a job on the files shows its game and a working Stop', (
     tester,
   ) async {
-    var stops = 0;
+    var stops = 0, opened = 0;
     ScanProgress.instance.publish(
       running: true,
       value: 0.42,
-      title: 'Combining, game 1 of 3',
-      label: 'Moon Quest, 42%',
+      title: 'Action 2 of 10',
+      label: 'Combining: Moon Quest, 42%',
+      short: '2/10',
       onCancel: () => stops++,
+      onOpen: () => opened++,
     );
     await pumpMenu(tester);
-    expect(find.text('Combining, game 1 of 3'), findsOneWidget);
-    expect(find.text('Moon Quest, 42%'), findsOneWidget);
+    await tester.tap(find.text('Action 2 of 10'));
+    await tester.tap(find.text('Combining: Moon Quest, 42%'));
+    await tester.tap(find.text('Show list'));
+    expect((opened, stops), (3, 0));
     await tester.tap(find.text('Stop'));
     await tester.pump();
     expect(stops, 1);
     expect(find.text('Stopping…'), findsOneWidget);
 
     await pumpMenu(tester, iconsOnly: true);
-    expect(_byHint('Combining, game 1 of 3'), findsOneWidget);
+    expect(_byHint('Action 2 of 10\nCombining: Moon Quest, 42%'), findsOneWidget);
+    await tester.tap(find.text('2/10'));
+    expect(opened, 4);
   });
 
   testWidgets('library update shows its count, step and a working Cancel', (

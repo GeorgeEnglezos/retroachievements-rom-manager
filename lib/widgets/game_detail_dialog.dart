@@ -35,7 +35,6 @@ import '../theme/ui_tokens.dart';
 import 'achievement_panel.dart';
 import 'change_cover_dialog.dart';
 import 'confirm_recycle_dialog.dart';
-import 'folder_card.dart' show ConsoleLogoPlate;
 import 'image_viewer.dart';
 import 'phone_header.dart';
 import 'switch_files_section.dart';
@@ -61,10 +60,17 @@ String? raAwardLabel(RaAward? award) => switch (award) {
 
 /// Whether a left click on [rom] has anything to open: an RA match, a local-only
 /// row, or imported (Skraper) extras, which live outside [RomResult.status].
+/// Also a 3DS file that won't start as it is: it can't be matched either, and
+/// its page says why.
 bool canOpenDetail(RomResult rom) =>
     rom.status == RomStatus.supported ||
     rom.isLocalOnly ||
-    ScrapedStore.instance.get(rom.filePath) != null;
+    ScrapedStore.instance.get(rom.filePath) != null ||
+    switch (n3dsFile(rom.filePath)) {
+      null => false,
+      final file =>
+        file.content != N3dsContent.readable || isN3dsPackage(rom.filePath),
+    };
 
 /// A plain click on [rom]: launch it, or open its details, per the saved tap
 /// setting (see rom_tap.dart). Both ROM tiles and the screens that open the
@@ -506,14 +512,21 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                       const SizedBox(height: 8),
                       _factsTable(facts),
                     ],
-                    _rule(16),
-                    Text(rom.fileName, style: ui.body),
-                    const SizedBox(height: 4),
-                    Text(
-                      _fileLocation,
-                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    _files(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _rule(16),
+                          Text(rom.fileName, style: ui.body),
+                          const SizedBox(height: 4),
+                          Text(
+                            _fileLocation,
+                            style:
+                                ui.body.copyWith(fontSize: 13, color: ui.muted),
+                          ),
+                        ],
+                      ),
                     ),
-                    ?_switchFiles(),
                     const SizedBox(height: 14),
                     for (final (choice, icon, label) in _actions(
                       // The progress block carries Sync for a matched game.
@@ -776,23 +789,20 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           _multiDisc ? stripDiscToken(rom.fileName) : rom.fileName,
         );
 
-  // Title, console, disc switcher, Play and Favorite, the facts, the file and
+  // Title, disc switcher, Play and Favorite, the facts, the file and
   // the actions: the left column, or the top of the single one.
   List<Widget> _gameColumn({required bool withFetch}) => [
     ..._titleBlock(),
     if (_metaRows().isNotEmpty)
       _buildMetaRows(),
-    _fileBlock(),
-    ?_switchFiles(),
+    _files(_fileBlock()),
     SizedBox(height: _gap(12)),
     _actionGrid(withFetch: withFetch),
   ];
 
-  // Title, console, disc switcher, Play and Favorite.
+  // Title, disc switcher, Play and Favorite.
   List<Widget> _titleBlock() {
     final ui = context.ui;
-    final s = _scraped;
-    final year = releaseYear(raOrScraped(rom.released, s?.releaseDate));
     return [
       Text(
         _title,
@@ -803,29 +813,6 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           letterSpacing: -0.3,
         ),
       ),
-      if (rom.consoleName != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            children: [
-              if (rom.consoleId != null) ...[
-                // On the light plate: a black logo vanishes on a dark theme.
-                ConsoleLogoPlate(
-                  consoleId: rom.consoleId,
-                  width: 68,
-                  height: 28,
-                ),
-                const SizedBox(width: 10),
-              ],
-              Flexible(
-                child: Text(
-                  GameStrings.consoleYear(rom.consoleName!, year),
-                  style: ui.body.copyWith(color: ui.muted),
-                ),
-              ),
-            ],
-          ),
-        ),
       if (_multiDisc) _buildDiscSwitcher(context),
       if (isOffline(rom.filePath))
         Padding(
@@ -841,13 +828,6 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         Padding(padding: const EdgeInsets.only(top: 12), child: notice),
       SizedBox(height: _gap(18)),
       _playRow(),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(
-          GameStrings.playBeta,
-          style: ui.body.copyWith(fontSize: 12, color: ui.muted),
-        ),
-      ),
     ];
   }
 
@@ -985,10 +965,12 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     return size == null ? dir : GameStrings.fileLocation(size, dir);
   }
 
-  // What a Switch game's files are, and combining them.
-  Widget? _switchFiles() => gamingMode || !isSwitchFile(rom.fileName)
-      ? null
+  // [single] names the one file. A Switch game in several files lists them all
+  // in its place, with the button that combines them.
+  Widget _files(Widget single) => gamingMode || !isSwitchFile(rom.fileName)
+      ? single
       : SwitchFilesSection(
+          single: single,
           paths: [for (final d in _discs) d.filePath],
           gap: _gap(14),
           onChanged: _filesChanged,
@@ -997,7 +979,13 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   void _filesChanged(List<String> paths) {
     final left = _discs.where((d) => paths.contains(d.filePath)).toList();
     // The game got another name: this page is of a file that is gone.
-    if (left.isEmpty) return Navigator.pop(context);
+    if (left.isEmpty) {
+      // The list of waiting jobs can be open on top of it.
+      final page = ModalRoute.of(context)!;
+      return page.isCurrent
+          ? Navigator.pop(context)
+          : Navigator.removeRoute(context, page);
+    }
     for (final d in left) {
       d.fileSize = File(d.filePath).lengthSync();
     }
@@ -1404,25 +1392,23 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               ],
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            _fileLine(_selected + 1, _discs.length),
-            style: ui.body.copyWith(fontSize: 12, color: ui.muted),
-          ),
+          if (_installLine case final line?) ...[
+            const SizedBox(height: 4),
+            Text(line, style: ui.body.copyWith(fontSize: 12, color: ui.muted)),
+          ],
         ],
       ),
     );
   }
 
-  String _fileLine(int index, int total) {
-    if (!_isTitle || titlePart(rom.filePath) == TitlePart.base) {
-      return GameStrings.fileOf(index, total);
-    }
+  // Whether the selected 3DS update or DLC is in the emulator.
+  String? get _installLine {
+    if (!_isTitle || titlePart(rom.filePath) == TitlePart.base) return null;
     return switch (_install) {
-      N3dsInstall.current => N3dsStrings.fileInstalled(index, total),
-      N3dsInstall.older => N3dsStrings.fileOlder(index, total),
-      N3dsInstall.none => N3dsStrings.fileNotInstalled(index, total),
-      null => GameStrings.fileOfAddOn(index, total),
+      N3dsInstall.current => N3dsStrings.gameInstalled,
+      N3dsInstall.older => N3dsStrings.fileOlder,
+      N3dsInstall.none => N3dsStrings.fileNotInstalled,
+      null => null,
     };
   }
 
@@ -1437,7 +1423,11 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
       ),
       N3dsContent.mislabelled => (
         N3dsStrings.mislabelled,
-        N3dsStrings.mislabelledBody,
+        isN3dsPackage(rom.filePath)
+            ? N3dsStrings.mislabelledPackageBody
+            : gamingMode
+            ? N3dsStrings.mislabelledKioskBody
+            : N3dsStrings.mislabelledBody,
       ),
       N3dsContent.readable
           when isN3dsPackage(rom.filePath) &&

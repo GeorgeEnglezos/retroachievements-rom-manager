@@ -17,6 +17,7 @@ import 'n3ds_files.dart';
 import 'rom_file_lister.dart';
 import 'scan_settings.dart';
 import 'scraper/rom_path_key.dart';
+import 'storage_history.dart';
 
 /// Single source of truth for scanned data: all systems in memory, home grid
 /// and search derived from it, one `systems/<systemId>.json` per system.
@@ -28,6 +29,9 @@ class Library extends ChangeNotifier {
   static final Library instance = Library();
 
   final Directory? _baseDir;
+
+  /// What happened to the files listed here.
+  late final history = StorageHistory(baseDir: _baseDir);
   final Map<String, SystemData> _byId = {};
 
   // Systems whose folder is currently gone (deleted, or a drive not mounted),
@@ -139,12 +143,93 @@ class Library extends ChangeNotifier {
             systemId: _findByPath(d.systemPath)?.systemId ??
                 _idForPath(d.systemPath));
       }
+      final before = _byId[d.systemId];
       _byId[d.systemId] = d;
       final file =
           File(p.join((await _systemsDir()).path, '${d.systemId}.json'));
       await writeAtomic(file, jsonEncode(d.toJson()));
+      await _recordChanges(before, d);
       notifyListeners();
       return d;
+    });
+  }
+
+  /// Notes the files that came and went between two scans.
+  Future<void> _recordChanges(SystemData? before, SystemData after) async {
+    final system = after.systemPath;
+    if (before == null) {
+      if (after.games.isEmpty) return;
+      return history.add([
+        HistoryEntry(
+            kind: HistoryKind.firstScan,
+            systemPath: system,
+            path: system,
+            after: after.games.fold(0, (s, g) => s + (g.fileSize ?? 0)),
+            count: after.games.length),
+      ]);
+    }
+    final old = {for (final g in before.games) romPathKey(g.filePath): g};
+    final now = {for (final g in after.games) romPathKey(g.filePath): g};
+    // A file can also leave the list because the user hid it, and a list can be
+    // older than a deletion, so the drive has the last word.
+    final added = [
+      for (final MapEntry(:key, value: g) in now.entries)
+        if (!old.containsKey(key) && await File(g.filePath).exists()) g,
+    ];
+    final gone = [
+      for (final MapEntry(:key, value: g) in old.entries)
+        if (!now.containsKey(key) && !await File(g.filePath).exists()) g,
+    ];
+    if (gone.isNotEmpty && !await isReachable(system)) gone.clear();
+    // Moved to another folder of the system.
+    String file(GameEntry g) => '${g.fileName}|${g.fileSize}';
+    final there = added.map(file).toSet(), left = gone.map(file).toSet();
+    added.removeWhere((g) => left.contains(file(g)));
+    gone.removeWhere((g) => there.contains(file(g)));
+    for (final (kind, games) in [
+      (HistoryKind.added, added),
+      (HistoryKind.gone, gone),
+    ]) {
+      await history.add([
+        for (final g in games)
+          HistoryEntry(
+              kind: kind,
+              systemPath: system,
+              path: g.filePath,
+              md5: kind == HistoryKind.gone ? g.md5 : null,
+              before: kind == HistoryKind.gone ? g.fileSize ?? 0 : 0,
+              after: kind == HistoryKind.added ? g.fileSize ?? 0 : 0),
+      ]);
+    }
+  }
+
+  /// The scanned system folder the file at [path] is in, or null.
+  Future<String?> systemOf(String path) async {
+    await init();
+    return _byId.values
+        .where((d) => p.isWithin(d.systemPath, path))
+        .firstOrNull
+        ?.systemPath;
+  }
+
+  /// Lists [files] (path to size) again, which were put back in [systemPath].
+  Future<void> addFiles(String systemPath, Map<String, int> files) async {
+    await init();
+    return _locked(() async {
+      final d = _findByPath(systemPath);
+      if (d == null) return;
+      final known = {for (final g in d.games) romPathKey(g.filePath)};
+      final nd = d.copyWith(games: [
+        ...d.games,
+        for (final f in files.entries)
+          if (!known.contains(romPathKey(f.key)))
+            GameEntry.unscanned(f.key, fileSize: f.value),
+      ]);
+      _byId[nd.systemId] = nd;
+      await writeAtomic(
+          File(p.join((await _systemsDir()).path, '${nd.systemId}.json')),
+          jsonEncode(nd.toJson()));
+      notifyListeners();
     });
   }
 
@@ -152,8 +237,9 @@ class Library extends ChangeNotifier {
   /// Switch title is several). True when at least one file is gone.
   Future<bool> deleteRoms(List<String> paths) async {
     var any = false;
+    final run = '${DateTime.now().microsecondsSinceEpoch}';
     for (final path in paths) {
-      if (await deleteRom(path)) any = true;
+      if (await deleteRom(path, run: run)) any = true;
     }
     return any;
   }
@@ -163,13 +249,33 @@ class Library extends ChangeNotifier {
   /// don't resurrect a deleted game. True when the file no longer exists.
   /// [recycle] is injectable for tests only.
   Future<bool> deleteRom(String path,
-      {Future<bool> Function(String) recycle =
+      {String? run,
+      Future<bool> Function(String) recycle =
           FileActions.moveToRecycleBin}) async {
     // Out of reach is not gone: the file would be back with its drive.
     if (!await isReachable(path)) return false;
+    await init();
+    final file = File(path);
+    final size = await file.exists() ? await file.length() : null;
     final gone = await recycle(path);
-    if (gone) await removeGame(path);
-    return gone;
+    if (!gone) return false;
+    if (size != null) {
+      await history.add([
+        HistoryEntry(
+            kind: HistoryKind.deleted,
+            systemPath: await systemOf(path) ?? p.dirname(path),
+            path: path,
+            from: {path: size},
+            md5: _byId.values
+                .expand((d) => d.games)
+                .where((g) => romPathKey(g.filePath) == romPathKey(path))
+                .firstOrNull
+                ?.md5,
+            before: size),
+      ], run: run);
+    }
+    await removeGame(path);
+    return true;
   }
 
   /// Removes the game entry for [path] from every system file holding it;
@@ -266,6 +372,7 @@ class Library extends ChangeNotifier {
       clearN3dsFiles();
       final headers = File(p.join(dir.parent.path, 'n3ds.json'));
       if (await headers.exists()) await headers.delete();
+      await history.clear();
       notifyListeners();
     });
   }
@@ -471,6 +578,7 @@ class Library extends ChangeNotifier {
         final file = File(p.join(dir.path, '${old.systemId}.json'));
         if (await file.exists()) await file.delete();
       }
+      await history.moveAll(moved);
       _replacedCount++;
       notifyListeners();
     });

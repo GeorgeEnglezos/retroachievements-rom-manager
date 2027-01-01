@@ -19,7 +19,9 @@ class ScanProgressBar extends StatelessWidget {
       animation: ScanProgress.instance,
       builder: (context, _) {
         final p = ScanProgress.instance;
-        if (!p.running || context.hasSideMenuLayout) return const SizedBox.shrink();
+        if (!p.running || p.listOpen || context.hasSideMenuLayout) {
+          return const SizedBox.shrink();
+        }
         final ui = context.ui;
         final title = p.title;
         final text = title == null
@@ -34,26 +36,39 @@ class ScanProgressBar extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Not UiProgressBar: a live scan needs the
-                      // indeterminate animation, and its entrance tween would
-                      // fight the value updating every few frames.
-                      LinearProgressIndicator(
-                        value: p.value,
-                        minHeight: 8,
-                        color: ui.accent,
-                        backgroundColor: ui.trough,
-                        borderRadius: UiTokens.pill,
+                  child: UiFocusZoom(
+                    child: InkWell(
+                      onTap: p.onOpen,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Not UiProgressBar: a live scan needs the
+                          // indeterminate animation, and its entrance tween would
+                          // fight the value updating every few frames.
+                          LinearProgressIndicator(
+                            value: p.value,
+                            minHeight: 8,
+                            color: ui.accent,
+                            backgroundColor: ui.trough,
+                            borderRadius: UiTokens.pill,
+                          ),
+                          if (text.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(text, style: ui.body),
+                            ),
+                          if (p.onOpen != null)
+                            Text(
+                              ShellStrings.showList,
+                              style: ui.body.copyWith(
+                                fontWeight: FontWeight.w600,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                        ],
                       ),
-                      if (text.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(text, style: ui.body),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),

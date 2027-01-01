@@ -61,7 +61,6 @@ void main() {
     expect(find.text('Cave Quest'), findsOneWidget);
     expect(find.text('Pocket, 44 of 76 earned'), findsOneWidget);
     expect(find.text('Play'), findsOneWidget);
-    expect(find.text('Beta'), findsWidgets);
     expect(find.text('Sync progress'), findsOneWidget);
     expect(find.text('Move to Recycle Bin'), findsOneWidget);
     // One under the header, one before each of the other three groups.

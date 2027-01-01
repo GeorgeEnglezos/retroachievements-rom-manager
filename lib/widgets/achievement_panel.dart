@@ -26,13 +26,13 @@ String? achievementTypeLabel(String? type) => switch (type) {
 };
 
 /// How a badge is framed by its type (board Y-03): the win condition in a
-/// heavy ink ring, progression grey, missable red, a standard one dashed.
-({Color color, double width, bool dashed}) _ring(String? type, UiTokens ui) =>
+/// heavy ink ring, progression grey, missable red, a standard one in none.
+({Color color, double width})? _ring(String? type, UiTokens ui) =>
     switch (type) {
-      'win_condition' => (color: ui.text, width: 3, dashed: false),
-      'progression' => (color: ui.border, width: 2, dashed: false),
-      'missable' => (color: ui.danger, width: 2, dashed: false),
-      _ => (color: ui.border, width: 1, dashed: true),
+      'win_condition' => (color: ui.text, width: 3),
+      'progression' => (color: ui.border, width: 2),
+      'missable' => (color: ui.danger, width: 2),
+      _ => null,
     };
 
 // media.retroachievements.org badge (locked variant when unearned).
@@ -251,7 +251,6 @@ class _Legend extends StatelessWidget {
           ('win_condition', GameStrings.winCondition),
           ('progression', GameStrings.progression),
           ('missable', GameStrings.missable),
-          (null, GameStrings.noType),
         ])
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -352,10 +351,10 @@ class _RingedBadge extends StatelessWidget {
   }
 }
 
-/// Strokes a rounded ring [offset] px outside the box, solid or dashed, with
-/// an optional wide [halo] around it.
+/// Strokes a rounded ring [offset] px outside the box, if there is one,
+/// and an optional wide [halo] around it.
 class _RingPainter extends CustomPainter {
-  final ({Color color, double width, bool dashed}) ring;
+  final ({Color color, double width})? ring;
   final double radius;
   final double offset;
   final Color? halo;
@@ -369,29 +368,26 @@ class _RingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).inflate(offset + ring.width / 2);
+    final width = ring?.width ?? 0;
+    final rect = (Offset.zero & size).inflate(offset + width / 2);
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     if (halo != null) {
       canvas.drawRRect(
-        rrect.inflate(ring.width / 2 + 3),
+        rrect.inflate(width / 2 + 3),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 6
           ..color = halo!,
       );
     }
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = ring.width
-      ..color = ring.color;
-    if (!ring.dashed) {
-      canvas.drawRRect(rrect, paint);
-      return;
-    }
-    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 6) {
-        canvas.drawPath(metric.extractPath(d, d + 3), paint);
-      }
+    if (ring case final ring?) {
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = ring.width
+          ..color = ring.color,
+      );
     }
   }
 
@@ -458,7 +454,7 @@ class _BadgeRow extends StatelessWidget {
                           if (type != null)
                             UiBadge(
                               label: type,
-                              color: _ring(a.type, ui).color,
+                              color: _ring(a.type, ui)!.color,
                             ),
                         ],
                       ),

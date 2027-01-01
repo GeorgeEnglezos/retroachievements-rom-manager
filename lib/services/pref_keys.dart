@@ -33,6 +33,9 @@ abstract final class PrefKeys {
   // The chdman program the user chose (disc_tools.dart).
   static const chdmanPath = 'chdman_path';
 
+  // Where the user's own Switch keys file is (switch_keys.dart). Only the path.
+  static const switchKeysPath = 'switch_keys_path';
+
   // The library's folders (owned by library_folders.dart), and the single one
   // it had up to 0.1.0, only read while there is no list yet.
   static const libraryFolders = 'library_folders';

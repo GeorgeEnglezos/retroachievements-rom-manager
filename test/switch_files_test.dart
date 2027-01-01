@@ -8,6 +8,7 @@ import 'package:rarm/services/space_finder.dart';
 import 'package:rarm/services/storage_scanner.dart';
 import 'package:rarm/services/switch_files.dart';
 import 'package:rarm/services/switch_grouping.dart';
+import 'package:rarm/services/switch_keys.dart';
 import 'package:rarm/services/switch_sets.dart';
 
 import 'support/switch_image.dart';
@@ -25,16 +26,27 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsBytesSync(bytes);
 
-  (List<SpaceItem>, Map<LeftOut, int>) sets() => switchSets({
+  (List<SpaceItem>, Map<LeftOut, int>, List<SpaceItem>) all([SwitchKeys? keys]) =>
+      switchSets({
         for (final f in dir.listSync(recursive: true).whereType<File>())
           f.path: f.lengthSync(),
-      });
+      }, keys: keys);
+  (List<SpaceItem>, Map<LeftOut, int>) sets() {
+    final (items, leftOut, _) = all();
+    return (items, leftOut);
+  }
 
   Future<String> combine(SpaceItem item, [String name = 'out']) async {
     final made = p.join(dir.path, name, p.basename(item.path));
     Directory(p.dirname(made)).createSync();
     expect(await combineSwitch(item.parts, made), SwitchOutcome.done);
     return made;
+  }
+
+  void noneBut(Map<LeftOut, int> why) {
+    final (items, leftOut) = sets();
+    expect(items, isEmpty);
+    expect(leftOut, why);
   }
 
   final base = title(1, id: _id), update = title(2, id: _up);
@@ -111,8 +123,14 @@ void main() {
     // An older one than it holds is only an old file.
     Directory(p.join(dir.path, 'back')).deleteSync(recursive: true);
     Directory(p.join(dir.path, 'first')).deleteSync(recursive: true);
-    put('second/Sample Game [$_up][v65536].nsp', nsp(update));
+    final old = put('second/Sample Game [$_up][v65536].nsp', nsp(update));
     expect(sets().$1, isEmpty);
+    expect(all().$3.single.files, [old.path]);
+    // Nor do copies of what it holds make it ready to be combined again.
+    put('second/Sample Game [$_up][v131072].nsp', next);
+    put('second/Sample Game Hat [${_dlcId(1)}][v0].nsp', nsp(title(3)));
+    noneBut({});
+    expect(all().$3.single.files, [old.path]);
   });
 
   test('of two updates the newest goes in', () {
@@ -121,9 +139,21 @@ void main() {
     put('b/Sample Game [$_up][v131072].nsp', nsp(title(5)));
     final item = sets().$1.single;
     expect([for (final s in item.parts) s.content.version], [0, 131072]);
-    expect(item.files.last, old.path);
-    expect((item.oldUpdates, item.saving, item.oldBytes),
-        (1, old.lengthSync(), old.lengthSync()));
+    expect(item.files, isNot(contains(old.path)));
+    expect(item.saving, 0);
+    final found = all().$3.single;
+    expect(found.old,
+        [(path: old.path, version: 65536, size: old.lengthSync(), newer: 'v2')]);
+    expect(found.files, [old.path]);
+    expect(found.saving, old.lengthSync());
+  });
+
+  test('only updates known to be older are listed as old', () {
+    put('Sample Game [$_up][v131072].nsp', nsp(title(5)));
+    put('Sample Game [$_up].nsp', nsp(title(6)));
+    put('Sample Game [Update][v65536].nsp', nsp(title(7)));
+    put('Sample Game [0100DDD0EEEF2800][v65536].nsp', nsp(title(8)));
+    expect(all().$3, isEmpty);
   });
 
   test('leaves a game alone when it is not clear what goes in', () {
@@ -159,7 +189,81 @@ void main() {
     put('Sample Game [$_up][v65536].nsp', nsp(update));
     put('Other.nsp', nsp(title(20)));
     put('Other [Update].nsp', nsp(title(21)));
-    expect(sets().$1, hasLength(2));
+    // Nothing but their names says that the other two belong together.
+    final (items, leftOut) = sets();
+    expect(p.basename(items.single.path), 'Sample Game.xci');
+    expect(leftOut, {LeftOut.idUnknown: 1});
+  });
+
+  test('a game with no id is not combined with the update its name fits', () {
+    put('Sample Game.nsp', nsp(title(1)));
+    put('Sample Game [$_up][v65536].nsp', nsp(title(2)));
+    noneBut({LeftOut.idUnknown: 1});
+  });
+
+  test("another game's update is not combined, whatever its name", () async {
+    const other = '0100DDD0EEEF2800';
+    final paths = [
+      put('Sample Game [$_id][v0].nsp', nsp(base)),
+      put('Sample Game [$other][v65536].nsp', nsp(title(2))),
+      // The file says it is for the other game, the name that it isn't.
+      put('Sample Game [$_up][v131072].nsp', nsp(title(3, id: other))),
+    ].map((f) => f.path).toList();
+    noneBut({});
+    final page = await switchOverview(paths);
+    expect((page.item, page.old), (null, null));
+  });
+
+  test('a file with no id stays out, and the rest goes in', () {
+    put('Sample Game [$_id][v0].nsp', nsp(base));
+    put('Sample Game [$_up][v65536].nsp', nsp(update));
+    final extra = put('Sample Game [Update][v1].nsp', nsp(title(3)));
+    final (items, leftOut) = sets();
+    expect(items.single.files, hasLength(2));
+    expect(items.single.files, isNot(contains(extra.path)));
+    expect(leftOut, {LeftOut.idUnknown: 1});
+  });
+
+  test('the id in the file wins over the one in its name', () async {
+    put('Sample Game [0100DDD0EEEF2000][v0].nsp', nsp(base));
+    put('Sample Game [$_up][v65536].nsp', nsp(update));
+    final item = sets().$1.single;
+    expect([for (final s in item.parts) s.content.id], [_id, _up]);
+    final back = Directory(p.join(dir.path, 'back'))..createSync();
+    final (_, names) = await splitSwitch(await combine(item), back.path,
+        tidyFor: back.path);
+    expect(names.first, 'Sample Game [$_id][v0].nsp');
+  });
+
+  test('tidy names say the id and version, or stay as they were', () async {
+    final files = {
+      'sample_game [$_id][v0][Made by me].nsp': nsp(base),
+      'up [$_up][v65536].nsp': nsp(update),
+      'hat [${_dlcId(1)}].nsp': nsp(title(3)),
+      'coat [${_dlcId(2)}][v0].nsp': nsp(title(4)),
+    };
+    files.forEach(put);
+    final made = await combine(sets().$1.single);
+    final mine = File(made)
+        .renameSync(p.join(p.dirname(made), 'Sample Game [mine].nsp'))
+        .path;
+    // Somebody else's file has the name one of them would get.
+    final into = Directory(p.join(dir.path, 'into'))..createSync();
+    put('into/Sample Game [${_dlcId(2)}][v0].nsp', [1]);
+    final back = Directory(p.join(dir.path, 'back'))..createSync();
+    final (outcome, names) =
+        await splitSwitch(mine, back.path, tidyFor: into.path);
+    expect(outcome, SwitchOutcome.done);
+    final expected = {
+      'Sample Game [$_id][v0].nsp': 'sample_game [$_id][v0][Made by me].nsp',
+      'Sample Game [$_up][v65536].nsp': 'up [$_up][v65536].nsp',
+      'hat [${_dlcId(1)}].nsp': 'hat [${_dlcId(1)}].nsp',
+      'coat [${_dlcId(2)}][v0].nsp': 'coat [${_dlcId(2)}][v0].nsp',
+    };
+    expect(names.toSet(), expected.keys.toSet());
+    for (final MapEntry(key: now, value: was) in expected.entries) {
+      expect(File(p.join(back.path, now)).readAsBytesSync(), files[was]);
+    }
   });
 
   test('a file that is cut short, or has data after the game, is refused',

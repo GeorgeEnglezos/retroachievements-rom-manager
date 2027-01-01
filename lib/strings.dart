@@ -88,8 +88,10 @@ abstract final class ShellStrings {
   static const cancel = 'Cancel';
   static const stopping = 'Stopping…';
   static const stop = 'Stop';
+  static const stopAll = 'Stop all';
+  static const showList = 'Show list';
   static String runProgress(String title, int done, int total, String label) =>
-      total > 0 ? '$title, $done of $total' : '$title: $label';
+      total > 0 ? '$title, $done of $total' : '$title\n$label';
 }
 
 /// Setup wizard, restore backup, pick library folder.
@@ -963,67 +965,98 @@ abstract final class CullStrings {
 abstract final class StorageStrings {
   static const allSystems = 'All systems';
   static const noScannedSizes = 'No scanned sizes yet. Scan a folder first.';
-  static const back = 'Back';
   static const offlineSkipped = "Folders that can't be found are not counted.";
   static const largestFirst =
       'Largest first. Open a system to see its folders and files.';
+  static const largestFirstShort = 'Largest first';
   static String headerSummary(String size, int systems) =>
       '$size in $systems ${systems == 1 ? 'system' : 'systems'}';
   static String systemsLargestFirst(int systems) =>
       '$systems ${systems == 1 ? 'system' : 'systems'}, largest first';
   static String items(int n) =>
       '$n ${n == 1 ? 'item' : 'items'}, largest first';
-  static String gamesInSystems(int games, int systems) =>
-      '$games ${games == 1 ? 'game' : 'games'} in '
-      '$systems ${systems == 1 ? 'system' : 'systems'}';
   static String _games(int n) => '$n ${n == 1 ? 'game' : 'games'}';
-  static String couldFree(String size) => 'Free up $size';
 
-  // -- Free up space: the panel
-  static const freeUpSpace = 'Free up space';
-  static String inGames(int n) => ' in ${_games(n)}';
-  static const nothingToFree = 'Nothing to free up in your library.';
-  static const nothingToFreeHere = 'Nothing to free up on this device.';
+  // -- ROM tools: the page
+  static const romTools = 'ROM tools';
+  static const toolEmpty = 'Nothing to do here right now.';
+  static const combineAbout = 'Game, update and DLC in one file';
+  static const chdAbout = 'Smaller disc games';
+  static const rvzAbout = 'Smaller GameCube and Wii games';
+  static const trimAbout = 'Remove the empty end of a cartridge';
+  static const oldUpdatesTool = 'Old updates';
+  static const oldUpdatesAbout = 'Updates a newer one replaced';
+  static const oldUpdatesIntro =
+      'Kept until you delete them. Some cheats and mods only work with an '
+      'older version.';
+  static const repairTool = 'Repair 3DS files';
+  static const repairAbout = 'Wrongly marked as encrypted';
+  static const now = 'Now';
+  static const after = 'After';
+  static const afterAbout = 'After, about';
+  static const saves = 'Saves';
+  static const size = 'Size';
+  static String filesToOne(int n) => '$n to 1';
+  static String replacedBy(String version, String newer) =>
+      'Version $version, newer one is $newer';
+  static String formats(Iterable<String> files) {
+    final all = {for (final f in files) f.split('.').last.toUpperCase()};
+    return all.join(' and ');
+  }
+
+  static const nothingSelected = 'Nothing selected';
+  static String gamesSelected(int n, {String? saves}) =>
+      '${_games(n)} selected${saves == null ? '' : ', saves $saves'}';
+  static String updatesSelected(int n, String size) =>
+      '${_updates(n)} selected, $size';
+  static String _updates(int n) => '$n ${n == 1 ? 'update' : 'updates'}';
+  static String deleteUpdates(int n) => 'Delete ${_updates(n)}';
+  static const deletingUpdates = 'Deleting old updates';
+  static String updatesDeleted(int n) => '${_updates(n)} deleted';
+  static const binAfterCheck =
+      'The old files go to the Recycle Bin after each new file is checked. A '
+      'drive without one deletes them for good.';
+  static const binUpdates =
+      'They go to the Recycle Bin. A drive without one deletes them for good.';
+  static const noBinCombine =
+      'This device has no recycle bin, so the old files are deleted for good '
+      'after the new one is checked.';
+  static const noBinUpdates =
+      'This device has no recycle bin, so they are deleted for good.';
   static const trim = 'Trim';
-  static const fix = 'Fix';
-  static const convert = 'Convert';
+  static const fix = 'Repair';
+  static String convertHeading(String format) => 'Convert to $format';
   static const chd = 'CHD';
   static const rvz = 'RVZ';
-  static String trimRow(int n, String size) =>
-      'Trim ${_games(n)}, frees $size';
-  static String fixRow(int n) => '${_games(n)} wrongly marked as encrypted';
-  static String convertRow(int n, String format, String size) =>
-      '${_games(n)} to $format, about $size';
-  static const estimates =
-      'RVZ and CHD savings are estimates. The trim figures are exact.';
-  static const allEstimates = 'These savings are estimates.';
-  static String onlyFixable(int n) =>
-      'No space to free up, but ${_games(n)} can be fixed.';
-  static const waitForSpace = 'Wait until Free up space is finished.';
+  static const waitForSpace = 'Wait until ROM tools is finished.';
   static const openSettings = 'Open Settings';
-  static String rowButton(String button, String system, String detail) =>
-      '$button, $system: $detail';
   static const convertOnComputer =
-      'Converting to RVZ or CHD needs RARM on a computer.';
+      'Converting to CHD or RVZ works in RARM on a computer.';
   static const waitForUpdate = 'Wait until the library update is finished.';
 
+  // -- ROM tools: the user's own Switch keys
+  static const keysOptional = 'Keys file, optional';
+  static const keysUsed = 'Uses your keys file';
+  static const keysHelp =
+      'A prod.keys file from your own Switch lets RARM read the ID and version '
+      'inside each file. RARM only remembers where the file is.';
+  static const chooseFile = 'Choose file';
+  static const chooseKeys = 'Choose your prod.keys file';
+  static const change = 'Change';
+  static const forget = 'Forget';
+  static const keysReady = 'RARM reads your games with these keys now';
+  static const noKeysInside = "RARM can't find usable keys in that file";
+
   // -- One file per game
-  static const oneFilePerGame = 'One file per game';
-  static const oneFileIntro =
-      'Put a game, its newest update and its DLC in one file.';
   static const combine = 'Combine';
-  static String combineRow(int games, int files) =>
-      '${_games(games)} ${games == 1 ? 'is' : 'are'} in $files files';
-  static String oldUpdates(int games, String size) =>
-      '${_games(games)} also ${games == 1 ? 'keeps' : 'keep'} old updates, '
-      '$size.';
   static const combineIntro =
       'Puts each game, its newest update and its DLC in one file. You can '
-      "split it again from the game's page.";
+      "split it again later.";
   static const combineBefore =
-      'Each new file is checked first. Then the separate files, and any old '
-      'updates, go to the Recycle Bin, or are deleted for good on a drive '
-      'without one, such as most memory cards and network folders.';
+      'Each new file is checked first. Then the files that went in go to the '
+      'Recycle Bin, or are deleted for good on a drive without one, such as '
+      'most memory cards and network folders. Older updates stay where they '
+      'are.';
   static const flashCartridges =
       'Flash cartridges may not start combined cartridge files (.xci). Keep '
       'those games separate if you use one.';
@@ -1036,18 +1069,20 @@ abstract final class StorageStrings {
     bool update = false,
     String? updateVersion,
     int dlc = 0,
-    int old = 0,
   }) => [
         'Game',
         if (update) updateVersion == null ? 'update' : 'update $updateVersion',
         if (dlc > 0) '$dlc DLC',
-        if (old > 0) '$old old left out',
       ].join(', ');
   static const twoGames = 'the game is there more than once';
   static const holdsMore = 'the game file already has other content in it';
   static const cartridgeUpdate = 'an update or DLC is a cartridge file';
+  static const idUnknown = "the game ID of a file isn't known";
+  static String fileLeftOut(int n) =>
+      '${_games(n)} ${n == 1 ? 'has' : 'have'} a file without a known game ID. '
+      'That file stays as it is.';
   static const whichIsNew = "RARM can't tell which update or DLC is the newest";
-  static String combining(int n, int all) => 'Combining, game $n of $all';
+  static const combining = 'Combining';
   static String combined(int n) => '${_games(n)} combined';
   static const combinedBin =
       'The old files are in the Recycle Bin, if the drive has one. They use '
@@ -1056,9 +1091,11 @@ abstract final class StorageStrings {
   static const openRyujinxOnce =
       'Open it once, so it finds the updates and DLC in the new files. Their '
       'folder has to be in its list of game folders.';
-  static const splitting = 'Splitting the file';
+  static const split = 'Split';
+  static const splitting = 'Splitting';
   static const splitDone = 'The game is in separate files again';
-  static String splitInto(int n) => 'RARM made $n files. The combined file is '
+  static String splitInto(int n, int games) =>
+      'RARM made $n files. The combined ${games == 1 ? 'file is' : 'files are'} '
       'in the Recycle Bin, if the drive has one.';
   static String wasCombined(String name) => '$name was combined';
   static const whyOldKept =
@@ -1085,10 +1122,10 @@ abstract final class StorageStrings {
   static const inside = 'Inside';
   static const combineOne = 'Combine into one file';
   static const splitOne = 'Split into separate files';
-  static const oldLeftOut = 'Old updates are left out.';
+  static const oldLeftOut = 'Older updates stay where they are.';
   static String cantCombine(String why) => "Can't be combined: $why.";
 
-  // -- Free up space: the programs it needs
+  // -- ROM tools: the programs it needs
   static const chdNeedsTool = 'CHD needs a tool called chdman';
   static const chdToolHelp =
       'It comes with MAME, a free program. Download the official build, open '
@@ -1111,32 +1148,24 @@ abstract final class StorageStrings {
       "RARM didn't find DolphinTool, which comes with Dolphin. Add Dolphin "
       'under Emulators in Settings, or update it if it is there already.';
 
-  // -- Free up space: choosing the games
-  static String trimTitle(String system) => 'Trim $system games';
+  // -- ROM tools: choosing the games
   static const trimIntro =
       'Cuts the empty space at the end of each file. You can put it back later '
-      "from the game's menu.";
+      'under History, on the Storage page.';
   static String trimGames(int n) => 'Trim ${_games(n)}';
-  static String fixTitle(String system) => 'Fix $system games';
   static const fixIntro =
       'These games are decrypted but still marked as encrypted, so some '
       'emulators refuse to start them. This corrects the mark. The game itself '
       "doesn't change.";
-  static String fixGames(int n) => 'Fix ${_games(n)}';
-  static String convertTitle(String system, String format) =>
-      'Convert $system to $format';
-  static const usesDolphin = 'Uses the converter that comes with your Dolphin.';
-  static const usesChdman = 'Uses your chdman.';
+  static String fixGames(int n) => 'Repair ${_games(n)}';
+  static const convertIntro =
+      'Makes disc games smaller. This can take a few minutes per game, and the '
+      'drive needs room for each new file.';
+  static const usesDolphin = "Uses your Dolphin's converter";
+  static const usesChdman = 'Uses your chdman';
   static String convertGames(int n) => 'Convert ${_games(n)}';
   static const allGames = 'All games';
   static String about(String size) => 'about $size';
-  static const convertBefore =
-      'This can take a few minutes per game, and the drive needs room for each '
-      'new file.';
-  static const convertAfter =
-      'Each new file is checked first. Then the original goes to the Recycle '
-      'Bin, or is deleted for good on a drive without one, such as most '
-      'memory cards and network folders.';
   static const convertShortcuts =
       'Shortcuts and other launchers that point to the old file have to be '
       'made again.';
@@ -1151,23 +1180,35 @@ abstract final class StorageStrings {
       'a track is missing, or no .cue file names its tracks';
   static const alreadyConverted = 'the converted file is there already';
 
-  // -- Free up space: while it runs
-  static String trimming(int n, int all) => 'Trimming, game $n of $all';
-  static String fixing(int n, int all) => 'Fixing, game $n of $all';
-  static String converting(int n, int all) => 'Converting, game $n of $all';
+  // -- ROM tools: while it runs
+  static String actionOf(int n, int all) => 'Action $n of $all';
+  static String actionsDone(int n) => '$n ${n == 1 ? 'action' : 'actions'} done';
+  static const trimming = 'Trimming';
+  static const fixing = 'Repairing';
+  static const converting = 'Converting';
+  static String addedToQueue(int n) => '${_games(n)} added to the queue';
+  static const inQueueAlready =
+      'Nothing to add: this is in the queue or done already.';
+  static String waitingJob(String job, int n) => '$job, ${_games(n)} waiting';
+  static const stopJob = 'Stop this job';
+  static const removeAll = 'Remove all';
+  static String removeFromQueue(String name) => 'Remove $name from the queue';
+  static const waitingHere =
+      'Waiting for its turn. You can close this page.';
   static const stopped = 'Stopped';
   static String andNotChanged(int n) => ', $n not changed';
-  static String runningNow(String name, {int? percent, bool checking = false}) =>
-      [name, if (checking) 'checking', if (percent != null) '$percent%']
+  static String runningNow(String what, {int? percent, bool checking = false}) =>
+      [what, if (checking) 'checking', if (percent != null) '$percent%']
           .join(', ');
+  static String doingTo(String doing, String name) => '$doing: $name';
   static String runningHere(String title, int? percent) =>
       '${percent == null ? title : '$title, $percent%'}. You can close this '
       'page.';
   static const details = 'Details';
 
-  // -- Free up space: how it went
+  // -- ROM tools: how it went
   static String trimmed(int n) => '${_games(n)} trimmed';
-  static String fixed(int n) => '${_games(n)} fixed';
+  static String fixed(int n) => '${_games(n)} repaired';
   static String converted(int n) => '${_games(n)} converted';
   static String smallerEmptyBin(String size) =>
       '$size smaller. The space is free once the Recycle Bin is empty.';
@@ -1196,6 +1237,9 @@ abstract final class StorageStrings {
       'A file with the new name is in the folder already.';
   static const whyNoTool =
       "RARM couldn't find the converter. Set it up again on the Storage page.";
+  static const whyChangedWaiting =
+      "Its files changed, or aren't there any more, since it was added. RARM "
+      'left it as it is.';
   static const whyChanged = 'The file is different from when it was listed.';
   static String whyToolFailed(String said) =>
       'The converter stopped with an error, so RARM kept the original. The '
@@ -1206,12 +1250,115 @@ abstract final class StorageStrings {
   static const whyFileInUse =
       "The file couldn't be changed. Close any program that uses it, and "
       'check that its folder can be changed.';
-  static const putSpaceBack = 'Put the trimmed space back';
-  static const puttingSpaceBack =
-      'Putting the space back. A big file can take a few minutes.';
-  static const spaceBack = 'The file has its original size again';
-  static const spaceBackFailed =
-      "The space couldn't be put back. The drive may be full.";
+  static const whyNotInBin =
+      "The original isn't in the Recycle Bin any more. Open History again to "
+      'see if there is another way.';
+
+  // -- History
+  static const sizes = 'Sizes';
+  static const history = 'History';
+  static const undo = 'Undo';
+
+  /// The day of [d], seen from [now].
+  static String dayLabel(DateTime d, DateTime now) {
+    bool same(DateTime a) =>
+        a.year == d.year && a.month == d.month && a.day == d.day;
+    if (same(now)) return today;
+    if (same(DateTime(now.year, now.month, now.day - 1))) return yesterday;
+    return '${_months[d.month - 1]} ${d.day}, ${d.year}';
+  }
+
+  static String monthLabel(DateTime d) => '${_months[d.month - 1]} ${d.year}';
+  static const historyEmpty =
+      'Nothing here yet. From now on RARM lists the files that are added to '
+      'your library and deleted from it, and every change it makes to them.';
+  static String historySince(String date) =>
+      'RARM has kept this list since $date.';
+  static const changes = 'Changes to your files';
+  static String addedCount(int n) => '$n added';
+  static String deletedCount(int n) => '$n deleted';
+  static String editedCount(int n) => '$n edited';
+  static const days = '30 days';
+  static const months = '12 months';
+  static String barTooltip(String when, int added, int deleted, int edited) =>
+      '$when: $added added, $deleted deleted, $edited edited';
+  static const noChartChanges = 'No files were changed in this time.';
+  static const all = 'All';
+  static String only(String when) => 'Only $when';
+  static const showAll = 'Show all';
+  static String showMore(int n) => 'Show $n more';
+  static const earlier = 'No date';
+  static const earlierHelp =
+      'RARM has no record of when these were changed. They can also come from '
+      'another program.';
+  static const today = 'Today';
+  static const yesterday = 'Yesterday';
+  static String wereSplit(int n) => '${_games(n)} split into separate files';
+  static const kindFirstScan = 'First scan';
+  static const kindAdded = 'Added';
+  static const kindDeleted = 'Deleted';
+  static const kindTrimmed = 'Trimmed';
+  static const kindFixed = 'Repaired';
+  static const kindCombined = 'Combined';
+  static const kindSplit = 'Split';
+  static const kindConverted = 'Converted';
+  static const notByRarm = 'Not by RARM';
+  static String intoOne(int n) => '${fileCount(n)} into one';
+  static const withChdman = 'CHD with chdman';
+  static const withDolphin = 'RVZ with Dolphin';
+  static String convertedFrom(String from, String to) => '$from to $to';
+  static String sizeChange(String before, String after) => '$before to $after';
+  static const system = 'System';
+  static const whatHappened = 'What happened';
+  static const date = 'Date';
+  static const deletedOn = 'Deleted';
+  static const md5 = 'MD5';
+  static const md5Help =
+      'The MD5 RARM looked the game up with on RetroAchievements. For some '
+      'systems it covers only part of the file.';
+  static const md5Unknown = 'Not known';
+  static const nothingOfKind = 'Nothing of this kind yet.';
+
+  /// "28 Dec", with its year when that isn't clear seen from [now].
+  static String shortDay(DateTime d, DateTime now) =>
+      '${d.day} ${_months[d.month - 1]}'
+      '${now.difference(d).inDays > 330 ? ' ${d.year}' : ''}';
+  static const undone = 'Undone';
+  static String undoButton(String button, String game) => '$button, $game';
+  static const needsChdman = 'Converting back needs chdman.';
+  static const needsDolphin = "Converting back needs Dolphin's converter.";
+  static const undoTitle = 'Undo this change?';
+  static const undoSpaceBack =
+      'Fills each file up to the size of its cartridge again.';
+  static const tidyNames = 'Use tidy file names';
+  static const tidyNamesHelp =
+      'The game, its ID and its version, instead of the names the files had.';
+  static const undoSplit =
+      'Makes a separate file again of the game, its update and each DLC. The '
+      'combined file goes to the Recycle Bin, or is deleted for good on a '
+      'drive without one.';
+  static const undoFromBin =
+      'The original is still in the Recycle Bin. RARM puts exactly that file '
+      'back, and the converted one goes to the Recycle Bin.';
+  static const undoChd =
+      "RARM didn't find the original in the Recycle Bin, so your chdman makes it "
+      'again from the CHD. The CHD then goes to the Recycle Bin, or is deleted '
+      'for good on a drive without one.';
+  static const chdmanLimit =
+      'This may not be an exact copy of your original file. That is a limit of '
+      'chdman, the tool that makes the file, not of RARM.';
+  static const undoRvz =
+      "RARM didn't find the original in the Recycle Bin, so your Dolphin's "
+      'converter makes it again from the RVZ. The RVZ then goes to the Recycle '
+      'Bin, or is deleted for good on a drive without one.';
+  static String needsSpace(String size) => 'Needs $size of free space.';
+  static const undoing = 'Undoing';
+  static String undoDone(int n) => 'Undone for ${_games(n)}';
+  static String wasUndone(String name) => '$name was undone';
+  static const undoneText = 'The change was taken back.';
+  static const whySmallKept =
+      "The smaller file couldn't be moved to the Recycle Bin, so both are "
+      'there. Delete it yourself to free the space.';
 }
 
 /// Logs screen.
@@ -1261,9 +1408,6 @@ abstract final class GameStrings {
   static const achievementsLoadFailed = "Couldn't load achievements";
   static const favorited = 'Favorited';
   static const favorite = 'Favorite';
-  static String fileOfAddOn(int index, int total) =>
-      'File $index of $total. Play starts the base game.';
-  static String fileOf(int index, int total) => 'File $index of $total';
   static const achievements = 'Achievements';
   static const points = 'Points';
   static const players = 'Players';
@@ -1289,7 +1433,6 @@ abstract final class GameStrings {
       '${_months[dt.month - 1]} ${dt.day}, ${dt.year}';
   static String badgeTooltip(String title, int points) =>
       '$title, ${pointsLong(points)}';
-  static const playBeta = 'Play is in beta.';
   static const pointsEarned = 'Points earned';
   static const playersOnRa = 'Players on RetroAchievements';
   static const playersOnRaShort = 'Players on RA';
@@ -1298,12 +1441,9 @@ abstract final class GameStrings {
   static String shownTapOne(int shown, int total) =>
       '$shown of $total shown. Tap one for details.';
   static const zoomBoxArt = 'Zoom box art';
-  static String consoleYear(String console, int? year) =>
-      year == null ? console : '$console, $year';
   static String fileLocation(String size, String dir) => '$size in $dir';
   static const grid = 'Grid';
   static const list = 'List';
-  static const noType = 'No type';
   static String earnedShown(int shown, int earned) =>
       '$shown of $earned earned shown';
   static String earnedOfTotal(int earned, int total) =>
@@ -1366,7 +1506,6 @@ abstract final class GameStrings {
 abstract final class GameActionStrings {
   // -- Actions menu
   static const gameDetails = 'Game details';
-  static const play = 'Play (beta)';
   static const playWithMenu = 'Play with…';
   static const desktopShortcut = 'Create desktop shortcut (beta)';
   static const homeScreenShortcut = 'Add to home screen (beta)';
@@ -1787,8 +1926,8 @@ abstract final class SettingsStrings {
   static const clearEverything = 'Everything';
   static const clearScans = 'Scan results';
   static const clearScansCost =
-      'Every hash, match and achievement count. You will need to scan your '
-      'whole library again.';
+      'Every hash, match and achievement count, and the history on the '
+      'Storage page. You will need to scan your whole library again.';
   static const clearPlaylists = 'Playlists and favorite systems';
   static const clearPlaylistsCost =
       'Favorites, Played, Trash and your own playlists. Your Cull choices go '
@@ -1889,12 +2028,8 @@ abstract final class RomStatusStrings {
 
 /// 3DS files an emulator can't start as they are.
 abstract final class N3dsStrings {
-  static String fileInstalled(int index, int total) =>
-      'File $index of $total, installed in Azahar';
-  static String fileOlder(int index, int total) =>
-      'File $index of $total, Azahar has an older version';
-  static String fileNotInstalled(int index, int total) =>
-      'File $index of $total, not installed in Azahar';
+  static const fileOlder = 'Azahar has an older version';
+  static const fileNotInstalled = 'Not installed in Azahar';
   static const gameInstalled = 'Installed in Azahar';
   static const gameInstalledBody =
       "Start it from Azahar's own game list. Only a .cci or .3ds file starts "
@@ -1904,9 +2039,16 @@ abstract final class N3dsStrings {
       "3DS emulators like Azahar can't open it. It can still work on a 3DS "
       'with custom firmware, where GodMode9 can also decrypt it.';
   static const mislabelled = 'Marked as encrypted';
-  static const mislabelledBody =
+  static const _mislabelled =
       'The game inside is decrypted, but the file still says it is encrypted, '
-      'so Azahar refuses it. Decrypt it again with an up to date tool.';
+      'so Azahar refuses it. ';
+  static const mislabelledBody = '$_mislabelled'
+      'To correct that, open Storage, ROM tools, and choose Repair 3DS files.';
+  static const mislabelledKioskBody = '$_mislabelled'
+      'Repair 3DS files on the Storage page corrects that. Storage is hidden in Kiosk mode.';
+  // A package has checksums over its contents, so RARM can't correct the mark.
+  static const mislabelledPackageBody =
+      '${_mislabelled}Decrypt it again with an up to date tool.';
   static const install = 'Needs installing first';
   static const installGameBody =
       "3DS emulators don't start .cia files. Install it with Install CIA in "

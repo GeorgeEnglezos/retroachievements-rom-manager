@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'disc_formats.dart';
+import 'history_undo.dart';
 import 'n3ds_files.dart';
 import 'cartridge_trim.dart';
 import 'rom_name.dart';
 import 'scraper/rom_path_key.dart';
+import 'storage_history.dart';
 import 'storage_scanner.dart';
 import 'switch_files.dart';
+import 'switch_keys.dart';
 import 'switch_sets.dart';
 
 /// What the Storage page can do to a system's games to free up space.
@@ -25,12 +28,22 @@ enum SpaceAction {
   /// Put a Switch game, its update and its DLC in one file.
   combine,
 
+  /// Delete updates a game has a newer one of.
+  oldUpdates,
+
   /// Make the files that went into one again. Never listed, only offered for a
   /// single game.
-  split;
+  split,
+
+  /// Take back what one of the others did, or a deletion. Started from the
+  /// history, and listed nowhere else.
+  undo;
 
   bool get converts => this == toRvz || this == toChd;
 }
+
+/// An update there is a newer one of, which is called [newer].
+typedef OldUpdate = ({String path, int version, int size, String newer});
 
 /// One game an action can work on.
 class SpaceItem {
@@ -42,26 +55,46 @@ class SpaceItem {
   /// Exact for [SpaceAction.trim], an estimate for the conversions.
   final int saving;
 
-  /// For [SpaceAction.combine]: what goes in the new file, the game first. Any
-  /// other of [files] is an old update.
+  /// For [SpaceAction.combine]: what goes in the new file, the game first.
   final List<SwitchSource> parts;
 
   /// What the game's file holds already, when it is a combined one.
   final List<SwitchContent>? inside;
 
+  /// For [SpaceAction.split]: name the files after the game, with their title
+  /// ids and versions, instead of as they were.
+  final bool tidyNames;
+
+  /// For [SpaceAction.oldUpdates]: the same as [files], from old to new.
+  final List<OldUpdate> old;
+
+  /// For [SpaceAction.undo]: what to take back, and how.
+  final HistoryEntry? entry;
+  final UndoWay? way;
+
   const SpaceItem(this.files,
       {required this.bytes,
       required this.saving,
       this.parts = const [],
-      this.oldBytes = 0,
-      this.inside});
+      this.inside,
+      this.tidyNames = false,
+      this.entry,
+      this.way})
+      : old = const [];
+
+  /// [old] can be some of those of a listed game: only they are deleted.
+  SpaceItem.oldUpdates(this.old)
+      : files = [for (final o in old) o.path],
+        bytes = old.fold(0, (s, o) => s + o.size),
+        saving = old.fold(0, (s, o) => s + o.size),
+        parts = const [],
+        inside = null,
+        tidyNames = false,
+        entry = null,
+        way = null;
 
   /// The room the new file takes.
   int get needs => bytes - saving;
-  int get oldUpdates => files.length - parts.length;
-
-  /// What those take.
-  final int oldBytes;
 
   String get path => files.first;
 }
@@ -79,6 +112,7 @@ enum LeftOut {
   holdsMore,
   cartridgeUpdate,
   whichIsNew,
+  idUnknown,
 }
 
 /// One line of the Storage panel: an action and the games it is for.
@@ -114,11 +148,12 @@ const convertingFolder = '.rarm-converting';
 /// Everything that can free space in the systems of [args].$1 (path to RA
 /// console id), the files RARM hides left out. The 3DS comes first, as it needs
 /// no other program, then RVZ, then CHD, each largest saving first; one file per
-/// game is last. Top-level
-/// so it can run in `compute`. `cleanUp` removes what a conversion left behind
+/// game and old updates are last. Top-level so it can run in `compute`. With
+/// [keys], Switch files say themselves what they are. `cleanUp` removes what a conversion left behind
 /// when RARM was cut off; never pass it while one may be running.
 Future<List<SpaceAdvice>> findSpace(
-    (Map<String, int?>, StorageFilter, {bool cleanUp}) args) async {
+    (Map<String, int?>, StorageFilter, {bool cleanUp}) args,
+    {SwitchKeys? keys}) async {
   final (systems, filter, :cleanUp) = args;
   final out = <SpaceAdvice>[];
   for (final MapEntry(key: path, value: id) in systems.entries) {
@@ -170,14 +205,15 @@ Future<List<SpaceAdvice>> findSpace(
     if (id == _n3dsConsoleId) {
       out.addAll(await _n3ds(path, files));
     } else if (id == _switchConsoleId) {
-      out.addAll(_switch(path, files));
+      out.addAll(_switch(path, files, keys));
     } else {
       // Converted games would vanish from the library.
       if (!filter.allowsFile(p.join(path, 'a.${target!.name}'), path)) continue;
       out.add(_discs(path, id, target, files, listed, sheets, music));
     }
   }
-  return out.where((a) => a.items.isNotEmpty).toList()
+  // Also why nothing could be done to a game.
+  return out.where((a) => a.items.isNotEmpty || a.leftOut.isNotEmpty).toList()
     ..sort((a, b) => a.action != b.action
         ? a.action.index - b.action.index
         : b.saving.compareTo(a.saving));
@@ -223,7 +259,15 @@ Future<List<SpaceAdvice>> _n3ds(String system, Map<String, int> files) async {
   ];
 }
 
-List<SpaceAdvice> _switch(String system, Map<String, int> files) {
+/// [findSpace] with the keys in the file at the second of [args], which is read
+/// where it is used.
+Future<List<SpaceAdvice>> findSpaceWithKeys(
+        ((Map<String, int?>, StorageFilter, {bool cleanUp}), String?) args) =>
+    findSpace(args.$1,
+        keys: args.$2 == null ? null : SwitchKeys.read(args.$2!));
+
+List<SpaceAdvice> _switch(
+    String system, Map<String, int> files, SwitchKeys? keys) {
   final trim = <SpaceItem>[];
   for (final MapEntry(key: path, value: size) in files.entries) {
     try {
@@ -236,7 +280,7 @@ List<SpaceAdvice> _switch(String system, Map<String, int> files) {
       // Unreadable: nothing to offer.
     }
   }
-  final (sets, leftOut) = switchSets(files);
+  final (sets, leftOut, old) = switchSets(files, keys: keys);
   return [
     SpaceAdvice(
         systemPath: system,
@@ -252,6 +296,11 @@ List<SpaceAdvice> _switch(String system, Map<String, int> files) {
               ? b.needs.compareTo(a.needs)
               : a.path.compareTo(b.path)),
         leftOut: leftOut),
+    SpaceAdvice(
+        systemPath: system,
+        consoleId: _switchConsoleId,
+        action: SpaceAction.oldUpdates,
+        items: _largestFirst(old)),
   ];
 }
 

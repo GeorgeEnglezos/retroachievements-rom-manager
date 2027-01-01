@@ -430,9 +430,11 @@ class SideMenuNotices extends StatelessWidget {
               ),
               number: scan.total > 0
                   ? CommonStrings.fraction(scan.done, scan.total)
-                  : null,
-              tooltip: scan.title ?? ShellStrings.updatingLibrary,
-              onTap: toggle,
+                  : scan.short,
+              tooltip: scan.onOpen == null
+                  ? scan.title ?? ShellStrings.updatingLibrary
+                  : '${scan.title}\n${scan.label}',
+              onTap: scan.onOpen ?? toggle,
             ),
           if (newFiles != null)
             _NoticeIcon(
@@ -524,7 +526,7 @@ class _ScanNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final value = scan.value;
-    return Column(
+    final notice = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
@@ -569,7 +571,30 @@ class _ScanNotice extends StatelessWidget {
               color: ui.menuMuted,
             ),
           ),
+        if (scan.onOpen != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _MenuLink(
+                label: ShellStrings.showList,
+                onTap: scan.onOpen,
+                bold: false,
+              ),
+            ),
+          ),
       ],
+    );
+    if (scan.onOpen == null) return notice;
+    // All of it opens the list; the link is what the keyboard and pad reach.
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: scan.onOpen,
+        child: notice,
+      ),
     );
   }
 }

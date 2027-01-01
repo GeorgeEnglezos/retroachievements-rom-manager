@@ -53,11 +53,3 @@ DateTime? parseReleaseDate(String? raw) {
   final d = DateTime.tryParse(raw?.trim() ?? '');
   return d == null ? null : DateTime(d.year, d.month, d.day);
 }
-
-/// The release year, from a parsed date or a bare year in free text.
-int? releaseYear(String? raw) {
-  final d = parseReleaseDate(raw);
-  if (d != null) return d.year;
-  final m = RegExp(r'\b(19|20)\d\d\b').firstMatch(raw ?? '');
-  return m == null ? null : int.parse(m.group(0)!);
-}

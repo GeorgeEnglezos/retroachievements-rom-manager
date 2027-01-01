@@ -10,7 +10,9 @@ import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 import 'package:raw_hash/raw_hash.dart' show NativeMd5;
 
-import 'switch_grouping.dart' show TitlePart;
+import 'scraper/rom_path_key.dart';
+import 'switch_grouping.dart'
+    show TitlePart, switchDisplayTitle, switchGroupKey, switchTitleId;
 
 /// Reading Nintendo Switch packages (.nsp) and cartridge images (.xci), and
 /// putting a game, its update and its DLC into one such file.
@@ -26,8 +28,8 @@ const _originalsName = 'rarm-originals.json';
 
 typedef SwitchEntry = ({String name, int at, int size});
 
-/// One file to go in, or that went in.
-typedef SwitchContent = ({TitlePart part, int? version});
+/// One file to go in, or that went in. [id] is its title id, uppercased.
+typedef SwitchContent = ({TitlePart part, int? version, String? id});
 
 class SwitchFile {
   final String path;
@@ -65,13 +67,30 @@ class SwitchFile {
       entries.where((e) => e.name.toLowerCase().endsWith('.cnmt.nca')).length;
 
   /// The title ids its tickets name, uppercased. Not every title has one.
-  Set<String> get ticketIds => {
-        for (final e in entries)
-          if (_ticket.firstMatch(e.name) case final m?) m[1]!.toUpperCase(),
-      };
+  Set<String> get ticketIds => _ticketIds(entries.map((e) => e.name));
 }
 
+Set<String> _ticketIds(Iterable<String> names) => {
+      for (final n in names)
+        if (_ticket.firstMatch(n) case final m?) m[1]!.toUpperCase(),
+    };
+
 final _ticket = RegExp(r'^([0-9a-f]{16})[0-9a-f]{16}\.tik$', caseSensitive: false);
+
+/// The title id of the file called [name] with the files [inside] in it. What
+/// is in it counts for more than its name; null when neither says it.
+String? switchFileId(String name, Iterable<String> inside) {
+  final tickets = _ticketIds(inside);
+  // A file with several titles has the ids of several.
+  if (tickets.length == 1 &&
+      inside.where((n) => n.toLowerCase().endsWith('.cnmt.nca')).length == 1) {
+    return tickets.single;
+  }
+  final id = switchTitleId(name);
+  if (id == null || id.contains('X')) return null;
+  String? game(String id) => switchGroupKey('[$id].nsp');
+  return tickets.every((t) => game(t) == game(id)) ? id : null;
+}
 
 /// Null for anything that isn't a whole .nsp or .xci.
 SwitchFile? readSwitchFile(String path) {
@@ -85,14 +104,15 @@ SwitchFile? readSwitchFile(String path) {
     final f = File(path).openSync();
     try {
       final size = f.lengthSync();
+      Uint8List read(int at, int length) => readSwitchBytes(f, at, length);
       var base = 0, root = (0, 0), sectionEnd = 0;
       int? cardSize;
       if (cartridge) {
-        final h = _read(f, 0x100, 0x100);
+        final h = readSwitchBytes(f, 0x100, 0x100);
         if (latin1.decode(h.sublist(0, 4)) != 'HEAD') return null;
         cardSize = h[0x0D];
         final at = ByteData.sublistView(h).getUint64(0x30, Endian.little);
-        final (sections, length) = _table(f, at, 'HFS0', 0x40);
+        final (sections, length) = switchTable(read, at, 'HFS0', 0x40);
         // What follows the game's own section would be lost.
         if (sections.last.name != 'secure') return null;
         root = (at, length);
@@ -100,8 +120,8 @@ SwitchFile? readSwitchFile(String path) {
         sectionEnd = base + sections.last.size;
       }
       final (entries, length) = cartridge
-          ? _table(f, base, 'HFS0', 0x40)
-          : _table(f, 0, 'PFS0', 0x18);
+          ? switchTable(read, base, 'HFS0', 0x40)
+          : switchTable(read, 0, 'PFS0', 0x18);
       var end = base + length;
       for (final e in entries) {
         if (e.at < end) return null;
@@ -115,33 +135,35 @@ SwitchFile? readSwitchFile(String path) {
     }
   } on FileSystemException {
     return null;
-  } on _Broken {
+  } on BrokenSwitchFile {
     return null;
   }
 }
 
-class _Broken implements Exception {}
+class BrokenSwitchFile implements Exception {}
 
-Uint8List _read(RandomAccessFile f, int at, int length) {
-  if (at < 0 || length < 0) throw _Broken();
+typedef SwitchRead = Uint8List Function(int at, int length);
+
+Uint8List readSwitchBytes(RandomAccessFile f, int at, int length) {
+  if (at < 0 || length < 0) throw BrokenSwitchFile();
   f.setPositionSync(at);
   final bytes = f.readSync(length);
-  if (bytes.length < length) throw _Broken();
+  if (bytes.length < length) throw BrokenSwitchFile();
   return bytes;
 }
 
 /// The files a table at [at] lists, by position, and how long the table is.
-(List<SwitchEntry>, int) _table(
-    RandomAccessFile f, int at, String magic, int entrySize) {
-  final h = _read(f, at, 16);
-  if (latin1.decode(h.sublist(0, 4)) != magic) throw _Broken();
+(List<SwitchEntry>, int) switchTable(
+    SwitchRead read, int at, String magic, int entrySize) {
+  final h = read(at, 16);
+  if (latin1.decode(h.sublist(0, 4)) != magic) throw BrokenSwitchFile();
   final head = ByteData.sublistView(h);
   final count = head.getUint32(4, Endian.little);
   final names = head.getUint32(8, Endian.little);
   // No game comes near these; a broken header does.
-  if (count == 0 || count > 10000 || names > 1 << 24) throw _Broken();
+  if (count == 0 || count > 10000 || names > 1 << 24) throw BrokenSwitchFile();
   final length = 16 + count * entrySize + names;
-  final bytes = _read(f, at, length);
+  final bytes = read(at, length);
   final data = ByteData.sublistView(bytes);
   final out = <SwitchEntry>[];
   for (var i = 16; i < 16 + count * entrySize; i += entrySize) {
@@ -149,7 +171,7 @@ Uint8List _read(RandomAccessFile f, int at, int length) {
     final size = data.getUint64(i + 8, Endian.little);
     final name = 16 + count * entrySize + data.getUint32(i + 16, Endian.little);
     final end = name < length ? bytes.indexOf(0, name) : -1;
-    if (end < 0 || offset < 0 || size < 0) throw _Broken();
+    if (end < 0 || offset < 0 || size < 0) throw BrokenSwitchFile();
     out.add((
       name: utf8.decode(bytes.sublist(name, end), allowMalformed: true),
       at: at + length + offset,
@@ -205,12 +227,12 @@ class _Original {
     final f = File(file.path).openSync();
     try {
       if (file._originals case final e?) {
-        return _fromJson(file, jsonDecode(utf8.decode(_read(f, e.at, e.size))));
+        return _fromJson(file, jsonDecode(utf8.decode(readSwitchBytes(f, e.at, e.size))));
       }
       var at = file.start;
       final files = <(Uint8List, String, SwitchEntry)>[];
       for (final e in file.entries) {
-        files.add((_read(f, at, e.at - at), e.name, e));
+        files.add((readSwitchBytes(f, at, e.at - at), e.name, e));
         at = e.at + e.size;
       }
       return [
@@ -220,10 +242,10 @@ class _Original {
           content: content,
           path: file.path,
           files: files,
-          after: _read(f, at, file.end - at),
+          after: readSwitchBytes(f, at, file.end - at),
           tail: file.size - file.end,
-          filler: file.size == file.end ? 0xFF : _read(f, file.end, 1).single,
-          head: file.isCartridge ? null : _read(f, 0, file.start),
+          filler: file.size == file.end ? 0xFF : readSwitchBytes(f, file.end, 1).single,
+          head: file.isCartridge ? null : readSwitchBytes(f, 0, file.start),
           headLength: file.base,
           patches: [
             if (file.isCartridge)
@@ -232,7 +254,7 @@ class _Original {
                 file.root,
                 (file.base, file.start - file.base),
               ])
-                (from, _read(f, from, length)),
+                (from, readSwitchBytes(f, from, length)),
           ],
         ),
       ];
@@ -253,6 +275,10 @@ class _Original {
             content: (
               part: TitlePart.values.byName(o['part'] as String),
               version: o['version'] as int?,
+              // Files from before it was kept.
+              id: o['id'] as String? ??
+                  switchFileId(o['name'] as String,
+                      [for (final f in o['files'] as List) f[1] as String]),
             ),
             path: file.path,
             files: [
@@ -274,7 +300,7 @@ class _Original {
           ),
       ];
     } catch (_) {
-      throw _Broken();
+      throw BrokenSwitchFile();
     }
   }
 
@@ -284,6 +310,7 @@ class _Original {
         'md5': md5,
         'part': content.part.name,
         'version': content.version,
+        'id': content.id,
         'files': [
           for (final (i, (before, name, _)) in files.indexed)
             [base64.encode(before), name, now[i]],
@@ -310,7 +337,7 @@ List<SwitchContent>? combinedContents(String path) {
     ];
   } on FileSystemException {
     return null;
-  } on _Broken {
+  } on BrokenSwitchFile {
     return null;
   }
 }
@@ -322,9 +349,10 @@ List<SwitchContent>? combinedContents(String path) {
   return ([for (final o in all) o.name], all.fold(0, (s, o) => s + o.size));
 }
 
-const SwitchContent _unused = (part: TitlePart.base, version: null);
+const SwitchContent _unused = (part: TitlePart.base, version: null, id: null);
 
-/// A file to combine. Of a combined one, [keep] leaves out an old update.
+/// A file to combine. Of a combined one, [keepUpdate] can leave out the update,
+/// for a newer one.
 typedef SwitchSource = ({
   String path,
   SwitchContent content,
@@ -351,16 +379,23 @@ typedef _Work = SwitchOutcome Function(_Job);
 // Made here, as a closure takes everything around it along to the isolate.
 _Work _combining(List<SwitchSource> sources, String target) =>
     (job) => _combine(sources, target, job);
-_Work _splitting(String path, String folder) =>
-    (job) => _split(path, folder, job);
+_Work _splitting(String path, String folder, String? tidyFor, bool updateOnly) =>
+    (job) => _split(path, folder, tidyFor, updateOnly, job);
 
 /// Makes the originals in the combined file at [path] again, in [folder].
 /// Their names, the game first.
+///
+/// They get the names they had. With [tidyFor], the folder they will end up in,
+/// they get `Game [id][v0].nsp` instead, where that is free and both the id and
+/// the version are known. [updateOnly] makes nothing but the update.
 Future<(SwitchOutcome, List<String>)> splitSwitch(String path, String folder,
-    {SwitchStop? stop,
+    {String? tidyFor,
+    bool updateOnly = false,
+    SwitchStop? stop,
     void Function(double? done, bool checking)? onProgress}) async {
   var names = const <String>[];
-  final outcome = await _inIsolate(stop, onProgress, _splitting(path, folder),
+  final outcome = await _inIsolate(
+      stop, onProgress, _splitting(path, folder, tidyFor, updateOnly),
       onNames: (n) => names = n);
   return (outcome, names);
 }
@@ -393,7 +428,7 @@ Future<SwitchOutcome> _run(_Work work, SendPort port, int stop) =>
         return work(_Job(port, stop));
       } on _Stopped {
         return SwitchOutcome.stopped;
-      } on _Broken {
+      } on BrokenSwitchFile {
         return SwitchOutcome.mismatch;
       }
     });
@@ -437,7 +472,7 @@ void _walk(_Original o, _Job job, void Function(List<int>) onRest,
       for (var at = 0; at < end;) {
         final piece = Uint8List(math.min(_chunk, end - at));
         final there = math.min(piece.length, math.max(0, o.headLength - at));
-        if (there > 0) piece.setAll(0, _read(f, at, there));
+        if (there > 0) piece.setAll(0, readSwitchBytes(f, at, there));
         _patch(piece, at, o.patches);
         onRest(piece);
         job.step(piece.length);
@@ -447,7 +482,7 @@ void _walk(_Original o, _Job job, void Function(List<int>) onRest,
     for (final (i, (before, _, e)) in o.files.indexed) {
       onRest(before);
       for (var at = 0; at < e.size;) {
-        final bytes = _read(f, e.at + at, math.min(_chunk, e.size - at));
+        final bytes = readSwitchBytes(f, e.at + at, math.min(_chunk, e.size - at));
         onEntry(i, bytes);
         job.step(bytes.length);
         at += bytes.length;
@@ -523,7 +558,7 @@ bool _isContent(String name) =>
 bool _sameBytes(String a, SwitchEntry x, String b, SwitchEntry y) {
   final f = File(a).openSync(), g = File(b).openSync();
   try {
-    final one = _read(f, x.at, x.size), two = _read(g, y.at, y.size);
+    final one = readSwitchBytes(f, x.at, x.size), two = readSwitchBytes(g, y.at, y.size);
     for (var i = 0; i < one.length; i++) {
       if (one[i] != two[i]) return false;
     }
@@ -539,8 +574,8 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
   SwitchFile? game;
   for (final s in sources) {
     final file = readSwitchFile(s.path);
-    if (file == null) throw _Broken();
-    if (game != null && (file.isCartridge || file.isCombined)) throw _Broken();
+    if (file == null) throw BrokenSwitchFile();
+    if (game != null && (file.isCartridge || file.isCombined)) throw BrokenSwitchFile();
     game ??= file;
     originals.addAll(_Original.read(file, s.content).where(
         (o) => s.keepUpdate || o.content.part != TitlePart.update));
@@ -560,10 +595,10 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
           (there.$2.size != e.size ||
               // Bigger ones are found out by the checksum at the end.
               (e.size <= 1 << 20 && !_sameBytes(there.$1, there.$2, o.path, e)))) {
-        if (_isContent(name)) throw _Broken();
+        if (_isContent(name)) throw BrokenSwitchFile();
         name = '$i-$name';
         there = stored[name.toLowerCase()];
-        if (there != null) throw _Broken();
+        if (there != null) throw BrokenSwitchFile();
       }
       if (there == null) stored[name.toLowerCase()] = (o.path, e);
       names.add(there == null
@@ -597,7 +632,7 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
         listed.add((
           now[i][j],
           e.size,
-          cartridge ? _read(f, e.at, math.min(e.size, 0x200)) : Uint8List(0),
+          cartridge ? readSwitchBytes(f, e.at, math.min(e.size, 0x200)) : Uint8List(0),
         ));
       }
     }
@@ -619,7 +654,7 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
       final f = File(game.path).openSync();
       try {
         for (var at = 0; at < base;) {
-          final bytes = _read(f, at, math.min(_chunk, base - at));
+          final bytes = readSwitchBytes(f, at, math.min(_chunk, base - at));
           _patch(bytes, at, originals.first.patches);
           out.writeFromSync(bytes);
           at += bytes.length;
@@ -636,7 +671,7 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
         if (isNew[i][j]) out.writeFromSync(bytes);
       });
       sums[i] = sum.close();
-      if (o.md5 != null && o.md5 != sums[i]) throw _Broken();
+      if (o.md5 != null && o.md5 != sums[i]) throw BrokenSwitchFile();
     }
     final last = notes();
     out.writeFromSync(last);
@@ -646,7 +681,7 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
       Uint8List.sublistView(last, 0, math.min(last.length, 0x200)),
     );
     final table = _makeTable(listed, cartridge);
-    if (table.length != header.length) throw _Broken();
+    if (table.length != header.length) throw BrokenSwitchFile();
     if (cartridge) {
       var size = out.positionSync();
       out.writeFromSync(Uint8List(-size % 0x200));
@@ -663,7 +698,7 @@ SwitchOutcome _combine(List<SwitchSource> sources, String target, _Job job) {
 
   job.checking = true;
   final made = readSwitchFile(target);
-  if (made == null || !made.isCombined) throw _Broken();
+  if (made == null || !made.isCombined) throw BrokenSwitchFile();
   final again = _Original.read(made, _unused);
   for (final (i, o) in again.indexed) {
     if (_sum(o, job) != sums[i]) return SwitchOutcome.mismatch;
@@ -679,9 +714,9 @@ void _checkTails(List<_Original> originals) {
     final f = File(o.path).openSync();
     try {
       for (var at = o.size - o.tail; at < o.size;) {
-        final bytes = _read(f, at, math.min(_chunk, o.size - at));
+        final bytes = readSwitchBytes(f, at, math.min(_chunk, o.size - at));
         for (final b in bytes) {
-          if (b != o.filler) throw _Broken();
+          if (b != o.filler) throw BrokenSwitchFile();
         }
         at += bytes.length;
       }
@@ -771,18 +806,64 @@ void _writeCartridgeHead(RandomAccessFile out, (int, int) root, int base,
     ..writeFromSync(sections);
 }
 
-SwitchOutcome _split(String path, String folder, _Job job) {
+final _notInNames = RegExp(r'[<>:"/\\|?*\x00-\x1f]');
+
+/// A name for each of [originals], which go to the folder [into].
+List<String> _tidyNames(List<_Original> originals, String path, String into) {
+  final game = switchDisplayTitle(p.basename(path))
+      .replaceAll(_notInNames, ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final names = [
+    for (final o in originals)
+      switch (o.content) {
+        (part: _, :final version?, :final id?) when game.isNotEmpty =>
+          '$game [$id][v$version]${p.extension(o.name)}',
+        _ => o.name,
+      },
+  ];
+  bool taken(int i) {
+    final name = names[i].toLowerCase();
+    if (names.where((n) => n.toLowerCase() == name).length > 1) return true;
+    // No file system takes more; some room is left for a name on the way.
+    if (utf8.encode(name).length > 240) return true;
+    final there = p.join(into, names[i]);
+    // The game takes the place of the combined file.
+    return File(there).existsSync() &&
+        (i > 0 || romPathKey(there) != romPathKey(path));
+  }
+
+  // A name that is given back can be one that another file was to get.
+  for (var clash = [-1]; clash.isNotEmpty;) {
+    clash = [
+      for (final (i, o) in originals.indexed)
+        if (names[i] != o.name && taken(i)) i,
+    ];
+    for (final i in clash) {
+      names[i] = originals[i].name;
+    }
+  }
+  return names;
+}
+
+SwitchOutcome _split(
+    String path, String folder, String? tidyFor, bool updateOnly, _Job job) {
   final file = readSwitchFile(path);
-  if (file == null || !file.isCombined) throw _Broken();
-  final originals = _Original.read(file, _unused);
+  if (file == null || !file.isCombined) throw BrokenSwitchFile();
+  final originals = [
+    for (final o in _Original.read(file, _unused))
+      if (!updateOnly || o.content.part == TitlePart.update) o,
+  ];
   job.total = originals.fold(0, (s, o) => s + o.size);
-  final names = [for (final o in originals) o.name];
+  final names = tidyFor == null
+      ? [for (final o in originals) o.name]
+      : _tidyNames(originals, path, tidyFor);
   if ({for (final n in names) n.toLowerCase()}.length != names.length ||
       names.any((n) => n.isEmpty || n == '.' || n == '..')) {
-    throw _Broken();
+    throw BrokenSwitchFile();
   }
-  for (final o in originals) {
-    final out = File(p.join(folder, o.name)).openSync(mode: FileMode.write);
+  for (final (i, o) in originals.indexed) {
+    final out = File(p.join(folder, names[i])).openSync(mode: FileMode.write);
     try {
       if (_sum(o, job, out.writeFromSync) != o.md5) {
         return SwitchOutcome.mismatch;

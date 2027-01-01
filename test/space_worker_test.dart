@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -7,11 +8,13 @@ import 'package:rarm/models/game_entry.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/models/system_data.dart';
 import 'package:rarm/services/disc_tools.dart';
+import 'package:rarm/services/history_undo.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/playlist_store.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
 import 'package:rarm/services/space_finder.dart';
 import 'package:rarm/services/space_worker.dart';
+import 'package:rarm/services/storage_history.dart';
 import 'package:rarm/services/switch_sets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -205,6 +208,124 @@ void main() {
     expect(onDisk(), ['Moon Quest.bin', 'Moon Quest.cue']);
   });
 
+  group('the queue', () {
+    SpaceItem cartridge(String name) {
+      final path = p.join(games.path, name);
+      File(path).writeAsBytesSync(n3dsImage());
+      return SpaceItem([path], bytes: 0x1000, saving: 0x800);
+    }
+
+    Future<void> add(SpaceAction action, List<SpaceItem> items, {int id = 12}) =>
+        worker.start(
+            SpaceAdvice(
+                systemPath: games.path,
+                consoleId: id,
+                action: action,
+                items: items),
+            items);
+
+    List<(SpaceAction, SpaceOutcome)> went() =>
+        [for (final r in worker.results) (r.action, r.outcome)];
+
+    test('does jobs of any kind in turn, under one count', () async {
+      final item = await disc();
+      final a = cartridge('a.cci'), b = cartridge('b.cci');
+      final c = cartridge('c.cci');
+      final seen = <String>{};
+      worker.addListener(() {
+        if (worker.running) seen.add('${worker.position}/${worker.total}');
+      });
+      final run = add(SpaceAction.trim, [a, b]);
+      expect((worker.position, worker.total), (1, 2));
+      unawaited(add(SpaceAction.toChd, [item]));
+      unawaited(add(SpaceAction.trim, [c]));
+      expect((worker.position, worker.total), (1, 4));
+
+      // Neither what waits nor what is being done goes in twice.
+      unawaited(add(SpaceAction.trim, [a, b, c]));
+      expect(worker.total, 4);
+      worker.remove([worker.waiting.last]);
+      expect(worker.waiting.map((t) => t.item), [b, item]);
+
+      await run;
+      expect(went(), [
+        (SpaceAction.trim, SpaceOutcome.done),
+        (SpaceAction.trim, SpaceOutcome.done),
+        (SpaceAction.toChd, SpaceOutcome.done),
+      ]);
+      expect(seen, {'1/2', '1/4', '1/3', '2/3', '3/3'});
+      expect(worker.left, 0);
+      expect(File(c.path).lengthSync(), 0x1000, reason: 'taken out');
+      final runs = [
+        for (final e in lib.history.entries)
+          if (e.kind != HistoryKind.firstScan) e.run,
+      ];
+      expect(runs[0], runs[1]);
+      expect(runs[2], isNot(runs[0]), reason: 'each job is undone by itself');
+    });
+
+    test('leaves a game alone whose files changed while it waited', () async {
+      final item = await disc();
+      final gone = cartridge('gone.cci');
+      // The listing isn't read again during a run: the disc is offered still.
+      hash = (path) {
+        if (path.endsWith('.chd')) {
+          File(gone.path).deleteSync();
+          unawaited(add(SpaceAction.fixMark, [SpaceItem([item.files[1]], bytes: 1, saving: 0)]));
+        }
+        return 'same';
+      };
+      final run = add(SpaceAction.toChd, [item]);
+      unawaited(add(SpaceAction.trim, [gone]));
+      await run;
+      expect(went(), [
+        (SpaceAction.toChd, SpaceOutcome.done),
+        (SpaceAction.trim, SpaceOutcome.changed),
+        (SpaceAction.fixMark, SpaceOutcome.changed),
+      ]);
+    });
+
+    test('goes on with a file that was only trimmed or fixed', () async {
+      final path = p.join(games.path, 'a.cci');
+      File(path).writeAsBytesSync(n3dsImage(flagged: false));
+      final item = SpaceItem([path], bytes: 0x1000, saving: 0x800);
+      final run = add(SpaceAction.trim, [item], id: 62);
+      unawaited(add(SpaceAction.fixMark, [item], id: 62));
+      await run;
+      expect(went(), [
+        (SpaceAction.trim, SpaceOutcome.done),
+        (SpaceAction.fixMark, SpaceOutcome.done),
+      ]);
+    });
+
+    test('stops one job and goes on, or all of it', () async {
+      final item = await disc();
+      final a = cartridge('a.cci'), b = cartridge('b.cci');
+      hash = (_) {
+        worker.stopJob();
+        return 'same';
+      };
+      final other = SpaceItem([b.path], bytes: 1, saving: 0);
+      var run = add(SpaceAction.toChd, [item, other]);
+      unawaited(add(SpaceAction.trim, [a]));
+      await run;
+      expect(went(), [(SpaceAction.trim, SpaceOutcome.done)]);
+      expect(worker.left, 2);
+      expect(onDisk(), contains('Moon Quest.cue'));
+
+      hash = (_) {
+        worker.stop();
+        return 'same';
+      };
+      run = add(SpaceAction.toChd, [item]);
+      unawaited(add(SpaceAction.trim, [b]));
+      await run;
+      expect(went(), isEmpty);
+      expect((worker.left, worker.running), (2, false));
+      expect(File(b.path).lengthSync(), 0x1000);
+    });
+  });
+
   group('one file per game', () {
     const id = '0100AAA0BBBC4000', up = '0100AAA0BBBC4800';
     const game = 'Moon Quest [$id][v0].nsp';
@@ -246,22 +367,94 @@ void main() {
       final item = await put();
       final done = (await run(SpaceAction.combine, item))!;
       expect(done.outcome, SpaceOutcome.done);
-      expect(onDisk(), [game]);
-      expect(await listed(), [game]);
-      expect(binned, [game, 'Moon Quest [$up][v131072].nsp', 'Moon Quest [$up][v65536].nsp']);
-      expect(done.freed, item.bytes - File(at(game)).lengthSync());
+      // The older update is none of its business.
+      const old = 'Moon Quest [$up][v65536].nsp';
+      expect(onDisk(), [game, old]);
+      expect(await listed(), [game, old]);
+      expect(binned, [game, 'Moon Quest [$up][v131072].nsp']);
+      expect(File(at(game)).lengthSync(), greaterThan(item.bytes));
+      expect(done.freed, 0, reason: 'the list of originals outweighs tiny files');
 
       final split = (await run(
           SpaceAction.split, SpaceItem([at(game)], bytes: 9000, saving: 0)))!;
       expect(split.outcome, SpaceOutcome.done);
-      // The old update was left out for good.
       final back = [game, 'Moon Quest [$up][v131072].nsp'];
-      expect(onDisk(), back);
-      expect(await listed(), back);
+      expect(onDisk(), [...back, old]);
+      expect(await listed(), [...back, old]);
       expect(split.made, [for (final n in back) at(n)]);
       for (final n in back) {
         expect(File(at(n)).readAsBytesSync(), files[n]);
       }
+    });
+
+    test('split files can get tidy names, which the history has too', () async {
+      await run(SpaceAction.combine, await put());
+      final renamed = at('Moon.nsp');
+      File(at(game)).renameSync(renamed);
+      await lib.replaceFile(at(game), renamed, 1);
+      final split = (await run(SpaceAction.split,
+          SpaceItem([renamed], bytes: 1, saving: 0, tidyNames: true)))!;
+      final names = ['Moon [$id][v0].nsp', 'Moon [$up][v131072].nsp'];
+      expect(split.made, [for (final n in names) at(n)]);
+      expect(onDisk(), ['Moon Quest [$up][v65536].nsp', ...names]..sort());
+      expect(await listed(), onDisk());
+      expect(lib.history.entries.last.path, at(names.first));
+    });
+
+    test('an update that gives way to a newer one is a file again', () async {
+      const newest = 'Moon Quest [$up][v131072].nsp';
+      const older = 'Moon Quest [$up][v65536].nsp';
+      await run(SpaceAction.combine,
+          await put({game: files[game]!, older: files[older]!}));
+      expect(onDisk(), [game]);
+      File(at(newest)).writeAsBytesSync(files[newest]!);
+      final item = switchSets({
+        for (final n in onDisk()) at(n): File(at(n)).lengthSync(),
+      }).$1.single;
+      expect((await run(SpaceAction.combine, item))!.outcome, SpaceOutcome.done);
+      expect(onDisk(), [game, older]);
+      expect(File(at(older)).readAsBytesSync(), files[older]);
+      expect(await listed(), contains(older));
+    });
+
+    test('deletes the old updates that were chosen, and nothing else', () async {
+      const oldest = 'Moon Quest [$up][v1].nsp';
+      final all = {...files, oldest: nsp(title(4, id: up))};
+      await put(all);
+      final found = switchSets({
+        for (final MapEntry(key: n, value: b) in all.entries) at(n): b.length,
+      }).$3.single;
+      expect([for (final o in found.old) o.version], [1, 65536]);
+      final done = (await run(
+          SpaceAction.oldUpdates, SpaceItem.oldUpdates([found.old.first])))!;
+      expect((done.outcome, done.freed),
+          (SpaceOutcome.done, all[oldest]!.length));
+      expect(binned, [oldest]);
+      expect(onDisk(), files.keys.toList()..sort());
+      expect(await listed(), onDisk());
+      final entry = lib.history.entries.last;
+      expect((entry.kind, entry.path), (HistoryKind.deleted, at(oldest)));
+      expect(lib.history.entries.where((e) => e.kind.removes), hasLength(1));
+    });
+
+    test('can wait for its game to be trimmed, and counts that once', () async {
+      const card = 'Moon Quest [$id][v0].xci';
+      final item = await put({
+        card: xci(title(1, id: id), filler: List.filled(5000, 0xFF)),
+        'Moon Quest [$up][v65536].nsp': nsp(title(3, id: up)),
+      });
+      final all = item.bytes;
+      SpaceAdvice advice(SpaceAction a) => SpaceAdvice(
+          systemPath: games.path, consoleId: -1, action: a, items: [item]);
+      final trim = SpaceItem([at(card)], bytes: 1, saving: 1);
+      final done = worker.start(advice(SpaceAction.trim), [trim]);
+      unawaited(worker.start(advice(SpaceAction.combine), [item]));
+      await done;
+      expect([for (final r in worker.results) r.outcome],
+          [SpaceOutcome.done, SpaceOutcome.done]);
+      expect(worker.results.first.freed, 5000);
+      expect(worker.freed,
+          math.max(5000, all - File(at(card)).lengthSync()));
     });
 
     test('lists read the folder again once the separate files are gone', () async {
@@ -277,7 +470,7 @@ void main() {
       lib.addListener(look);
       await run(SpaceAction.combine, item);
       lib.removeListener(look);
-      expect(last, [game]);
+      expect(last, [game, 'Moon Quest [$up][v65536].nsp']);
     });
 
     test('a renamed combined file splits into the old names', () async {
@@ -287,7 +480,7 @@ void main() {
       await lib.replaceFile(at(game), renamed, 1);
       expect((await run(SpaceAction.split, SpaceItem([renamed], bytes: 1, saving: 0)))!.outcome,
           SpaceOutcome.done);
-      expect(onDisk(), [game, 'Moon Quest [$up][v131072].nsp']);
+      expect(onDisk(), files.keys.toList()..sort());
     });
 
     test('changes nothing when it cannot finish', () async {
@@ -324,7 +517,7 @@ void main() {
       File(at('Moon Quest [$up][v131072].nsp')).writeAsStringSync('mine');
       expect((await run(SpaceAction.split, SpaceItem([at(game)], bytes: 1, saving: 0)))!.outcome,
           SpaceOutcome.nameTaken);
-      expect(onDisk(), [game, 'Moon Quest [$up][v131072].nsp']);
+      expect(onDisk(), files.keys.toList()..sort());
     });
 
     test('says so when an update could not go to the bin', () async {
@@ -353,5 +546,60 @@ void main() {
     expect(seen, [0.25]);
     expect(run.answer, 'answer');
     expect(run.output, contains('disk full'));
+  });
+
+  group('converting back', () {
+    Future<SpaceOutcome?> back(HistoryEntry entry) async {
+      final item = SpaceItem([entry.path],
+          bytes: 0, saving: 0, entry: entry, way: UndoWay.convertBack);
+      await worker.start(
+          SpaceAdvice(
+              systemPath: games.path,
+              consoleId: 12,
+              action: SpaceAction.undo,
+              items: [item]),
+          [item]);
+      return worker.results.firstOrNull?.outcome;
+    }
+
+    test('makes the original again and keeps what is known of it', () async {
+      final item = await disc();
+      await convert(item);
+      await PlaylistStore()
+          .addMember(favoritesId, 'path:${p.join(games.path, 'Moon Quest.chd')}');
+      final entry = lib.history.entries.last;
+      expect((entry.kind, entry.from.length), (HistoryKind.toChd, 2));
+      binned.clear();
+
+      expect(await back(entry), SpaceOutcome.done);
+      expect(onDisk(), ['Moon Quest.cue']);
+      expect(binned, ['Moon Quest.chd']);
+      expect((await lib.load(games.path)).games.single.filePath, item.path);
+      expect(PlaylistStore().isFavorite('path:${item.path}'), isTrue);
+      expect(lib.history.entries.last.undone, isNotNull);
+    });
+
+    test('leaves the CHD alone when the new file is another game', () async {
+      await convert(await disc());
+      hash = (path) => path.endsWith('.chd') ? 'same' : 'other';
+      expect(await back(lib.history.entries.last), SpaceOutcome.mismatch);
+      expect(onDisk(), ['Moon Quest.chd']);
+      expect(lib.history.entries.last.undone, isNull);
+
+      hash = (_) => 'same';
+      room = 1000;
+      expect(await back(lib.history.entries.last), SpaceOutcome.noRoom);
+    });
+
+    test("chdman's command goes by the disc", () {
+      String command(String original, int console) =>
+          chdmanBackArgs('a.chd', original, 'w', console)
+              .map(p.basename)
+              .join(' ');
+      expect(command('x/Game.iso', 21), 'extractdvd -i a.chd -o Game.iso');
+      expect(command('x/Game.iso', 12),
+          'extractcd -i a.chd -o Game.cue -ob Game.bin');
+      expect(command('x/Game.gdi', 40), 'extractcd -i a.chd -o Game.gdi');
+    });
   });
 }

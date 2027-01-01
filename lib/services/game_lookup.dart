@@ -8,6 +8,7 @@ import 'credentials.dart';
 import 'library.dart';
 import 'log_service.dart';
 import 'ra_service.dart';
+import 'scraper/rom_path_key.dart';
 import '../strings.dart';
 
 /// RA's stand-in for artwork nobody has uploaded: image 1 is a grey controller,
@@ -142,6 +143,15 @@ RomResult romFromEntry(GameEntry entry, {int? consoleId, String? consoleName}) {
   }
   return rom;
 }
+
+/// The games in [systems] by [romPathKey], for lists of files.
+Future<Map<String, RomResult>> romsByPath(
+        Library library, Iterable<String> systems) async =>
+    {
+      for (final system in systems.toSet())
+        for (final g in await library.gamesFor(system))
+          romPathKey(g.filePath): romFromEntry(g),
+    };
 
 /// Reuses a persisted [saved] entry's rich game data so a rescan makes no
 /// network call. Callers must guarantee `saved.gameInfo != null`. A missing

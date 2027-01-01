@@ -17,8 +17,6 @@ import '../services/icon_service.dart';
 import '../services/library.dart';
 import '../services/library_folders.dart';
 import '../services/log_service.dart';
-import '../services/cartridge_trim.dart';
-import '../services/scan_run.dart';
 import '../services/console_map.dart';
 import 'confirm_recycle_dialog.dart';
 import 'game_detail_dialog.dart';
@@ -104,7 +102,6 @@ class RomActions {
     'play_with',
     'shortcut',
     'reveal',
-    'untrim',
     'delete',
   };
 
@@ -133,13 +130,11 @@ class RomActions {
             Icons.info_outline,
             GameActionStrings.gameDetails,
           ),
-        // Beta: only a handful of emulators have been tested end to end.
         _item(
           ui,
           'play',
           Icons.play_arrow_outlined,
           GameActionStrings.playLabel,
-          beta: true,
         ),
         if (alternatives.length > 1)
           _item(
@@ -217,8 +212,6 @@ class RomActions {
       ],
       if (!gamingMode)
         [
-          if (!ScanRun.busy && trimmedSpace(rom.filePath) > 0)
-            _item(ui, 'untrim', Icons.unfold_more, StorageStrings.putSpaceBack),
           _item(ui, 'exclude', Icons.block, GameActionStrings.exclude),
           _item(
             ui,
@@ -341,18 +334,6 @@ class RomActions {
         if (rom.gameId != null &&
             !await FileActions.openUrl(FileActions.raGameUrl(rom.gameId!))) {
           snack(GameActionStrings.browserFailed);
-        }
-      case 'untrim':
-        // Many GB for a big cartridge.
-        snack(StorageStrings.puttingSpaceBack);
-        try {
-          await untrimCartridge(rom.filePath);
-          await Library.instance.replaceFile(
-              rom.filePath, rom.filePath, await File(rom.filePath).length());
-          snack(StorageStrings.spaceBack);
-        } catch (e) {
-          LogService.error('RomActions/untrim', 'Failed', err: e);
-          snack(StorageStrings.spaceBackFailed);
         }
       case 'why_unsupported':
         await _showWhyUnsupported(context);
@@ -650,11 +631,7 @@ class RomActions {
     );
     final ok = await confirmRecycleDialog(context, prompt);
     if (!ok) return;
-    var any = false;
-    for (final path in paths) {
-      if (await Library.instance.deleteRom(path)) any = true;
-    }
-    if (any) {
+    if (await Library.instance.deleteRoms(paths)) {
       onDeleted?.call();
       messenger.showSnackBar(SnackBar(content: Text(deletedConfirmation)));
     } else {

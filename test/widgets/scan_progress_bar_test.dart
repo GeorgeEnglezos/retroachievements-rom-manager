@@ -38,17 +38,23 @@ void main() {
   testWidgets('a job without a count says what it is working on', (
     tester,
   ) async {
+    var opened = 0;
     ScanProgress.instance.publish(
       running: true,
-      title: 'Combining, game 1 of 3',
-      label: 'Moon Quest, 42%',
+      title: 'Action 2 of 10',
+      label: 'Combining: Moon Quest, 42%',
+      onOpen: () => opened++,
     );
     await pumpBar(tester);
-    expect(
-      find.text('Combining, game 1 of 3: Moon Quest, 42%'),
-      findsOneWidget,
-    );
+    final text = find.text('Action 2 of 10\nCombining: Moon Quest, 42%');
     expect(find.text('Stop'), findsOneWidget);
+    await tester.tap(text);
+    expect(opened, 1);
+
+    // The list tells the same, and the bar would cover its buttons.
+    ScanProgress.instance.listOpen = true;
+    await tester.pump();
+    expect(text, findsNothing);
   });
 
   // Spamming Cancel must not queue up cancels, and the button has to say the

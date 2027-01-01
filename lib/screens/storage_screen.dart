@@ -8,6 +8,7 @@ import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
 import '../services/file_actions.dart';
+import '../services/disc_grouping.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
@@ -20,19 +21,22 @@ import '../services/space_finder.dart';
 import '../services/space_worker.dart';
 import '../services/storage_scanner.dart';
 import '../services/storage_treemap.dart' show TreemapItem;
+import '../services/switch_keys.dart' show switchKeysPath;
+import '../services/title_parts.dart' show titlePartLabels;
 import '../theme/ui_tokens.dart';
 import '../widgets/app_shell.dart' show kStorageDest, shellTabBack;
 import '../widgets/folder_card.dart' show ConsoleLogoPlate;
 import '../widgets/page_header.dart';
 import '../widgets/phone_header.dart';
 import '../widgets/game_detail_dialog.dart';
-import '../widgets/ui/ui_button.dart';
-import '../widgets/ui/ui_card.dart';
-import '../widgets/ui/ui_sheet.dart';
+import '../widgets/ui/ui_focusable.dart';
+import '../widgets/ui/ui_segmented.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/rom_list_view.dart';
+import '../widgets/rom_row_tile.dart' show storageSizeWidth;
+import '../widgets/rom_tools_panel.dart';
 import '../widgets/row_display.dart';
-import '../widgets/space_panel.dart';
+import '../widgets/storage_history_panel.dart';
 import '../strings.dart';
 
 /// One level of the storage drill-down: a title plus the folders/files shown at
@@ -46,6 +50,8 @@ class _Level {
 
   int get total => items.fold(0, (s, i) => s + i.bytes);
 }
+
+enum _Tab { sizes, tools, history }
 
 /// Storage Analysis: a size-sorted list of per-system folder sizes built from
 /// cached [FolderStats]. Tapping a row walks that folder one level down and
@@ -66,16 +72,15 @@ class _StorageScreenState extends State<StorageScreen> {
   final List<_Level> _stack = [];
   // Console id per root-level system path → its bundled logo (left gutter).
   Map<String, int?> _consoleIds = {};
-  // Root-level system path → how many games its Library card counts.
-  Map<String, int> _gameCounts = {};
-  // What can free up space, per system and job.
-  final _adviceNow = ValueNotifier<List<SpaceAdvice>>(const []);
-  List<SpaceAdvice> get _advice => _adviceNow.value;
+  // What ROM tools can do, per system.
+  List<SpaceAdvice> _advice = const [];
   // Resolved game per file path → its RA icon in the left gutter. Null value =
   // looked up, no match.
   final Map<String, RomResult?> _fileRoms = {};
   bool _loading = true;
   bool _drilling = false;
+  _Tab _tab = _Tab.sizes;
+  SpaceAction? _tool;
 
   @override
   void initState() {
@@ -97,7 +102,6 @@ class _StorageScreenState extends State<StorageScreen> {
     nameModeListenable.removeListener(_onNameModeChanged);
     if (shellTabBack[kStorageDest] == _back) shellTabBack.remove(kStorageDest);
     _filterDebounce?.cancel();
-    _adviceNow.dispose();
     super.dispose();
   }
 
@@ -189,15 +193,21 @@ class _StorageScreenState extends State<StorageScreen> {
     };
     // Measure filtered on-disk size per system (off the UI isolate) so totals
     // match the drill-down, not just the matched-ROM bytes in each summary.
-    // The search for space to free walks in a second isolate at the same time.
+    // The search for what ROM tools can do walks in a second isolate at the same time.
     final (sizes, advice) = await (
       compute<(List<String>, StorageFilter), Map<String, int>>(
           systemSizes, ([for (final s in summaries) s.systemPath], filter)),
-      compute<(Map<String, int?>, StorageFilter, {bool cleanUp}),
-              List<SpaceAdvice>>(
-          findSpace,
+      compute(
+          findSpaceWithKeys,
           // Only before there is anything to press, so nothing can be running.
-          (consoleIds, filter, cleanUp: _loading && !SpaceWorker.instance.running)),
+          (
+            (
+              consoleIds,
+              filter,
+              cleanUp: _loading && !SpaceWorker.instance.running
+            ),
+            await switchKeysPath()
+          )),
     ).wait;
     final items = [
       for (final s in summaries)
@@ -208,8 +218,7 @@ class _StorageScreenState extends State<StorageScreen> {
     if (!mounted || load != _loads) return;
     setState(() {
       _consoleIds = consoleIds;
-      _gameCounts = {for (final s in summaries) s.systemPath: s.titles};
-      _adviceNow.value = advice;
+      _advice = advice;
       _stack
         ..clear()
         ..add(_Level(StorageStrings.allSystems, items));
@@ -217,27 +226,12 @@ class _StorageScreenState extends State<StorageScreen> {
     });
   }
 
-  void _openSpace() => showUiSheet<void>(
-    context,
-    (_) => UiSheet(
-      title: StorageStrings.freeUpSpace,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        // Follows the run that is started from here.
-        child: ValueListenableBuilder(
-          valueListenable: _adviceNow,
-          builder: (_, advice, _) => SpacePanel(
-            advice: advice,
-            nameFor: _systemName,
-            titled: false,
-          ),
-        ),
-      ),
-    ),
-  );
-
   Future<void> _drill(TreemapItem item) async {
     if (item.path == null || _drilling) return;
+    if (item.parts != null) {
+      setState(() => _stack.add(_Level(item.label, item.parts!)));
+      return;
+    }
     setState(() => _drilling = true);
     final kids = await compute<(String, StorageFilter), List<TreemapItem>>(
         childSizes, (item.path!, await _filter()));
@@ -254,7 +248,7 @@ class _StorageScreenState extends State<StorageScreen> {
       setState(() {
         _drilling = false;
         final title = _stack.length == 1 ? _systemName(item.path!) : item.label;
-        _stack.add(_Level(title, kids));
+        _stack.add(_Level(title, _byGame(kids)));
       });
     } else {
       setState(() => _drilling = false);
@@ -263,6 +257,99 @@ class _StorageScreenState extends State<StorageScreen> {
       await _openFile(item.path!);
     }
   }
+
+  /// [items] with the files of one game (discs, updates, DLC) as one row.
+  List<TreemapItem> _byGame(List<TreemapItem> items) {
+    final files = {
+      for (final it in items)
+        if (it.isFile && it.path != null) it.path!: it,
+    };
+    final groups = groupDiscs([
+      for (final it in files.values)
+        _fileRoms[it.path] ??
+            RomResult(filePath: it.path!, fileName: it.label),
+    ]);
+    final names = [for (final g in groups) RomRow.fromGroup(g).title];
+    return [
+      for (final it in items)
+        if (!files.containsKey(it.path)) it,
+      for (final (i, g) in groups.indexed)
+        if (g.isMultiDisc)
+          _game(names[i], [
+            for (final (d, label) in _partLabels(g))
+              TreemapItem(d.fileName, files[d.filePath]!.bytes,
+                  path: d.filePath, isFile: true, note: label),
+          ])
+        else
+          TreemapItem(names[i], files[g.discs.single.filePath]!.bytes,
+              path: g.discs.single.filePath,
+              isFile: true,
+              // Two rows with one name are told apart by their files.
+              note: names.where((n) => n == names[i]).length > 1
+                  ? g.discs.single.fileName
+                  : StorageStrings.fileCount(1)),
+    ];
+  }
+
+  List<(RomResult, String?)> _partLabels(DiscGroup g) {
+    final labels = g.isTitle
+        ? titlePartLabels([for (final d in g.discs) d.filePath])
+        : null;
+    return [for (final (i, d) in g.discs.indexed) (d, labels?[i])];
+  }
+
+  TreemapItem _game(String name, List<TreemapItem> parts) => TreemapItem(
+      name, parts.fold(0, (sum, part) => sum + part.bytes),
+      path: parts.firstOrNull?.path,
+      isFile: true,
+      parts: parts,
+      note: StorageStrings.fileCount(parts.length));
+
+  // What a delete removed, until the list is through with all its rows.
+  final Map<String, int> _deleted = {};
+
+  Future<bool> _delete(RomRow row, _Level level) async {
+    final item = level.items.firstWhere((it) => it.path == row.filePath);
+    var all = true;
+    for (final file in item.parts ?? [item]) {
+      if (await _lib.deleteRom(file.path!)) {
+        _deleted[file.path!] = file.bytes;
+      } else {
+        all = false;
+      }
+    }
+    return all;
+  }
+
+  // Takes the deleted files off every open level, so the totals above a folder
+  // or a game drop too.
+  void _dropDeleted() => setState(() {
+        for (final level in _stack) {
+          final left = [
+            for (final it in level.items)
+              if (it.parts != null)
+                _game(it.label, [
+                  for (final part in it.parts!)
+                    if (!_deleted.containsKey(part.path)) part,
+                ])
+              else if (!it.isFile && it.path != null)
+                TreemapItem(
+                    it.label,
+                    it.bytes -
+                        _deleted.entries
+                            .where((d) => p.isWithin(it.path!, d.key))
+                            .fold(0, (sum, d) => sum + d.value),
+                    path: it.path)
+              else if (!_deleted.containsKey(it.path))
+                it,
+          ];
+          level.items
+            ..clear()
+            ..addAll(left.where((it) => it.parts?.isNotEmpty ?? true))
+            ..sort((a, b) => b.bytes - a.bytes);
+        }
+        _deleted.clear();
+      });
 
   Future<void> _openFile(String path) async {
     final rom = await resolveRom(path, library: _lib);
@@ -286,7 +373,11 @@ class _StorageScreenState extends State<StorageScreen> {
 
   // Up one level; false at the root, where there is nothing to close.
   bool _back() {
-    if (_stack.length <= 1) return false;
+    if (_tab == _Tab.tools && _tool != null && !context.hasSideMenuLayout) {
+      setState(() => _tool = null);
+      return true;
+    }
+    if (_tab != _Tab.sizes || _stack.length <= 1) return false;
     setState(() => _stack.removeLast());
     _reloadIfFiltersChanged();
     return true;
@@ -299,25 +390,23 @@ class _StorageScreenState extends State<StorageScreen> {
     _reloadIfFiltersChanged();
   }
 
-  // The row over the list: Back once drilled in, the tappable breadcrumb
-  // path, the root's hint and the current level's total size. Every crumb but
-  // the last jumps back to that level; the size reflects the live item list,
-  // so it drops as rows are deleted.
+  // The row over the list: the current level's total in the column its rows'
+  // sizes use, then the tappable path. Every crumb but the last jumps back to
+  // that level; the total drops as rows are deleted.
   Widget _breadcrumb(_Level level) {
     final ui = context.ui;
     return SizedBox(
       height: 36,
       child: Row(
         children: [
-          if (_stack.length > 1) ...[
-            UiButton(
-              label: StorageStrings.back,
-              icon: Icons.arrow_back,
-              variant: UiButtonVariant.secondary,
-              onPressed: _back,
-            ),
-            const SizedBox(width: 12),
-          ],
+          SizedBox(
+            width: storageSizeWidth(context),
+            child: Text(formatBytes(level.total),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 14),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -329,21 +418,18 @@ class _StorageScreenState extends State<StorageScreen> {
                           style: ui.body.copyWith(color: ui.muted)),
                     _crumb(i),
                   ],
-                  if (_stack.length == 1) ...[
-                    const SizedBox(width: 12),
-                    Text(
-                        offlineFoldersListenable.value.isEmpty
-                            ? StorageStrings.largestFirst
-                            : StorageStrings.offlineSkipped,
-                        style: ui.body.copyWith(color: ui.muted)),
-                  ],
+                  const SizedBox(width: 12),
+                  Text(
+                      _stack.length > 1
+                          ? StorageStrings.largestFirstShort
+                          : offlineFoldersListenable.value.isEmpty
+                              ? StorageStrings.largestFirst
+                              : StorageStrings.offlineSkipped,
+                      style: ui.body.copyWith(color: ui.muted)),
                 ],
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Text(formatBytes(level.total),
-              style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -420,9 +506,30 @@ class _StorageScreenState extends State<StorageScreen> {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
+    final phone = !context.hasSideMenuLayout;
     final Widget body;
-    if (_loading) {
+    if (_tab == _Tab.history) {
+      body = Padding(
+        padding: phone
+            ? const EdgeInsets.fromLTRB(16, 12, 16, 0)
+            : const EdgeInsets.fromLTRB(29, 16, 24, 0),
+        child: StorageHistoryPanel(
+          library: _lib,
+          nameFor: _systemName,
+          consoleIds: _consoleIds,
+        ),
+      );
+    } else if (_loading) {
       body = const Center(child: CircularProgressIndicator());
+    } else if (_tab == _Tab.tools) {
+      body = RomToolsPanel(
+        library: _lib,
+        advice: _advice,
+        nameFor: _systemName,
+        open: _tool,
+        onOpen: (tool) => setState(() => _tool = tool),
+        onKeysChanged: _load,
+      );
     } else if (_stack.last.items.every((i) => i.bytes == 0)) {
       body = Center(
         child: Text(StorageStrings.noScannedSizes,
@@ -431,23 +538,52 @@ class _StorageScreenState extends State<StorageScreen> {
     } else {
       body = _levelView(_stack.last);
     }
-    if (!context.hasSideMenuLayout) {
-      final open = _stack.length > 1;
+    final tabs = UiSegmented<_Tab>(
+      value: _tab,
+      expand: phone,
+      segments: const [
+        (value: _Tab.sizes, label: StorageStrings.sizes, icon: null),
+        (value: _Tab.tools, label: StorageStrings.romTools, icon: null),
+        (value: _Tab.history, label: StorageStrings.history, icon: null),
+      ],
+      onChanged: (t) {
+        setState(() => _tab = t);
+        // What was done meanwhile, held back for an open folder.
+        if (t == _Tab.tools && _filtersDirty) {
+          _filtersDirty = false;
+          _load();
+        }
+      },
+    );
+    if (phone) {
+      final tool = _tab == _Tab.tools && !_loading ? _tool : null;
+      final folder = _tab == _Tab.sizes && _stack.length > 1;
+      final open = folder || tool != null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PhoneHeader(
-            title: open ? _stack.last.title : ShellStrings.navStorage,
+            title: tool != null
+                ? romToolName(tool)
+                : folder
+                    ? _stack.last.title
+                    : ShellStrings.navStorage,
             // The folders above this one.
             eyebrow: open
                 ? [
                     ShellStrings.navStorage,
-                    for (final l in _stack.sublist(1, _stack.length - 1))
-                      l.title,
+                    if (folder)
+                      for (final l in _stack.sublist(1, _stack.length - 1))
+                        l.title,
                   ].join(CommonStrings.pathSep)
                 : null,
             onBack: open ? _back : null,
           ),
+          if (!open)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: tabs,
+            ),
           Expanded(child: body),
         ],
       );
@@ -458,7 +594,8 @@ class _StorageScreenState extends State<StorageScreen> {
       children: [
         PageHeader(
           title: ShellStrings.navStorage,
-          subtitle: root == null || root.total == 0
+          titleTrailing: tabs,
+          subtitle: _tab != _Tab.sizes || root == null || root.total == 0
               ? null
               : StorageStrings.headerSummary(
                   formatBytes(root.total), root.items.length),
@@ -469,9 +606,8 @@ class _StorageScreenState extends State<StorageScreen> {
   }
 
   Widget _levelView(_Level level) {
-    final ui = context.ui;
-    final isRoot = _stack.length == 1;
     final phone = !context.hasSideMenuLayout;
+    final isRoot = _stack.length == 1;
     // Bars measure against the biggest row (board Y-11: the first one is
     // full), not the level total, so the largest systems' bars stay readable.
     final biggest = level.items.fold(0, (m, it) => it.bytes > m ? it.bytes : m);
@@ -494,7 +630,9 @@ class _StorageScreenState extends State<StorageScreen> {
               : null,
           onTap: it.path == null
               ? null
-              : (isFile ? () => _openFile(it.path!) : () => _drill(it))));
+              : (isFile && it.parts == null
+                  ? () => _openFile(it.path!)
+                  : () => _drill(it))));
       leadings.add(_leadingFor(it, isRoot: isRoot, isFile: isFile));
     }
     final list = RomListView(
@@ -503,11 +641,8 @@ class _StorageScreenState extends State<StorageScreen> {
       display: RowDisplay.storage,
       store: _playlists,
       enableSelection: true,
-      onDeleteRow: (r) => _lib.deleteRom(r.filePath!),
-      onRowsRemoved: (removed) => setState(() {
-        final paths = removed.map((r) => r.filePath).toSet();
-        level.items.removeWhere((it) => paths.contains(it.path));
-      }),
+      onDeleteRow: (r) => _delete(r, level),
+      onRowsRemoved: (_) => _dropDeleted(),
     );
     if (phone) {
       return Stack(
@@ -520,10 +655,7 @@ class _StorageScreenState extends State<StorageScreen> {
                     biggest: denom,
                     nameFor: _systemName,
                     consoleIds: _consoleIds,
-                    gameCounts: _gameCounts,
-                    advice: _advice,
                     onOpen: _drill,
-                    onAdvice: _openSpace,
                   )
                 : Column(
                     children: [
@@ -543,56 +675,27 @@ class _StorageScreenState extends State<StorageScreen> {
       );
     }
 
-    return LayoutBuilder(builder: (context, box) {
-      // The advisor stands beside the list when the window has room for both;
-      // otherwise one line above it opens it, as on a phone.
-      final aside = isRoot && box.maxWidth >= 900;
-      final main = Padding(
-        padding: const EdgeInsets.fromLTRB(29, 16, 24, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
-              child: _breadcrumb(level),
-            ),
-            if (isRoot && !aside) ...[
-              const SizedBox(height: 12),
-              _AdviceCard(advice: _advice, onTap: _openSpace),
-            ],
-            const SizedBox(height: 6),
-            Expanded(
-              child: Stack(
-                children: [
-                  list,
-                  if (_drilling) const Positioned.fill(child: _Drilling()),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-      if (!aside) return main;
-      return Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(29, 16, 24, 0),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: main),
-          Container(
-            width: 448,
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-            decoration: BoxDecoration(
-              color: ui.surface,
-              border: Border(left: BorderSide(color: ui.hairline)),
-            ),
-            child: SpacePanel(
-              advice: _advice,
-              nameFor: _systemName,
-              fill: true,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
+            child: _breadcrumb(level),
+          ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: Stack(
+              children: [
+                list,
+                if (_drilling) const Positioned.fill(child: _Drilling()),
+              ],
             ),
           ),
         ],
-      );
-    });
+      ),
+    );
   }
 }
 
@@ -607,7 +710,7 @@ class _Drilling extends StatelessWidget {
   );
 }
 
-/// A phone level's first line: what it lists, and the total size.
+/// A phone level's first line: the total size, and what it lists.
 class _PhoneTotal extends StatelessWidget {
   final String label;
   final int bytes;
@@ -618,32 +721,34 @@ class _PhoneTotal extends StatelessWidget {
     final ui = context.ui;
     return Row(
       children: [
+        SizedBox(
+          width: storageSizeWidth(context),
+          child: Text(formatBytes(bytes),
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+        ),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
+              style: ui.body.copyWith(color: ui.muted)),
         ),
-        const SizedBox(width: 8),
-        Text(formatBytes(bytes),
-            style: ui.mono.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
       ],
     );
   }
 }
 
-/// The phone's root level: the total, the space to free in one line, then
-/// a tall row per system with its full name, game count and size bar.
+/// The phone's root level: the total, then
+/// a tall row per system with its size, full name and size bar.
 class _PhoneSystems extends StatelessWidget {
   final List<TreemapItem> items;
   final int total;
   final int biggest;
   final String Function(String path) nameFor;
   final Map<String, int?> consoleIds;
-  final Map<String, int> gameCounts;
-  final List<SpaceAdvice> advice;
   final void Function(TreemapItem item) onOpen;
-  final VoidCallback onAdvice;
 
   const _PhoneSystems({
     required this.items,
@@ -651,10 +756,7 @@ class _PhoneSystems extends StatelessWidget {
     required this.biggest,
     required this.nameFor,
     required this.consoleIds,
-    required this.gameCounts,
-    required this.advice,
     required this.onOpen,
-    required this.onAdvice,
   });
 
   @override
@@ -668,10 +770,6 @@ class _PhoneSystems extends StatelessWidget {
           bytes: total,
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: _AdviceCard(advice: advice, onTap: onAdvice),
-      ),
       const SizedBox(height: 8),
       for (final it in items) _row(context, it),
     ],
@@ -681,17 +779,11 @@ class _PhoneSystems extends StatelessWidget {
     final ui = context.ui;
     final path = it.path;
     final name = path == null ? it.label : nameFor(path);
-    final games = gameCounts[path];
-    final folder = path == null ? null : p.basename(path);
-    final note = [
-      if (folder != null && folder.toLowerCase() != name.toLowerCase()) folder,
-      if (games != null) HomeStrings.gameCount(games),
-    ].join(CommonStrings.listSep);
     return UiFocusZoom(
       child: InkWell(
         onTap: path == null ? null : () => onOpen(it),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 72),
+          constraints: const BoxConstraints(minHeight: 66),
           margin: const EdgeInsets.symmetric(horizontal: 16),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
@@ -699,34 +791,25 @@ class _PhoneSystems extends StatelessWidget {
           ),
           child: Row(
             children: [
+              SizedBox(
+                width: storageSizeWidth(context),
+                child: Text(formatBytes(it.bytes),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: 12),
               ConsoleLogoPlate(
-                  consoleId: consoleIds[path], width: 64, height: 44),
+                  consoleId: consoleIds[path], width: 56, height: 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ui.body
-                                  .copyWith(fontWeight: FontWeight.w600)),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(formatBytes(it.bytes),
-                            style: ui.mono.copyWith(
-                                fontSize: 13, fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                    if (note.isNotEmpty)
-                      Text(note,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui.body.copyWith(
-                              fontSize: 13, height: 18 / 13, color: ui.muted)),
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.body.copyWith(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 5),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(2),
@@ -745,61 +828,6 @@ class _PhoneSystems extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The space that can be freed in one line; a tap opens the full list.
-class _AdviceCard extends StatelessWidget {
-  final List<SpaceAdvice> advice;
-  final VoidCallback onTap;
-  const _AdviceCard({required this.advice, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final doable = freeingSpace(advice);
-    final combining = advice.where((a) => a.action == SpaceAction.combine);
-    final saving = doable.fold(0, (s, r) => s + r.saving);
-    final (games, fixable) = spaceGames(doable);
-    final systems = {for (final r in doable) r.systemPath}.length;
-    return UiCard(
-      onTap: onTap,
-      flourish: FocusFlourish.none,
-      borderColor: ui.hairline,
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    saving == 0
-                        ? StorageStrings.freeUpSpace
-                        : StorageStrings.couldFree(formatBytes(saving)),
-                    style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-                Text(
-                    doable.isEmpty
-                        ? (advice.length == combining.length
-                            ? StorageStrings.nothingToFree
-                            : StorageStrings.convertOnComputer)
-                        : games == 0
-                            ? StorageStrings.onlyFixable(fixable)
-                            : StorageStrings.gamesInSystems(games, systems),
-                    style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
-                for (final r in combining)
-                  Text(
-                      StorageStrings.combineRow(r.items.length,
-                          r.items.fold(0, (s, i) => s + i.files.length)),
-                      style: ui.body.copyWith(fontSize: 13, color: ui.muted)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Icon(Icons.chevron_right, size: 20, color: ui.muted),
-        ],
       ),
     );
   }

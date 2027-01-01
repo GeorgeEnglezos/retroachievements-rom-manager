@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 /// palette: only its outline and a faint wash are drawn with it.
 const kNotice = Color(0xFFC98A1B);
 
+/// The green of a file that came into the library, in every palette too.
+const kAdded = Color(0xFF1B8A3C);
+
 /// Motion: one duration per kind of change and one curve, so every effect in
 /// the app moves at the same pace. Timers and debounces are not motion.
 abstract final class UiMotion {

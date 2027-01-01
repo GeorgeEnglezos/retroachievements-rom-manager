@@ -24,6 +24,10 @@ import 'rom_thumb.dart';
 import 'row_display.dart';
 import '../strings.dart';
 
+/// The column sizes line up in, on every Storage row and the total above them.
+double storageSizeWidth(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(context.hasSideMenuLayout ? 84 : 72);
+
 /// A single list-row tile that renders any [RomRow], gating each visual element
 /// on the [RowDisplay] preset. Decoupled from [RomResult] (it reads a
 /// [RomRow]) so the storage screen can reuse the same tile.
@@ -406,8 +410,8 @@ class RomRowTile extends StatelessWidget {
   }
 
   /// A storage row: 44px, the item's share of the level drawn as a bar behind
-  /// it, the 56x32 thumbnail, the name (and a grey note beside it), then the
-  /// size in bold and a chevron on folders.
+  /// it, the size in bold, the 56x32 thumbnail, the name (and a grey note
+  /// beside it), then a chevron.
   Widget _storageCard(BuildContext context) {
     final ui = context.ui;
     final isFavorite = _isFavorite;
@@ -438,8 +442,20 @@ class RomRowTile extends StatelessWidget {
             Container(width: 4, height: 32, color: groupColor),
             const SizedBox(width: 8),
           ],
+          if (row.sizeLabel != null) ...[
+            SizedBox(
+              width: storageSizeWidth(context),
+              child: Text(
+                row.sizeLabel!,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                style: ui.mono.copyWith(fontWeight: FontWeight.w700, color: fg),
+              ),
+            ),
+            SizedBox(width: context.hasSideMenuLayout ? 14 : 12),
+          ],
           _buildLeading(ui, size: 56, height: 32, showDot: true),
-          const SizedBox(width: 12),
+          SizedBox(width: context.hasSideMenuLayout ? 14 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -473,13 +489,6 @@ class RomRowTile extends StatelessWidget {
             Text(
               row.scoreLabel!,
               style: ui.mono.copyWith(fontSize: 13, color: fg),
-            ),
-          ],
-          if (row.sizeLabel != null) ...[
-            const SizedBox(width: 12),
-            Text(
-              row.sizeLabel!,
-              style: ui.mono.copyWith(fontWeight: FontWeight.w700, color: fg),
             ),
           ],
           if (row.showChevron) ...[

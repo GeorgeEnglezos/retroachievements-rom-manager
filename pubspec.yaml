@@ -48,7 +48,7 @@ dependencies:
 
   raw_hash:
     path: packages/raw_hash
-  archive: ^4.0.9
+  archive: ^4.7.1
   xml: ^7.4.0
   pdf: ^3.11.0
   package_info_plus: ^10.2.2

@@ -106,11 +106,14 @@ class RomRow {
           VoidCallback? onTap}) =>
       RomRow(
         title: title ?? item.label,
-        subtitle: subtitle,
+        subtitle: subtitle ?? item.note,
         filePath: isFolder ? null : item.path,
+        groupPaths: item.parts == null
+            ? null
+            : [for (final part in item.parts!) part.path!],
         sizeBytes: item.bytes,
         sizeFraction: fraction,
-        showChevron: isFolder,
+        showChevron: true,
         onTap: onTap,
       );
 }

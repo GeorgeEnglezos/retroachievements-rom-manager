@@ -4,10 +4,10 @@ import 'package:path/path.dart' as p;
 
 import '../models/folder_stats.dart' show formatBytes;
 import '../services/free_space.dart';
-import '../services/scan_run.dart';
 import '../services/space_finder.dart';
 import '../services/space_worker.dart';
 import '../services/switch_grouping.dart';
+import '../services/switch_keys.dart';
 import '../services/switch_sets.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
@@ -15,11 +15,12 @@ import 'space_dialogs.dart';
 import 'ui/ui_button.dart';
 
 /// The files of a Switch game on its page: what each one is, and a button to
-/// put them in one file or to take that apart again. Nothing for a game that
-/// is a single file as it came.
+/// put them in one file or to take that apart again. Only [single] for a game
+/// that is one file as it came.
 class SwitchFilesSection extends StatefulWidget {
   final List<String> paths;
   final double gap;
+  final Widget single;
 
   /// The game's files after a change, the game first.
   final ValueChanged<List<String>> onChanged;
@@ -34,13 +35,21 @@ class SwitchFilesSection extends StatefulWidget {
     required this.paths,
     required this.onChanged,
     this.gap = 16,
+    this.single = const SizedBox.shrink(),
     this.worker,
-    this.look = switchOverview,
+    this.look = _overview,
     this.findFreeSpace = freeSpace,
   });
 
   @override
   State<SwitchFilesSection> createState() => _SwitchFilesSectionState();
+}
+
+/// With the user's own keys file, when there is one.
+Future<SwitchOverview> _overview(List<String> paths) async {
+  final keys = await switchKeysPath();
+  return switchOverview(paths,
+      keys: keys == null ? null : SwitchKeys.read(keys));
 }
 
 class _SwitchFilesSectionState extends State<SwitchFilesSection> {
@@ -49,10 +58,14 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
 
   SpaceWorker get _worker => widget.worker ?? SpaceWorker.instance;
 
-  late bool _working = _worker.running;
-
   /// How the last job went for this game.
-  SpaceResult? _result;
+  late SpaceResult? _result = _latest();
+
+  SpaceResult? _latest() => _worker.results
+      .where((r) => [...r.item.files, ...r.made].any(_paths.contains))
+      .lastOrNull;
+
+  bool _isHere(SpaceTask t) => t.item.files.any(_paths.contains);
 
   @override
   void initState() {
@@ -88,11 +101,17 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
   }
 
   Future<void> _start(SpaceAction action, SpaceItem item) async {
-    final messenger = ScaffoldMessenger.of(context);
-    void say(String text) =>
-        messenger.showSnackBar(SnackBar(content: Text(text)));
-    if (ScanRun.busy || _worker.running) {
-      return say(StorageStrings.waitForOther);
+    if (updateRunning(context, _worker)) return;
+    if (action == SpaceAction.split) {
+      final tidy = await askSplitNames(context);
+      if (tidy == null || !mounted || updateRunning(context, _worker)) return;
+      item = SpaceItem(item.files,
+          bytes: item.bytes, saving: item.saving, tidyNames: tidy);
+    } else if (action == SpaceAction.combine) {
+      final free = await widget.findFreeSpace(p.dirname(item.path));
+      if (!mounted) return;
+      if (!await confirmCombine(context, item, free) || !mounted) return;
+      if (updateRunning(context, _worker)) return;
     }
     final advice = SpaceAdvice(
       systemPath: p.dirname(item.path),
@@ -100,29 +119,14 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
       action: action,
       items: [item],
     );
-    if (action == SpaceAction.combine) {
-      final free = await widget.findFreeSpace(p.dirname(item.path));
-      if (!mounted) return;
-      if (await showSpaceDialog(context, advice, '', free: free) == null ||
-          !mounted) {
-        return;
-      }
-      if (ScanRun.busy) return say(StorageStrings.waitForOther);
-    }
     await runSpaceJob(context, _worker, advice, [item]);
   }
 
   // Also for a job that was started on the Storage page.
   void _onWorker() {
-    final was = _working;
-    _working = _worker.running;
-    setState(() {});
-    if (!was || _working) return;
-    _result = _worker.results
-        .where((r) => r.item.files.any(_paths.contains))
-        .firstOrNull;
-    final result = _result;
-    if (result == null || !result.ok) return;
+    final result = _latest(), old = _result;
+    setState(() => _result = result);
+    if (result == null || identical(result, old) || !result.ok) return;
     _paths = result.made.isEmpty
         ? [
             for (final path in _paths)
@@ -138,20 +142,17 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
   Widget build(BuildContext context) {
     final now = _now;
     if (now == null || (now.pieces.length < 2 && now.inside == null)) {
-      return const SizedBox.shrink();
+      return widget.single;
     }
     final ui = context.ui;
     final small = ui.body.copyWith(fontSize: 13, height: 18 / 13);
     final muted = small.copyWith(color: ui.muted);
     final inside = now.inside;
     final item = now.item;
-    final old = item == null
-        ? const <String>{}
-        : {
-            ...item.files,
-          }.difference({for (final s in item.parts) s.path});
-    final busy = _working &&
-        _worker.items.any((i) => i.files.any(_paths.contains));
+    final old = {...?now.old?.files};
+    final current = _worker.current;
+    final busy = current != null && _isHere(current);
+    final waits = !busy && _worker.waiting.any(_isHere);
     final done = _worker.progress;
     final updates = now.pieces.where((x) => x.part == TitlePart.update).length;
     final dlc = now.pieces.where((x) => x.part == TitlePart.dlc).toList();
@@ -183,9 +184,8 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(StorageStrings.files,
-              style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
+          row(StorageStrings.files,
+              {for (final x in now.pieces) p.dirname(x.path)}.join('\n'), null),
           for (final x in now.pieces)
             if (x.part == TitlePart.base)
               row(
@@ -201,7 +201,7 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
                     ?switchVersionName(p.basename(x.path)),
                     if (old.contains(x.path))
                       StorageStrings.old
-                    else if (updates > 1 && item != null)
+                    else if (updates > 1 && old.isNotEmpty)
                       StorageStrings.newest,
                   ].join(', '),
                   x.size),
@@ -225,11 +225,17 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
             UiButton(
               label: StorageStrings.combineOne,
               variant: UiButtonVariant.secondary,
-              onPressed: _working ? null : () => _start(SpaceAction.combine, item),
+              onPressed: busy || waits
+                  ? null
+                  : () => _start(SpaceAction.combine, item),
             ),
-            if (item.oldUpdates > 0) ...[
+            if (old.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(StorageStrings.oldLeftOut, style: muted),
+            ],
+            if (now.why != null) ...[
+              const SizedBox(height: 6),
+              Text(StorageStrings.fileLeftOut(1), style: muted),
             ],
           ] else if (now.why case final why?) ...[
             const SizedBox(height: 6),
@@ -240,7 +246,7 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
             UiButton(
               label: StorageStrings.splitOne,
               variant: UiButtonVariant.secondary,
-              onPressed: _working ? null : () => _start(
+              onPressed: busy || waits ? null : () => _start(
                   SpaceAction.split,
                   SpaceItem([
                     now.pieces
@@ -252,16 +258,19 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
           if (busy) ...[
             const SizedBox(height: 6),
             Text(
-                StorageStrings.runningHere(spaceRunTitle(_worker),
+                StorageStrings.runningHere(spaceDoing(current.action),
                     done == null ? null : (done * 100).round()),
                 style: muted),
-          ] else if (_result != null && !_working) ...[
+          ] else if (waits) ...[
+            const SizedBox(height: 6),
+            Text(StorageStrings.waitingHere, style: muted),
+          ] else if (_result != null) ...[
             const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
                     child: Text(spaceResultLine(_result!), style: muted)),
-                if (_worker.advice != null)
+                if (!_worker.running)
                   UiButton(
                     label: StorageStrings.details,
                     variant: UiButtonVariant.secondary,

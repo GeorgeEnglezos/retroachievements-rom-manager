@@ -18,6 +18,9 @@ class UiSegmented<T> extends StatelessWidget {
   /// Overrides the layout's control height.
   final double? height;
 
+  /// A count beside each label.
+  final int Function(T)? countOf;
+
   const UiSegmented({
     super.key,
     required this.value,
@@ -26,6 +29,7 @@ class UiSegmented<T> extends StatelessWidget {
     this.enabled = true,
     this.expand = false,
     this.height,
+    this.countOf,
   });
 
   @override
@@ -51,7 +55,10 @@ class UiSegmented<T> extends StatelessWidget {
                 flourish: FocusFlourish.none,
                 child: GestureDetector(
                   onTap: enabled ? () => onChanged(s.value) : null,
-                  child: _Segment(segment: s, selected: s.value == value),
+                  child: _Segment(
+                      segment: s,
+                      selected: s.value == value,
+                      count: countOf?.call(s.value)),
                 ),
               )),
           ],
@@ -66,7 +73,9 @@ class UiSegmented<T> extends StatelessWidget {
 class _Segment<T> extends StatelessWidget {
   final UiSegment<T> segment;
   final bool selected;
-  const _Segment({required this.segment, required this.selected});
+  final int? count;
+  const _Segment(
+      {required this.segment, required this.selected, this.count});
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +103,11 @@ class _Segment<T> extends StatelessWidget {
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
+            ),
+          if (count != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: Text('$count', style: ui.body.copyWith(color: ui.muted)),
             ),
         ],
       ),

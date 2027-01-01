@@ -92,13 +92,4 @@ void main() {
       expect(parseReleaseDate(null), isNull);
     });
   });
-
-  group('releaseYear', () {
-    test('comes from a date or a bare year in free text', () {
-      expect(releaseYear('1998-09-12'), 1998);
-      expect(releaseYear('Fall 1998'), 1998);
-      expect(releaseYear('soon'), isNull);
-      expect(releaseYear(null), isNull);
-    });
-  });
 }

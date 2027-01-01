@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
@@ -18,11 +19,14 @@ import 'ui/ui_button.dart';
 import 'ui/ui_check_row.dart';
 import 'ui/ui_dialog.dart';
 
-String _nameOf(SpaceItem item) => isSwitchFile(p.basename(item.path))
-    ? switchDisplayTitle(p.basename(item.path))
-    : p.basenameWithoutExtension(item.path);
+String _nameOf(SpaceItem item) => gameFileName(item.path);
 
-String _format(SpaceAction action) =>
+/// The game in the file at [path], as its name tells it.
+String gameFileName(String path) => isSwitchFile(p.basename(path))
+    ? switchDisplayTitle(p.basename(path))
+    : p.basenameWithoutExtension(path);
+
+String formatOf(SpaceAction action) =>
     action == SpaceAction.toChd ? StorageStrings.chd : StorageStrings.rvz;
 
 String leftOutReason(LeftOut why) => switch (why) {
@@ -35,10 +39,11 @@ String leftOutReason(LeftOut why) => switch (why) {
       LeftOut.holdsMore => StorageStrings.holdsMore,
       LeftOut.cartridgeUpdate => StorageStrings.cartridgeUpdate,
       LeftOut.whichIsNew => StorageStrings.whichIsNew,
+      LeftOut.idUnknown => StorageStrings.idUnknown,
     };
 
 /// What the combined file of [item] will hold.
-String _holds(SpaceItem item) {
+String combinedHolds(SpaceItem item) {
   final all = [
     for (final s in item.parts) s.content.part,
     for (final c in item.inside ?? const <SwitchContent>[]) c.part,
@@ -46,256 +51,160 @@ String _holds(SpaceItem item) {
   return StorageStrings.holds(
     update: all.contains(TitlePart.update),
     dlc: all.where((t) => t == TitlePart.dlc).length,
-    old: item.oldUpdates,
   );
 }
 
 TextStyle _small(UiTokens ui) =>
     ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
 
-/// Lets the user choose the games for one job. Null on cancel.
-/// [free] is the room on its drive, for [SpaceAction.combine]; null when
-/// unknown.
-Future<List<SpaceItem>?> showSpaceDialog(
-        BuildContext context, SpaceAdvice advice, String system,
-        {int? free}) =>
-    showDialog<List<SpaceItem>>(
-      context: context,
-      builder: (_) => _SpaceDialog(advice: advice, system: system, free: free),
-    );
-
-class _SpaceDialog extends StatefulWidget {
-  final SpaceAdvice advice;
-  final String system;
-  final int? free;
-  const _SpaceDialog(
-      {required this.advice, required this.system, this.free});
-
-  @override
-  State<_SpaceDialog> createState() => _SpaceDialogState();
-}
-
-class _SpaceDialogState extends State<_SpaceDialog> {
-  late final _chosen = _fitting();
-
-  bool get _combines => widget.advice.action == SpaceAction.combine;
-
-  /// The room for new files; null when it doesn't matter or isn't known.
-  int? get _room => switch (widget.free) {
-        final free? when _combines => free - spareRoom,
-        _ => null,
-      };
-
-  /// All of them, or as many as the drive has room for, smallest first: what
-  /// goes to the Recycle Bin still takes its space.
-  Set<SpaceItem> _fitting() {
-    var left = _room;
-    if (left == null) return {...widget.advice.items};
-    final out = <SpaceItem>{};
-    for (final item in widget.advice.items.reversed) {
-      if (item.needs > left!) break;
-      left -= item.needs;
-      out.add(item);
-    }
-    return out;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final muted = ui.body.copyWith(color: ui.muted);
-    final advice = widget.advice;
-    final action = advice.action;
-    final n = _chosen.length;
-    final room = _room;
-    final needs = _chosen.fold(0, (s, i) => s + i.needs);
-    final tooMuch = room != null && needs > room;
-    final possible = [
-      for (final i in advice.items)
-        if (room == null || i.needs <= room) i,
-    ];
-    final (title, intro, button) = switch (action) {
-      SpaceAction.trim => (
-          StorageStrings.trimTitle(widget.system),
-          StorageStrings.trimIntro,
-          StorageStrings.trimGames(n)
-        ),
-      SpaceAction.fixMark => (
-          StorageStrings.fixTitle(widget.system),
-          StorageStrings.fixIntro,
-          StorageStrings.fixGames(n)
-        ),
-      SpaceAction.combine => (
-          StorageStrings.oneFilePerGame,
-          StorageStrings.combineIntro,
-          StorageStrings.combineGames(n)
-        ),
-      _ => (
-          StorageStrings.convertTitle(widget.system, _format(action)),
-          action == SpaceAction.toChd
-              ? StorageStrings.usesChdman
-              : StorageStrings.usesDolphin,
-          StorageStrings.convertGames(n)
-        ),
-    };
-    return UiDialog(
-      title: title,
-      width: 520,
-      actions: [
-        UiButton(
-          label: LibraryStrings.cancelButton,
-          variant: UiButtonVariant.secondary,
-          onPressed: () => Navigator.pop(context),
-        ),
-        UiButton(
-          label: button,
-          onPressed: n == 0 || tooMuch
-              ? null
-              : () => Navigator.pop(
-                  context, advice.items.where(_chosen.contains).toList()),
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(intro, style: muted),
-          // Above the games, where a long list can't hide it.
-          if (action.converts)
-            for (final line in [
-              StorageStrings.convertBefore,
-              StorageStrings.convertAfter,
-              StorageStrings.checkEmulator(_format(action)),
-              StorageStrings.convertShortcuts,
-            ])
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(line, style: _small(ui)),
-              ),
-          if (_combines)
+/// Says what combining the game in [item] does, and asks. [free] is the room on
+/// its drive, or null when unknown.
+Future<bool> confirmCombine(
+    BuildContext context, SpaceItem item, int? free) async {
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      final ui = context.ui;
+      final tooMuch = free != null && item.needs > free - spareRoom;
+      return UiDialog(
+        title: StorageStrings.combineOne,
+        width: 520,
+        actions: [
+          UiButton(
+            label: LibraryStrings.cancelButton,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(context),
+          ),
+          UiButton(
+            label: StorageStrings.combine,
+            onPressed: tooMuch ? null : () => Navigator.pop(context, true),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(_nameOf(item),
+                style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+            Text(
+                [combinedHolds(item), formatBytes(item.needs)]
+                    .join(CommonStrings.listSep),
+                style: _small(ui)),
             for (final line in [
               StorageStrings.combineBefore,
-              if (advice.items.any((i) => p.extension(i.path).toLowerCase() == '.xci'))
+              if (p.extension(item.path).toLowerCase() == '.xci')
                 StorageStrings.flashCartridges,
             ])
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(line, style: _small(ui)),
+                child: Text(line, style: ui.body),
               ),
-          for (final MapEntry(key: why, value: count) in advice.leftOut.entries)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(StorageStrings.leftOut(count, leftOutReason(why)),
-                  style: _small(ui)),
-            ),
-          const SizedBox(height: 8),
-          if (advice.items.length > 1)
-            _check(
-              value: n > 0 && n == possible.length
-                  ? true
-                  : (n == 0 ? false : null),
-              title: StorageStrings.allGames,
-              size: _size(_combines
-                  ? needs
-                  : _chosen.fold(0, (s, i) => s + i.saving)),
-              strong: true,
-              onChanged: (on) => setState(() => on
-                  ? _chosen.addAll(possible)
-                  : _chosen.clear()),
-            ),
-          for (final item in advice.items)
-            _check(
-              value: _chosen.contains(item),
-              title: _nameOf(item),
-              subtitle: !_combines
-                  ? null
-                  : possible.contains(item)
-                      ? _holds(item)
-                      : StorageStrings.tooBig(
-                          _holds(item), formatBytes(item.needs)),
-              size: _size(_combines ? item.needs : item.saving),
-              onChanged: possible.contains(item)
-                  ? (on) => setState(
-                      () => on ? _chosen.add(item) : _chosen.remove(item))
-                  : null,
-            ),
-          if (room != null && (tooMuch || possible.length < advice.items.length))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                  StorageStrings.notEnoughRoom(
-                      formatBytes(needs), formatBytes(math.max(0, widget.free!))),
-                  style: tooMuch
-                      ? ui.body.copyWith(
-                          fontSize: 13, height: 18 / 13, color: ui.warning)
-                      : _small(ui)),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// Nothing to say for the mark fix, which frees no space.
-  String? _size(int saving) => switch (widget.advice.action) {
-        SpaceAction.fixMark => null,
-        SpaceAction.trim || SpaceAction.combine => formatBytes(saving),
-        _ => StorageStrings.about(formatBytes(saving)),
-      };
-
-  Widget _check({
-    required bool? value,
-    required String title,
-    required String? size,
-    required ValueChanged<bool>? onChanged,
-    String? subtitle,
-    bool strong = false,
-  }) {
-    final ui = context.ui;
-    final bold = ui.body.copyWith(fontWeight: FontWeight.w600);
-    return MergeSemantics(
-        child: Row(
-      children: [
-        Expanded(
-          child: UiCheckRow(
-            value: value,
-            title: title,
-            subtitle: subtitle,
-            titleStyle: strong ? bold : null,
-            onChanged: onChanged,
-          ),
+            if (tooMuch)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                    StorageStrings.notEnoughRoom(formatBytes(item.needs),
+                        formatBytes(math.max(0, free))),
+                    style: ui.body.copyWith(color: ui.warning)),
+              ),
+          ],
         ),
-        if (size != null) ...[const SizedBox(width: 12), Text(size, style: bold)],
-      ],
-    ));
-  }
+      );
+    },
+  );
+  return sure ?? false;
 }
 
-/// The heading of a run: what it is doing, or how it went.
-String spaceRunTitle(SpaceWorker worker) {
-  final action = worker.advice?.action;
-  if (action == null) return '';
-  if (worker.running) {
-    final game = worker.results.length + 1, all = worker.items.length;
-    return switch (action) {
-      SpaceAction.trim => StorageStrings.trimming(game, all),
-      SpaceAction.fixMark => StorageStrings.fixing(game, all),
-      SpaceAction.combine => StorageStrings.combining(game, all),
+/// Asks how the files of a combined game should be named when it is split: true
+/// for tidy names, null on cancel.
+Future<bool?> askSplitNames(BuildContext context) {
+  var tidy = false;
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => UiDialog(
+        title: StorageStrings.splitOne,
+        width: 520,
+        actions: [
+          UiButton(
+            label: LibraryStrings.cancelButton,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(context),
+          ),
+          UiButton(
+            label: StorageStrings.split,
+            onPressed: () => Navigator.pop(context, tidy),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(StorageStrings.undoSplit, style: context.ui.body),
+            const SizedBox(height: 10),
+            UiCheckRow(
+              value: tidy,
+              title: StorageStrings.tidyNames,
+              subtitle: StorageStrings.tidyNamesHelp,
+              onChanged: (on) => setState(() => tidy = on),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// What [action] is called while it runs.
+String spaceDoing(SpaceAction action) => switch (action) {
+      SpaceAction.trim => StorageStrings.trimming,
+      SpaceAction.fixMark => StorageStrings.fixing,
+      SpaceAction.combine => StorageStrings.combining,
+      SpaceAction.oldUpdates => StorageStrings.deletingUpdates,
       SpaceAction.split => StorageStrings.splitting,
-      _ => StorageStrings.converting(game, all),
+      SpaceAction.undo => StorageStrings.undoing,
+      SpaceAction.toRvz || SpaceAction.toChd => StorageStrings.converting,
     };
+
+/// What [action] is called before it has started.
+String _job(SpaceAction action) => switch (action) {
+      SpaceAction.trim => StorageStrings.trim,
+      SpaceAction.fixMark => StorageStrings.fix,
+      SpaceAction.combine => StorageStrings.combine,
+      SpaceAction.oldUpdates => StorageStrings.oldUpdatesTool,
+      SpaceAction.split => StorageStrings.split,
+      SpaceAction.undo => StorageStrings.undo,
+      SpaceAction.toRvz ||
+      SpaceAction.toChd =>
+        StorageStrings.convertHeading(formatOf(action)),
+    };
+
+String _finished(SpaceAction action, int ok) => switch (action) {
+      SpaceAction.trim => StorageStrings.trimmed(ok),
+      SpaceAction.fixMark => StorageStrings.fixed(ok),
+      SpaceAction.combine => StorageStrings.combined(ok),
+      SpaceAction.oldUpdates => StorageStrings.updatesDeleted(ok),
+      SpaceAction.split => switch (ok) {
+          0 => StorageStrings.nothingChanged,
+          1 => StorageStrings.splitDone,
+          _ => StorageStrings.wereSplit(ok),
+        },
+      SpaceAction.undo => StorageStrings.undoDone(ok),
+      _ => StorageStrings.converted(ok),
+    };
+
+/// The heading of a run: how far it is, or how it went. One count for all of
+/// it, as its games can have different actions.
+String spaceRunTitle(SpaceWorker worker) {
+  final last = worker.advice?.action;
+  if (last == null) return '';
+  if (worker.running) {
+    return StorageStrings.actionOf(worker.position, worker.total);
   }
   final ok = worker.results.where((r) => r.ok).length;
-  if (ok == 0 && worker.results.length < worker.items.length) {
-    return StorageStrings.stopped;
-  }
-  return switch (action) {
-    SpaceAction.trim => StorageStrings.trimmed(ok),
-    SpaceAction.fixMark => StorageStrings.fixed(ok),
-    SpaceAction.combine => StorageStrings.combined(ok),
-    SpaceAction.split => ok == 0
-        ? StorageStrings.nothingChanged
-        : StorageStrings.splitDone,
-    _ => StorageStrings.converted(ok),
-  };
+  if (ok == 0 && worker.left > 0) return StorageStrings.stopped;
+  final actions = {for (final r in worker.results) r.action};
+  return actions.length > 1
+      ? StorageStrings.actionsDone(ok)
+      : _finished(actions.firstOrNull ?? last, ok);
 }
 
 /// How a finished run went in one line, also naming what failed.
@@ -314,40 +223,77 @@ bool mustWait(BuildContext context) {
   return true;
 }
 
+/// Whether a library update is running, and says so. For jobs on the files,
+/// which wait for each other in [worker]'s queue but can't run beside that.
+bool updateRunning(BuildContext context, SpaceWorker worker) {
+  // While the worker runs, the progress shown is its own.
+  if (worker.running || !ScanProgress.instance.running) return false;
+  ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text(StorageStrings.waitForUpdate)));
+  return true;
+}
+
 /// How it went for one game.
 String spaceResultLine(SpaceResult r) => r.ok
-    ? (r.made.isEmpty ? StorageStrings.combined(1) : StorageStrings.splitDone)
+    ? _finished(r.action, 1)
     : StorageStrings.nothingChanged;
 
-/// Does [advice] for [chosen] without getting in the way: the side menu, or the
-/// bar at the bottom of a phone, shows how far it is on every page. A message
-/// says when it is through.
+/// Does [advice] for [chosen], after what is in the queue, without getting in
+/// the way: the side menu, or the bar at the bottom of a phone, shows how far
+/// it is on every page. A message says when the whole queue is through.
 Future<void> runSpaceJob(BuildContext context, SpaceWorker worker,
-    SpaceAdvice advice, List<SpaceItem> chosen) async {
-  if (worker.running) return;
+        SpaceAdvice advice, List<SpaceItem> chosen) =>
+    runSpaceJobs(context, worker, [(advice, chosen)]);
+
+/// [runSpaceJob] for the games of more than one system.
+Future<void> runSpaceJobs(BuildContext context, SpaceWorker worker,
+    List<(SpaceAdvice, List<SpaceItem>)> jobs) async {
   // The page that started it can be gone by the end.
   final messenger = ScaffoldMessenger.of(context);
+  if (worker.running) {
+    // Whoever started the run tells how it goes.
+    final before = worker.total;
+    for (final (advice, chosen) in jobs) {
+      unawaited(worker.start(advice, chosen));
+    }
+    final added = worker.total - before;
+    messenger.showSnackBar(SnackBar(
+        content: Text(added == 0
+            ? StorageStrings.inQueueAlready
+            : StorageStrings.addedToQueue(added))));
+    return;
+  }
   final navigator = Navigator.of(context, rootNavigator: true);
   final bar = ScanProgress.instance;
   void tell() {
-    if (!worker.running || worker.results.length == worker.items.length) return;
+    final task = worker.current;
+    if (!worker.running || task == null) return;
     final done = worker.progress;
+    final more = worker.waiting.isNotEmpty;
+    // Another job can be added after a stop.
+    bar.cancelling = worker.stopping && !more;
     bar.publish(
       running: true,
       value: done,
       title: spaceRunTitle(worker),
+      short: CommonStrings.fraction(worker.position, worker.total),
       label: StorageStrings.runningNow(
-        _nameOf(worker.items[worker.results.length]),
-        percent: done == null ? null : (done * 100).round(),
+        StorageStrings.doingTo(spaceDoing(task.action), _nameOf(task.item)),
+        percent: _percent(done),
         checking: worker.checking,
       ),
+      stopLabel: more ? ShellStrings.stopAll : ShellStrings.stop,
       onCancel: worker.stop,
+      onOpen: () {
+        if (navigator.mounted) showSpaceQueue(navigator.context, worker);
+      },
     );
   }
 
   worker.addListener(tell);
   try {
-    await worker.start(advice, chosen);
+    await Future.wait(
+        [for (final (advice, chosen) in jobs) worker.start(advice, chosen)]);
   } finally {
     worker.removeListener(tell);
     bar.stop();
@@ -368,6 +314,193 @@ Future<void> runSpaceJob(BuildContext context, SpaceWorker worker,
   ));
 }
 
+int? _percent(double? done) => done == null ? null : (done * 100).round();
+
+/// What [worker] is doing and what waits, to take things out or to stop.
+Future<void> showSpaceQueue(BuildContext context, SpaceWorker worker) async {
+  final bar = ScanProgress.instance;
+  if (!worker.running || bar.listOpen) return;
+  bar.listOpen = true;
+  try {
+    await showDialog<void>(context: context, builder: (_) => _Queue(worker));
+  } finally {
+    bar.listOpen = false;
+  }
+}
+
+class _Queue extends StatefulWidget {
+  final SpaceWorker worker;
+  const _Queue(this.worker);
+
+  @override
+  State<_Queue> createState() => _QueueState();
+}
+
+class _QueueState extends State<_Queue> {
+  static const _few = 5;
+  final _open = <SpaceJob>{};
+
+  SpaceWorker get _worker => widget.worker;
+
+  (int, int, bool) _look() =>
+      (_worker.position, _worker.total, _worker.stopping);
+  late (int, int, bool) _seen;
+
+  @override
+  void initState() {
+    super.initState();
+    _seen = _look();
+    _worker.addListener(_onWorker);
+  }
+
+  @override
+  void dispose() {
+    _worker.removeListener(_onWorker);
+    super.dispose();
+  }
+
+  void _onWorker() {
+    if (!_worker.running) {
+      // Nothing left to show. Not when it is closing already.
+      if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
+      return;
+    }
+    // The percentage has a listener of its own: the list can be long.
+    final now = _look();
+    if (now != _seen) setState(() => _seen = now);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final current = _worker.current;
+    final jobs = <SpaceJob, List<SpaceTask>>{};
+    for (final t in _worker.waiting) {
+      jobs.putIfAbsent(t.job, () => []).add(t);
+    }
+    final more = _worker.waiting.isNotEmpty;
+    return UiDialog(
+      title: StorageStrings.actionOf(_worker.position, _worker.total),
+      width: 520,
+      actions: [
+        UiButton(
+          label: more ? ShellStrings.stopAll : ShellStrings.stop,
+          variant: UiButtonVariant.secondary,
+          onPressed: _worker.stopping && !more ? null : _worker.stop,
+        ),
+        UiButton(
+          label: CommonStrings.close,
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (current != null)
+            _heading(
+              title: _nameOf(current.item),
+              detail: ListenableBuilder(
+                listenable: _worker,
+                builder: (_, _) => Text(
+                  StorageStrings.runningNow(
+                    spaceDoing(current.action),
+                    percent: _percent(_worker.progress),
+                    checking: _worker.checking,
+                  ),
+                  style: _small(ui),
+                ),
+              ),
+              // With no other job it would do the same as the one below.
+              button: jobs.keys.any((j) => j != current.job)
+                  ? StorageStrings.stopJob
+                  : null,
+              onPressed: _worker.stopping ? null : _worker.stopJob,
+            ),
+          for (final MapEntry(key: job, value: tasks) in jobs.entries) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: ui.hairline),
+            const SizedBox(height: 12),
+            _heading(
+              title: StorageStrings.waitingJob(
+                  _job(job.advice.action), tasks.length),
+              button: tasks.length > 1 ? StorageStrings.removeAll : null,
+              onPressed: () => _worker.remove(tasks),
+            ),
+            for (final t in _open.contains(job) ? tasks : tasks.take(_few))
+              _row(t),
+            if (tasks.length > _few && !_open.contains(job))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 20, top: 8),
+                  child: UiButton(
+                    label: StorageStrings.showMore(tasks.length - _few),
+                    variant: UiButtonVariant.secondary,
+                    onPressed: () => setState(() => _open.add(job)),
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _heading({
+    required String title,
+    Widget? detail,
+    required String? button,
+    required VoidCallback? onPressed,
+  }) =>
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title,
+                    style: context.ui.body
+                        .copyWith(fontWeight: FontWeight.w600)),
+                ?detail,
+              ],
+            ),
+          ),
+          if (button != null) ...[
+            const SizedBox(width: 12),
+            UiButton(
+              label: button,
+              variant: UiButtonVariant.secondary,
+              onPressed: onPressed,
+            ),
+          ],
+        ],
+      );
+
+  Widget _row(SpaceTask task) {
+    final name = _nameOf(task.item);
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+          const SizedBox(width: 12),
+          Tooltip(
+            message: StorageStrings.removeFromQueue(name),
+            child: UiButton(
+              icon: Icons.close,
+              padding: 9,
+              variant: UiButtonVariant.secondary,
+              onPressed: () => _worker.remove([task]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// How [worker]'s finished run went.
 Future<void> showSpaceResult(BuildContext context, SpaceWorker worker) async {
   // Another one has started, or this was seen already.
@@ -384,16 +517,19 @@ class _Result extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final action = worker.advice!.action;
     final muted = ui.body.copyWith(color: ui.muted);
-    final ok = worker.results.where((r) => r.ok).length;
-    final size = formatBytes(worker.freed);
+    final done = <SpaceAction, List<SpaceResult>>{};
+    for (final r in worker.results.where((r) => r.ok)) {
+      done.putIfAbsent(r.action, () => []).add(r);
+    }
+    final mixed = {for (final r in worker.results) r.action}.length > 1;
     final notes = worker.results.where((r) => r.outcome != SpaceOutcome.done);
-    final left = worker.items.length - worker.results.length;
-    final combined = action == SpaceAction.combine && ok > 0;
-    final split = action == SpaceAction.split && ok > 0;
-    final recycled =
-        action.converts && worker.freed > 0 || combined || split;
+    final left = worker.left;
+    final combined = done.containsKey(SpaceAction.combine);
+    final recycled = combined ||
+        done.containsKey(SpaceAction.oldUpdates) && !Platform.isAndroid ||
+        done.containsKey(SpaceAction.split) ||
+        done.entries.any((e) => e.key.converts && _freed(e.value) > 0);
     return UiDialog(
       title: spaceRunTitle(worker),
       width: 520,
@@ -418,25 +554,21 @@ class _Result extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (combined)
-            Text(StorageStrings.combinedBin, style: muted)
-          else if (split)
-            Text(StorageStrings.splitInto(worker.results.single.made.length),
-                style: muted)
-          else if (recycled)
-            Text(StorageStrings.smallerEmptyBin(size), style: muted)
-          else if (action == SpaceAction.trim && worker.freed > 0)
-            Text(StorageStrings.freed(size), style: muted)
-          else if (action == SpaceAction.fixMark && ok > 0)
-            Text(StorageStrings.fixedNext(ok), style: muted)
-          else
+          if (done.isEmpty)
             Text(
-                action == SpaceAction.fixMark ||
-                        action == SpaceAction.combine ||
-                        action == SpaceAction.split
-                    ? StorageStrings.nothingChanged
-                    : StorageStrings.nothingFreed,
+                !mixed && _frees(worker.advice!.action)
+                    ? StorageStrings.nothingFreed
+                    : StorageStrings.nothingChanged,
                 style: muted),
+          for (final (i, MapEntry(key: action, value: results))
+              in done.entries.indexed) ...[
+            if (mixed) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Text(_finished(action, results.length),
+                  style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+            ],
+            Text(_after(action, results), style: muted),
+          ],
           if (left > 0) ...[
             const SizedBox(height: 4),
             Text(StorageStrings.stoppedBefore(left), style: muted),
@@ -449,13 +581,43 @@ class _Result extends StatelessWidget {
                 ui,
                 !r.ok
                     ? StorageStrings.wasNotChanged(_nameOf(r.item))
-                    : combined
+                    : r.action == SpaceAction.combine
                         ? StorageStrings.wasCombined(_nameOf(r.item))
+                        : r.action == SpaceAction.undo
+                        ? StorageStrings.wasUndone(_nameOf(r.item))
                         : StorageStrings.wasConverted(_nameOf(r.item)),
-                _reason(r, action)),
+                _reason(r, r.action)),
         ],
       ),
     );
+  }
+
+  static bool _frees(SpaceAction action) =>
+      action.converts ||
+      action == SpaceAction.trim ||
+      action == SpaceAction.oldUpdates;
+
+  static int _freed(List<SpaceResult> results) =>
+      results.fold(0, (s, r) => s + r.freed);
+
+  /// What came of [results], which all went well, and what to do next.
+  String _after(SpaceAction action, List<SpaceResult> results) {
+    final freed = _freed(results);
+    return switch (action) {
+      SpaceAction.combine => StorageStrings.combinedBin,
+      SpaceAction.split => StorageStrings.splitInto(
+          results.fold(0, (s, r) => s + r.made.length), results.length),
+      SpaceAction.undo => StorageStrings.undoneText,
+      SpaceAction.fixMark => StorageStrings.fixedNext(results.length),
+      _ when freed == 0 => StorageStrings.nothingFreed,
+      SpaceAction.trim => StorageStrings.freed(formatBytes(freed)),
+      SpaceAction.oldUpdates => Platform.isAndroid
+          ? StorageStrings.freed(formatBytes(freed))
+          : StorageStrings.smallerEmptyBin(formatBytes(freed)),
+      SpaceAction.toRvz ||
+      SpaceAction.toChd =>
+        StorageStrings.smallerEmptyBin(formatBytes(freed)),
+    };
   }
 
   Widget _note(UiTokens ui, String title, String text) => Container(
@@ -477,6 +639,8 @@ class _Result extends StatelessWidget {
         SpaceOutcome.done => '',
         SpaceOutcome.originalKept => action == SpaceAction.combine
             ? StorageStrings.whyOldKept
+            : action == SpaceAction.undo
+            ? StorageStrings.whySmallKept
             : StorageStrings.whyOriginalKept,
         SpaceOutcome.cannotCheck => StorageStrings.whyCannotCheck,
         SpaceOutcome.mismatch => action == SpaceAction.combine ||
@@ -484,6 +648,8 @@ class _Result extends StatelessWidget {
             ? StorageStrings.whyCombineMismatch
             : StorageStrings.whyMismatch,
         SpaceOutcome.noRoom => StorageStrings.whyNoRoom,
+        SpaceOutcome.notInBin => StorageStrings.whyNotInBin,
+        SpaceOutcome.changed => StorageStrings.whyChangedWaiting,
         SpaceOutcome.nothingToDo => action == SpaceAction.trim
             ? StorageStrings.whyNotEmpty
             : StorageStrings.whyChanged,

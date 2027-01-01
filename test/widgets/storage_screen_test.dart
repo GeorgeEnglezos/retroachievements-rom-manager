@@ -37,7 +37,8 @@ void main() {
   }
 
   // Two disc systems on disk: psx (1 KB) and ps2 (4 KB) of raw .iso images.
-  Future<void> pumpSeeded(WidgetTester tester, double width) async {
+  Future<void> pumpSeeded(WidgetTester tester, double width,
+      {List<String> more = const []}) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -56,6 +57,11 @@ void main() {
       final dir = Directory(p.join(root.path, name))..createSync();
       final file = File(p.join(dir.path, 'Game.iso'))
         ..writeAsBytesSync(List.filled(bytes, 0));
+      if (name == 'ps2') {
+        for (final extra in more) {
+          File(p.join(dir.path, extra)).writeAsBytesSync(List.filled(bytes, 0));
+        }
+      }
       File(p.join(systems.path, '$name.json')).writeAsStringSync(jsonEncode(
         SystemData(
           systemId: name,
@@ -119,6 +125,7 @@ void main() {
     });
     await tester.pump();
     expect(find.text('Game.iso'), findsOneWidget);
+    expect(find.text('1 file'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (w) => w is Image && '${w.image}'.contains('picked.png') ||
@@ -130,6 +137,21 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the discs of one game are one row that opens', (tester) async {
+    await pumpSeeded(tester, 1440, more: ['Saga (Disc 1).iso', 'Saga (Disc 2).iso']);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('PlayStation 2').first);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(find.text('2 files'), findsOneWidget);
+    await tester.tap(find.text('2 files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saga (Disc 2).iso'), findsOneWidget);
+    expect(find.text('Game.iso'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('desktop: the page header sits over the empty message', (
@@ -146,7 +168,7 @@ void main() {
   });
 
   group('phone', () {
-    testWidgets('full names, counts and the saving in one line', (
+    testWidgets('full names and the number of systems', (
       tester,
     ) async {
       await pumpSeeded(tester, 360);
@@ -155,19 +177,21 @@ void main() {
       expect(find.widgetWithText(PhoneHeader, 'Storage'), findsOneWidget);
       expect(find.text('2 systems, largest first'), findsOneWidget);
       expect(find.text('PlayStation 2'), findsOneWidget);
-      expect(find.text('ps2, 1 game'), findsOneWidget);
-      expect(find.textContaining('Free up '), findsOneWidget);
-      expect(find.text('2 games in 2 systems'), findsOneWidget);
     });
 
-    testWidgets('the saving opens the whole panel', (tester) async {
+    testWidgets('a tool is a page of its own, and Back leaves it', (tester) async {
       await pumpSeeded(tester, 360);
 
-      await tester.tap(find.textContaining('Free up '));
+      await tester.tap(find.text('ROM tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Convert to CHD'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Free up space'), findsOneWidget);
-      expect(find.text('1 game to CHD, about 1.6\u00A0KB'), findsOneWidget);
+      expect(find.widgetWithText(PhoneHeader, 'Convert to CHD'), findsOneWidget);
+      expect(find.text('PlayStation 2, ISO'), findsOneWidget);
+      expect(shellTabBack[kStorageDest]!(), isTrue);
+      await tester.pump();
+      expect(find.widgetWithText(PhoneHeader, 'Storage'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -191,6 +215,22 @@ void main() {
       expect(find.widgetWithText(PhoneHeader, 'Storage'), findsOneWidget);
     });
   });
+
+  for (final width in [360.0, 1440.0]) {
+    testWidgets('an empty History says what it will hold at $width wide', (
+      tester,
+    ) async {
+      await pumpSeeded(tester, width);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('History'));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      });
+      await tester.pump();
+      expect(find.textContaining('Nothing here yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('phone: no page header', (tester) async {
     await pump(tester);
