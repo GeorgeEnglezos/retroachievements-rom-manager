@@ -106,8 +106,8 @@ abstract final class ShellStrings {
 
 /// Setup wizard, restore backup, pick library folder.
 abstract final class WizardStrings {
-  // -- Wizard frame
   static const setupTitle = 'Set up RARM';
+  // -- Wizard frame
   static const skipSetup = 'Skip setup';
   static const backButton = 'Back';
   static const continueButton = 'Continue';
@@ -604,9 +604,7 @@ abstract final class ArtworkStrings {
   static const allCovered = 'No artwork or details are missing';
   static const stillMissing = 'Still missing';
   static const stillMissingHelp =
-      'How many games have none yet. Counted again after every import and '
-      'download.';
-  static String missing(String kind, int n) => '$kind: ${games(n)}';
+      'How many games have none yet';
   static String downloadFrom(String site) => 'Download from $site';
   static const downloadFromHelp =
       'Choose what to download from this site, and for which games';
@@ -659,11 +657,10 @@ abstract final class ArtworkStrings {
   static String stopped(int left) => 'Stopped with ${games(left)} to go.';
 
   /// "1 game", "1,007 games".
-  static String _count(int n, String noun, [String? plural]) {
-    final digits = '$n'.replaceAllMapped(
-        RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
-    return '$digits ${n == 1 ? noun : plural ?? '${noun}s'}';
-  }
+  static String number(int n) => '$n'.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
+  static String _count(int n, String noun, [String? plural]) =>
+      '${number(n)} ${n == 1 ? noun : plural ?? '${noun}s'}';
 }
 
 /// Picking one game's cover by hand.
@@ -867,7 +864,7 @@ abstract final class FolderStrings {
   // -- ROM tiles and rows
   static const nkitUnsupported = 'NKit format not supported';
   static const compressedDiscNeedsDolphin =
-      'Compressed disc. Add Dolphin in Settings, under Emulators, so RARM '
+      'Compressed disc. Add Dolphin in Settings, under Systems, so RARM '
       'can look it up';
   static String progressPercent(double frac) => '${(frac * 100).round()}%';
 
@@ -1210,7 +1207,7 @@ abstract final class StorageStrings {
   static const rvzNeedsTool = "RVZ needs Dolphin's converter";
   static const rvzToolHelp =
       "RARM didn't find DolphinTool, which comes with Dolphin. Add Dolphin "
-      'under Emulators in Settings, or update it if it is there already.';
+      'under Systems in Settings, or update it if it is there already.';
 
   // -- ROM tools: choosing the games
   static const trimIntro =
@@ -1742,7 +1739,28 @@ abstract final class SettingsStrings {
       'rarm-backup-${day.toIso8601String().split('T').first}.zip';
   // -- Screen
   static const title = 'Settings';
-  static const generalTab = 'General';
+  static const libraryPage = 'Library';
+  static const artworkPage = 'Artwork';
+  static const modesPage = 'Modes';
+  static const lookPage = 'Look';
+  static const accountsAbout = 'RetroAchievements, ScreenScraper';
+  static const accountsIntro =
+      'RetroAchievements has the achievements, ScreenScraper has artwork.';
+  static const libraryAbout = 'Folders and what a scan skips';
+  static const libraryIntro =
+      'Where your games are, and what to leave out of a scan.';
+  static const artworkAbout = 'Get pictures, pick which one shows';
+  static const artworkIntro =
+      'Get the pictures, then pick which one shows first.';
+  static const modesAbout = 'What Cleaning and Kiosk show';
+  static const lookAbout = 'Theme and size';
+  static const lookIntro = 'Changes the whole app right away.';
+  static const systemsAbout = 'Which emulator starts each system';
+  static const systemsIntro =
+      'Add your emulators, then pick one for each system.';
+  static const dataAbout = 'Back up, restore, delete';
+  static const dataIntro =
+      'Keep a copy of everything RARM saved, or start over.';
   static const systems = 'Systems';
   static const changesSave = 'Changes save as you go';
 
@@ -1784,9 +1802,8 @@ abstract final class SettingsStrings {
       'One full path per line. RARM hides and skips these files but does not '
       'delete them.';
 
-  // -- Display
-  static const displayTitle = 'Display';
-  static const displayHelp =
+  // -- Look
+  static const fullSystemNamesHelp =
       'Show the full system name, like "Super Nintendo", or the name of its '
       'folder, like "snes".';
   static const fullSystemNamesSwitch = 'Show full system names';
@@ -1795,10 +1812,6 @@ abstract final class SettingsStrings {
       'Show folders of the same console as one card in Library.';
   static const uiScaleTitle = 'UI scale';
   static const uiScaleHelp = 'Makes everything in the app larger or smaller.';
-  static const uiScaleHelpPhone = 'Makes everything larger or smaller';
-
-  // -- Mode
-  static const modeTitle = 'Mode';
 
   // -- Clicking a game
   static const romTapTitle = 'Clicking a game';
@@ -1806,7 +1819,7 @@ abstract final class SettingsStrings {
       'What a click on a game does. Right-click a game for the other one. '
       'Ctrl or Shift and a click still select several.';
   static const romTapTitlePhone = 'Tapping a game';
-  static const romTapDetail = 'Open details';
+  static const romTapDetail = 'Details';
   static const romTapPlay = 'Play';
 
   // -- Game pictures
@@ -1845,7 +1858,11 @@ abstract final class SettingsStrings {
   static const achievementCountHelp =
       'The ACH badge, earned/total and the progress bar.';
   static const hotBadgeSwitch = 'Hot badge';
+  static const hotBadgeHelp =
+      'Marks the games most people play on RetroAchievements.';
   static const noAchievementsBadgeSwitch = 'No-achievements badge';
+  static const noAchievementsBadgeHelp =
+      'Marks games that have no achievements yet.';
   static const fileTagsSwitch = 'File name tags';
   static const fileTagsHelp =
       'Tags such as region, HACK or ENG, read from the file name.';
@@ -1854,35 +1871,35 @@ abstract final class SettingsStrings {
       'The folder name on each system, and the size of systems, lists and '
       'games.';
   static const layoutLabel = 'Layout';
-  static const layoutFollow = 'Both enabled';
-  static const layoutFollowPhone = 'Both';
+  static const layoutHelp =
+      'Keep games as a list or a grid. Both lets you switch in the toolbar.';
+  static const layoutFollow = 'Both';
   static const layoutList = 'List';
   static const layoutGrid = 'Grid';
 
   // -- Theme
   static const themeTitle = 'Theme';
-  static const themeHelp = 'The colors of the app.';
   static String themeNote(int count, String fallback) =>
       '$count themes. $fallback is the default.';
   static String themeCount(int count) => '$count themes';
 
   // -- Data
-  static const dataTitle = 'Data';
-  static const dataHelp =
-      'Back up or restore everything the app has saved. Delete it to '
-      'start over from a fresh scan.';
+  static const dataTitle = 'Backup and data';
   static const backupTooltip =
       'Saves your scan results, imported details, artwork, playlists and '
       'settings in one zip file. ROM files, your API key and your '
       'ScreenScraper sign-in are not in it.';
-  static const backupButton = 'Create data backup';
+  static const backupTitle = 'Back up';
+  static const backupButton = 'Create backup';
   static const restoreTooltip =
       'Replaces what RARM has now with what is in a backup zip. Your API key '
       'and ScreenScraper sign-in stay. Restart the app afterwards.';
-  static const restoreButton = 'Restore data backup';
+  static const restoreTitle = 'Restore';
+  static const restoreButton = 'Restore backup';
   static const deleteDataTooltip =
       'You choose what goes: scan results, playlists, imported details or '
       'saved artwork. Your ROM files, settings and sign-ins stay.';
+  static const deleteDataTitle = 'Delete';
   static const deleteDataButton = 'Delete data';
   static const backupDialogTitle = 'Back up library';
   static const backupStarted =
@@ -1897,15 +1914,11 @@ abstract final class SettingsStrings {
       'Couldn\'t delete everything. See the log for details.';
 
   // -- Setup
-  static const setupTitle = 'Wizard';
-  static const setupHelp =
-      'Goes through the first setup again: account, library folders, mode '
-      'and theme.';
-  static const setupWizardButton = 'Setup wizard';
+  static const setupAbout = 'Account, folders, mode and theme';
+  static const setupWizardButton = 'Run setup again';
 
   // -- About
-  static const aboutTitle = 'About';
-  static const versionLabel = 'Version';
+  static String versionLine(String version) => 'Version $version';
   static String version(String version, String build) => 'v$version+$build';
 
   // -- Emulators
@@ -2054,13 +2067,11 @@ abstract final class SettingsStrings {
 /// Theme picker, mode toggle and UI scale.
 abstract final class AppearanceStrings {
   // -- Mode toggle
+  static const modeInUse = 'Mode in use';
+  static const modeInUseHelp = 'Both modes keep their choices when you switch.';
   static const modeHelp =
-      'Each mode keeps its own choices, and the ones below belong to the mode '
-      'you picked. Kiosk starts with cleanup tools off, so you can hand the '
-      'app to someone else.';
-  static const modeHelpPhone =
-      'Each mode keeps its own choices below. Kiosk starts with cleanup tools '
-      'off.';
+      'Each mode keeps its own choices. Kiosk starts with the cleanup tools '
+      'off, so you can hand the app to someone else.';
   static const modeCleaning = 'Cleaning';
   static const modeKiosk = 'Kiosk';
 }

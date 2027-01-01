@@ -2,8 +2,10 @@ import 'dart:async';
 
 import '../widgets/artwork_import_section.dart';
 import '../widgets/save_file_as.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+
 import '../theme/ui_tokens.dart';
 import '../services/app_mode.dart';
 import '../services/app_theme.dart';
@@ -16,12 +18,15 @@ import '../services/library_folders.dart';
 import '../strings.dart';
 import '../widgets/clear_data_dialog.dart';
 import '../widgets/app_mode_toggle.dart';
+import '../widgets/app_shell.dart' show kSettingsDest, shellTabBack;
 import '../widgets/page_header.dart';
 import '../widgets/phone_header.dart';
 import '../widgets/library_folder_list.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/ra_account.dart';
 import '../widgets/screenscraper_account.dart';
+import '../widgets/settings_pages.dart';
+import '../widgets/page_menu.dart';
 import '../widgets/theme_picker.dart';
 import '../services/scan_settings.dart';
 import '../services/rom_tap.dart';
@@ -52,13 +57,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   String _version = '';
 
-  /// 0 is General, 1 is Systems.
-  int _tab = 0;
+  /// The pages opened so far. They stay mounted, so a running import, its
+  /// result and the scroll are still there on the way back.
+  final _opened = <SettingsPage>{};
 
   @override
   void initState() {
     super.initState();
     libraryFoldersListenable.addListener(_load);
+    shellTabBack[kSettingsDest] = _back;
     _load();
     _loadVersion();
   }
@@ -82,10 +89,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     libraryFoldersListenable.removeListener(_load);
+    if (shellTabBack[kSettingsDest] == _back) {
+      shellTabBack.remove(kSettingsDest);
+    }
     _extensionsCtrl.dispose();
     _ignoredCtrl.dispose();
     _excludedCtrl.dispose();
     super.dispose();
+  }
+
+  // Android's Back: from a page to the list.
+  bool _back() {
+    if (!_phone || settingsPageListenable.value == null) return false;
+    settingsPageListenable.value = null;
+    return true;
   }
 
   Future<void> _load() async {
@@ -136,9 +153,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _resetExtensions() {
@@ -151,7 +167,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool get _phone => !context.hasSideMenuLayout;
 
   Widget _accountSection() => const _Section(
-    title: SettingsStrings.accountsTitle,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [RaAccount(), ScreenScraperAccount()],
@@ -295,234 +310,235 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _displaySection() {
-    return _Section(
-      title: SettingsStrings.displayTitle,
-      child: Column(
-        children: [
-          _SettingRow(
-            title: SettingsStrings.uiScaleTitle,
-            first: true,
-            subtitle: _phone
-                ? SettingsStrings.uiScaleHelpPhone
-                : SettingsStrings.uiScaleHelp,
-            trailing: const UiScaleControl(),
+  Widget _scaleSection() => const _Rows([
+    _SettingRow(
+      title: SettingsStrings.uiScaleTitle,
+      note: SettingsStrings.uiScaleHelp,
+      trailing: UiScaleControl(),
+    ),
+  ]);
+
+  // Both modes side by side where they fit, else the choices of the mode in use.
+  Widget _modes() => ListenableBuilder(
+    listenable: Listenable.merge([
+      appModeListenable,
+      playViewListenable,
+      cleaningViewListenable,
+    ]),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, c) {
+        final modes = c.maxWidth >= 620
+            ? AppMode.values
+            : [appModeListenable.value];
+        return _stack([
+          _Rows([
+            _SettingRow(
+              title: AppearanceStrings.modeInUse,
+              note: AppearanceStrings.modeInUseHelp,
+              trailing: const AppModeToggle(),
+            ),
+          ]),
+          for (final (title, rows) in _modeGroups)
+            _Rows([
+              _ModeRow(
+                title: title,
+                heading: true,
+                cells: [
+                  for (final m in modes)
+                    modes.length == 1
+                        ? const SizedBox.shrink()
+                        : Text(
+                            m == AppMode.cleaning
+                                ? AppearanceStrings.modeCleaning
+                                : AppearanceStrings.modeKiosk,
+                            style: context.ui.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                ],
+              ),
+              for (final r in rows)
+                _ModeRow(
+                  title: r.title,
+                  note: r.note,
+                  cells: [for (final m in modes) _modeControl(r, m)],
+                ),
+            ]),
+        ]);
+      },
+    ),
+  );
+
+  Widget _modeControl(_ModeChoice choice, AppMode mode) {
+    final v = playViewOf(mode).value;
+    void save(PlayView next) => savePlayView(next, mode);
+    return switch (choice) {
+      _ModeSwitch(:final get, :final set) => UiSwitch(
+        value: get(v),
+        onChanged: (on) => save(set(v, on)),
+      ),
+      _ModeTap() => UiSegmented<RomTapAction>(
+        value: v.tap,
+        segments: const [
+          (
+            value: RomTapAction.detail,
+            label: SettingsStrings.romTapDetail,
+            icon: null,
+          ),
+          (
+            value: RomTapAction.play,
+            label: SettingsStrings.romTapPlay,
+            icon: null,
           ),
         ],
+        onChanged: (t) => save(v.copyWith(tap: t)),
       ),
-    );
+      _ModeLayout() => UiSegmented<PlayLayout>(
+        value: v.layout,
+        segments: const [
+          (
+            value: PlayLayout.follow,
+            label: SettingsStrings.layoutFollow,
+            icon: null,
+          ),
+          (
+            value: PlayLayout.list,
+            label: SettingsStrings.layoutList,
+            icon: null,
+          ),
+          (
+            value: PlayLayout.grid,
+            label: SettingsStrings.layoutGrid,
+            icon: null,
+          ),
+        ],
+        onChanged: (l) => save(v.copyWith(layout: l)),
+      ),
+    };
   }
 
-  // Each mode keeps its own choices; the card shows those of the mode in use.
-  Widget _modeSection() {
-    return _Section(
-      title: SettingsStrings.modeTitle,
-      child: ListenableBuilder(
-        listenable: Listenable.merge([
-          appModeListenable,
-          playViewListenable,
-          cleaningViewListenable,
-        ]),
-        builder: (context, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: AppModeToggle(expand: _phone),
-            ),
-            _Help(
-              _phone
-                  ? AppearanceStrings.modeHelpPhone
-                  : AppearanceStrings.modeHelp,
-              top: 8,
-            ),
-            ..._modeChoices(appModeListenable.value),
-          ],
+  List<(String, List<_ModeChoice>)> get _modeGroups => [
+    (
+      SettingsStrings.listsGroup,
+      [
+        _ModeTap(
+          _phone
+              ? SettingsStrings.romTapTitlePhone
+              : SettingsStrings.romTapTitle,
+          _phone ? null : SettingsStrings.romTapHelp,
         ),
-      ),
-    );
-  }
-
-  List<Widget> _modeChoices(AppMode mode) {
-    final ui = context.ui;
-    final v = playView;
-    void save(PlayView next) => savePlayView(next, mode);
-
-    Widget group(String title) => Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 2),
-      child: Text(
-        title,
-        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
-      ),
-    );
-    Widget toggle(
-      String title,
-      bool value,
-      PlayView Function(bool) update, {
-      String? help,
-    }) => _ModeRow(
-      title: title,
-      help: help,
-      trailing: UiSwitch(value: value, onChanged: (on) => save(update(on))),
-    );
-    // A phone puts the choice under its label, full width.
-    Widget choice(String title, Widget control, {String? help}) => _phone
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 4, bottom: 6),
-                child: Text(title, style: ui.body),
-              ),
-              control,
-            ],
-          )
-        : _ModeRow(title: title, help: help, trailing: control);
-
-    return [
-      const SizedBox(height: 8),
-      choice(
-        _phone ? SettingsStrings.romTapTitlePhone : SettingsStrings.romTapTitle,
-        UiSegmented<RomTapAction>(
-          value: v.tap,
-          expand: _phone,
-          segments: const [
-            (
-              value: RomTapAction.detail,
-              label: SettingsStrings.romTapDetail,
-              icon: null,
-            ),
-            (
-              value: RomTapAction.play,
-              label: SettingsStrings.romTapPlay,
-              icon: null,
-            ),
-          ],
-          onChanged: (t) => save(v.copyWith(tap: t)),
+        const _ModeLayout(
+          SettingsStrings.layoutLabel,
+          SettingsStrings.layoutHelp,
         ),
-        help: SettingsStrings.romTapHelp,
-      ),
-      group(SettingsStrings.listsGroup),
-      choice(
-        SettingsStrings.layoutLabel,
-        UiSegmented<PlayLayout>(
-          value: v.layout,
-          expand: _phone,
-          segments: [
-            (
-              value: PlayLayout.follow,
-              label: _phone
-                  ? SettingsStrings.layoutFollowPhone
-                  : SettingsStrings.layoutFollow,
-              icon: null,
-            ),
-            (
-              value: PlayLayout.list,
-              label: SettingsStrings.layoutList,
-              icon: null,
-            ),
-            (
-              value: PlayLayout.grid,
-              label: SettingsStrings.layoutGrid,
-              icon: null,
-            ),
-          ],
-          onChanged: (l) => save(v.copyWith(layout: l)),
+        _ModeSwitch(
+          SettingsStrings.achievementCountSwitch,
+          SettingsStrings.achievementCountHelp,
+          (v) => v.achievementCount,
+          (v, on) => v.copyWith(achievementCount: on),
         ),
-      ),
-      toggle(
-        SettingsStrings.achievementCountSwitch,
-        v.achievementCount,
-        (on) => v.copyWith(achievementCount: on),
-        help: SettingsStrings.achievementCountHelp,
-      ),
-      toggle(
-        SettingsStrings.hotBadgeSwitch,
-        v.hot,
-        (on) => v.copyWith(hot: on),
-      ),
-      toggle(
-        SettingsStrings.noAchievementsBadgeSwitch,
-        v.noAchievements,
-        (on) => v.copyWith(noAchievements: on),
-      ),
-      toggle(
-        SettingsStrings.fileTagsSwitch,
-        v.fileTags,
-        (on) => v.copyWith(fileTags: on),
-        help: SettingsStrings.fileTagsHelp,
-      ),
-      toggle(
-        SettingsStrings.duplicatesSwitch,
-        v.duplicates,
-        (on) => v.copyWith(duplicates: on),
-        help: SettingsStrings.duplicatesHelp,
-      ),
-      toggle(
-        SettingsStrings.folderDetailsSwitch,
-        v.folderDetails,
-        (on) => v.copyWith(folderDetails: on),
-        help: SettingsStrings.folderDetailsHelp,
-      ),
-      group(SettingsStrings.systemsGroup),
-      toggle(
-        SettingsStrings.fullSystemNamesSwitch,
-        v.fullNames,
-        (on) => v.copyWith(fullNames: on),
-        help: SettingsStrings.displayHelp,
-      ),
-      toggle(
-        SettingsStrings.combineSystemsSwitch,
-        v.combineSystems,
-        (on) => v.copyWith(combineSystems: on),
-        help: SettingsStrings.combineSystemsHelp,
-      ),
-      group(SettingsStrings.tabsGroup),
-      toggle(
-        ShellStrings.navPlayNext,
-        v.playNext,
-        (on) => v.copyWith(playNext: on),
-        help: ShellStrings.playNextHelp,
-      ),
-      toggle(
-        ShellStrings.navCull,
-        v.cull,
-        (on) => v.copyWith(cull: on),
-        help: ShellStrings.cullHelp,
-      ),
-      toggle(
-        ShellStrings.navStorage,
-        v.storage,
-        (on) => v.copyWith(storage: on),
-        help: ShellStrings.storageHelp,
-      ),
-      toggle(
-        ShellStrings.navLogs,
-        v.logs,
-        (on) => v.copyWith(logs: on),
-        help: ShellStrings.logsHelp,
-      ),
-      group(SettingsStrings.toolsGroup),
-      toggle(
-        SettingsStrings.scanSwitch,
-        v.scan,
-        (on) => v.copyWith(scan: on),
-        help: SettingsStrings.scanSwitchHelp,
-      ),
-      toggle(
-        SettingsStrings.selectSwitch,
-        v.select,
-        (on) => v.copyWith(select: on),
-        help: SettingsStrings.selectSwitchHelp,
-      ),
-      toggle(
-        SettingsStrings.deleteSwitch,
-        v.delete,
-        (on) => v.copyWith(delete: on),
-        help: SettingsStrings.deleteSwitchHelp,
-      ),
-    ];
-  }
+        _ModeSwitch(
+          SettingsStrings.hotBadgeSwitch,
+          SettingsStrings.hotBadgeHelp,
+          (v) => v.hot,
+          (v, on) => v.copyWith(hot: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.noAchievementsBadgeSwitch,
+          SettingsStrings.noAchievementsBadgeHelp,
+          (v) => v.noAchievements,
+          (v, on) => v.copyWith(noAchievements: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.fileTagsSwitch,
+          SettingsStrings.fileTagsHelp,
+          (v) => v.fileTags,
+          (v, on) => v.copyWith(fileTags: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.duplicatesSwitch,
+          SettingsStrings.duplicatesHelp,
+          (v) => v.duplicates,
+          (v, on) => v.copyWith(duplicates: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.folderDetailsSwitch,
+          SettingsStrings.folderDetailsHelp,
+          (v) => v.folderDetails,
+          (v, on) => v.copyWith(folderDetails: on),
+        ),
+      ],
+    ),
+    (
+      SettingsStrings.systemsGroup,
+      [
+        _ModeSwitch(
+          SettingsStrings.fullSystemNamesSwitch,
+          SettingsStrings.fullSystemNamesHelp,
+          (v) => v.fullNames,
+          (v, on) => v.copyWith(fullNames: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.combineSystemsSwitch,
+          SettingsStrings.combineSystemsHelp,
+          (v) => v.combineSystems,
+          (v, on) => v.copyWith(combineSystems: on),
+        ),
+      ],
+    ),
+    (
+      SettingsStrings.tabsGroup,
+      [
+        _ModeSwitch(
+          ShellStrings.navPlayNext,
+          ShellStrings.playNextHelp,
+          (v) => v.playNext,
+          (v, on) => v.copyWith(playNext: on),
+        ),
+        _ModeSwitch(
+          ShellStrings.navCull,
+          ShellStrings.cullHelp,
+          (v) => v.cull,
+          (v, on) => v.copyWith(cull: on),
+        ),
+        _ModeSwitch(
+          ShellStrings.navStorage,
+          ShellStrings.storageHelp,
+          (v) => v.storage,
+          (v, on) => v.copyWith(storage: on),
+        ),
+        _ModeSwitch(
+          ShellStrings.navLogs,
+          ShellStrings.logsHelp,
+          (v) => v.logs,
+          (v, on) => v.copyWith(logs: on),
+        ),
+      ],
+    ),
+    (
+      SettingsStrings.toolsGroup,
+      [
+        _ModeSwitch(
+          SettingsStrings.scanSwitch,
+          SettingsStrings.scanSwitchHelp,
+          (v) => v.scan,
+          (v, on) => v.copyWith(scan: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.selectSwitch,
+          SettingsStrings.selectSwitchHelp,
+          (v) => v.select,
+          (v, on) => v.copyWith(select: on),
+        ),
+        _ModeSwitch(
+          SettingsStrings.deleteSwitch,
+          SettingsStrings.deleteSwitchHelp,
+          (v) => v.delete,
+          (v, on) => v.copyWith(delete: on),
+        ),
+      ],
+    ),
+  ];
 
   Widget _themeSection() {
     return _Section(
@@ -538,85 +554,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _dataSection() {
-    final ui = context.ui;
-    final items = <Widget>[
-      _DataAction(
-        icon: Icons.download,
-        label: SettingsStrings.backupButton,
-        description: SettingsStrings.backupTooltip,
-        onPressed: _backup,
-      ),
-      _DataAction(
-        icon: Icons.upload,
-        label: SettingsStrings.restoreButton,
-        description: SettingsStrings.restoreTooltip,
-        onPressed: () => restoreBackup(context),
-      ),
-      _DataAction(
-        icon: Icons.delete_outline,
-        label: SettingsStrings.deleteDataButton,
-        description: SettingsStrings.deleteDataTooltip,
-        color: ui.danger,
-        onPressed: _clearData,
-      ),
-      _DataAction(
-        icon: Icons.auto_fix_high,
-        label: SettingsStrings.setupWizardButton,
-        description: SettingsStrings.setupHelp,
-        onPressed: () => showSetupWizard(context),
-      ),
-    ];
-    return _Section(
-      title: SettingsStrings.dataTitle,
-      child: LayoutBuilder(
-        builder: (context, c) {
-          if (_phone) {
-            // Delete last, away from the ones that are safe to tap.
-            final [backup, restore, delete, wizard] = items;
-            return Column(children: [backup, restore, wizard, delete]);
-          }
-          if (c.maxWidth < 700) return Column(children: items);
-          return Column(
-            children: [
-              for (var i = 0; i < items.length; i += 2)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: items[i]),
-                    const SizedBox(width: 28),
-                    Expanded(child: items[i + 1]),
-                  ],
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+  Widget _dataSection() => _Rows([
+    _dataRow(
+      SettingsStrings.backupTitle,
+      SettingsStrings.backupTooltip,
+      SettingsStrings.backupButton,
+      _backup,
+    ),
+    _dataRow(
+      SettingsStrings.restoreTitle,
+      SettingsStrings.restoreTooltip,
+      SettingsStrings.restoreButton,
+      () => restoreBackup(context),
+    ),
+    _dataRow(
+      SettingsStrings.deleteDataTitle,
+      SettingsStrings.deleteDataTooltip,
+      SettingsStrings.deleteDataButton,
+      _clearData,
+      color: context.ui.danger,
+    ),
+  ]);
 
-  // Version + author. Shown only on mobile; the desktop side menu already
-  // carries the same label in its bottom-left corner.
-  Widget _aboutSection() {
-    final ui = context.ui;
-    return _Section(
-      title: SettingsStrings.aboutTitle,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              SettingsStrings.versionLabel,
-              style: ui.body.copyWith(color: ui.muted),
-            ),
-          ),
-          Text(
-            _version,
-            style: ui.body.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ],
+  Widget _dataRow(
+    String title,
+    String note,
+    String button,
+    VoidCallback onPressed, {
+    Color? color,
+  }) => _SettingRow(
+    title: title,
+    note: note,
+    trailing: SizedBox(
+      width: 160,
+      child: UiFocusZoom(
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(foregroundColor: color),
+          child: Text(button),
+        ),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _stack(List<Widget> cards) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -628,119 +607,189 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ],
   );
 
-  // Scroll body shared by both tabs. The scroll view spans the whole pane, so
-  // the wheel works over the margins too; [maxWidth] caps the centred content.
-  Widget _scroll(double maxWidth, Widget child) => SingleChildScrollView(
-    padding: _phone
-        ? const EdgeInsets.all(12)
-        : const EdgeInsets.fromLTRB(29, 24, 29, 40),
-    child: Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: child,
+  Widget _page(SettingsPage page) {
+    final body = switch (page) {
+      SettingsPage.accounts => _accountSection(),
+      SettingsPage.library => _stack([
+        _libraryFoldersSection(),
+        _scanFiltersSection(),
+      ]),
+      SettingsPage.artwork => _stack([
+        _Section(
+          title: ArtworkStrings.sectionTitle,
+          child: ArtworkImportSection(library: widget.library),
+        ),
+        const _Section(
+          title: SettingsStrings.gameArtTitle,
+          child: GameArtList(),
+        ),
+      ]),
+      SettingsPage.modes => _modes(),
+      SettingsPage.look => _stack([_scaleSection(), _themeSection()]),
+      SettingsPage.systems => SystemSettingsSection(library: widget.library),
+      SettingsPage.data => _dataSection(),
+    };
+    return SingleChildScrollView(
+      // The scroll view spans the whole pane, so the wheel works beside the
+      // content too.
+      padding: _phone
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.fromLTRB(0, 20, 24, 40),
+      child: Align(
+        alignment: _phone ? Alignment.topCenter : Alignment.topLeft,
+        child: ConstrainedBox(
+          // The system cards fill whatever there is, as many as fit in a row.
+          constraints: BoxConstraints(
+            maxWidth: page == SettingsPage.systems ? double.infinity : 860,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageMenuHeading(title: page.label, about: page.intro),
+              const SizedBox(height: 16),
+              body,
+            ],
+          ),
+        ),
       ),
-    ),
-  );
-
-  Widget _general(bool sideMenu) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final left = [
-          _accountSection(),
-          _libraryFoldersSection(),
-          _Section(
-            title: ArtworkStrings.sectionTitle,
-            child: ArtworkImportSection(library: widget.library),
-          ),
-          _scanFiltersSection(),
-        ];
-        final right = [
-          _displaySection(),
-          _modeSection(),
-          const _Section(
-            title: SettingsStrings.gameArtTitle,
-            child: GameArtList(),
-          ),
-        ];
-        final below = [
-          _themeSection(),
-          _dataSection(),
-          // Mobile has no side menu, so surface the version here.
-          if (!sideMenu) _aboutSection(),
-        ];
-        if (constraints.maxWidth < 900) {
-          return _scroll(720, _stack([...left, ...right, ...below]));
-        }
-        // Fills the pane between the 29px margins, aligned with the header.
-        return _scroll(
-          double.infinity,
-          _stack([
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _stack(left)),
-                const SizedBox(width: 20),
-                Expanded(child: _stack(right)),
-              ],
-            ),
-            ...below,
-          ]),
-        );
-      },
     );
   }
+
+  Widget _pages(SettingsPage? page) {
+    if (page != null) _opened.add(page);
+    return IndexedStack(
+      index: page == null ? SettingsPage.values.length : page.index,
+      children: [
+        for (final p in SettingsPage.values)
+          _opened.contains(p) ? _page(p) : const SizedBox.shrink(),
+        _phone ? _phoneList() : const SizedBox.shrink(),
+      ],
+    );
+  }
+
+  Widget _phoneList() => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    children: [
+      for (final p in SettingsPage.values) PageMenuRow(_item(p), phone: true),
+      PageMenuRow(_setup, phone: true),
+      // The desktop side menu has the version in its corner.
+      _Help(SettingsStrings.versionLine(_version), top: 14),
+    ],
+  );
+
+  PageMenuItem _item(SettingsPage p, {bool selected = false}) => PageMenuItem(
+    icon: p.icon,
+    name: p.label,
+    about: p.about,
+    selected: selected,
+    onTap: () => settingsPageListenable.value = p,
+  );
+
+  PageMenuItem get _setup => PageMenuItem(
+    icon: Icons.refresh,
+    name: SettingsStrings.setupWizardButton,
+    about: SettingsStrings.setupAbout,
+    onTap: () => showSetupWizard(context),
+  );
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final sideMenu = context.hasSideMenuLayout;
-    final tabs = UiSegmented<int>(
-      value: _tab,
-      height: sideMenu ? null : 36,
-      segments: const [
-        (value: 0, label: SettingsStrings.generalTab, icon: null),
-        (value: 1, label: SettingsStrings.systems, icon: null),
-      ],
-      onChanged: (t) => setState(() => _tab = t),
-    );
     return Scaffold(
       backgroundColor: ui.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (sideMenu)
-            PageHeader(
-              title: SettingsStrings.title,
-              subtitle: SettingsStrings.changesSave,
-              titleTrailing: tabs,
-            )
-          else
-            PhoneHeader(title: SettingsStrings.title, actions: [tabs]),
-          Expanded(
-            child: _tab == 0
-                ? _general(sideMenu)
-                // Draws its own cards, so it gets the raw scroll body and the
-                // full, uncapped width.
-                : _scroll(
-                    double.infinity,
-                    SystemSettingsSection(library: widget.library),
-                  ),
-          ),
-        ],
+      body: ValueListenableBuilder<SettingsPage?>(
+        valueListenable: settingsPageListenable,
+        builder: (context, open, _) {
+          if (_phone) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                open == null
+                    ? const PhoneHeader(title: SettingsStrings.title)
+                    : PhoneHeader(
+                        title: open.label,
+                        eyebrow: SettingsStrings.title,
+                        onBack: _back,
+                      ),
+                Expanded(child: _pages(open)),
+              ],
+            );
+          }
+          final page = open ?? SettingsPage.values.first;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const PageHeader(
+                title: SettingsStrings.title,
+                subtitle: SettingsStrings.changesSave,
+              ),
+              Expanded(
+                child: PageMenuLayout(
+                  items: [
+                    for (final p in SettingsPage.values)
+                      _item(p, selected: p == page),
+                  ],
+                  more: [_setup],
+                  child: _pages(page),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-/// A settings card: the 16px title with an optional grey [note] beside it,
-/// then the content.
-class _Section extends StatelessWidget {
+/// One line of the Modes page: what it says, and how to change it in a mode.
+sealed class _ModeChoice {
   final String title;
+  final String? note;
+  const _ModeChoice(this.title, this.note);
+}
+
+class _ModeTap extends _ModeChoice {
+  const _ModeTap(super.title, super.note);
+}
+
+class _ModeLayout extends _ModeChoice {
+  const _ModeLayout(super.title, super.note);
+}
+
+class _ModeSwitch extends _ModeChoice {
+  final bool Function(PlayView) get;
+  final PlayView Function(PlayView, bool) set;
+  const _ModeSwitch(super.title, super.note, this.get, this.set);
+}
+
+/// Rows on one card, a hairline between them.
+class _Rows extends StatelessWidget {
+  final List<Widget> rows;
+  const _Rows(this.rows);
+
+  @override
+  Widget build(BuildContext context) => UiCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) Container(height: 1, color: context.ui.hairline),
+          row,
+        ],
+      ],
+    ),
+  );
+}
+
+/// A settings card: a 16px title, where the page has more than one card, with
+/// an optional grey [note] beside it, then the content.
+class _Section extends StatelessWidget {
+  final String? title;
   final String? note;
   final Widget child;
 
-  const _Section({required this.title, required this.child, this.note});
+  const _Section({this.title, required this.child, this.note});
 
   @override
   Widget build(BuildContext context) {
@@ -752,28 +801,30 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: title,
-                  style: ui.body.copyWith(
-                    fontSize: 16,
-                    height: 22 / 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (note != null) ...[
-                  const TextSpan(text: '   '),
+          if (title != null) ...[
+            Text.rich(
+              TextSpan(
+                children: [
                   TextSpan(
-                    text: note,
-                    style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    text: title,
+                    style: ui.body.copyWith(
+                      fontSize: 16,
+                      height: 22 / 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
+                  if (note != null) ...[
+                    const TextSpan(text: '   '),
+                    TextSpan(
+                      text: note,
+                      style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
+          ],
           child,
         ],
       ),
@@ -831,188 +882,123 @@ class _Help extends StatelessWidget {
   }
 }
 
-/// A Display row: title and grey subtitle at the left, the control at the
-/// right, a light rule above every row but the [first].
+/// A setting: its name over a grey note, the control at the right, or under
+/// them where the row is narrow.
 class _SettingRow extends StatelessWidget {
   final String title;
-  final String subtitle;
+  final String note;
   final Widget trailing;
-  final bool first;
 
   const _SettingRow({
     required this.title,
-    required this.subtitle,
+    required this.note,
     required this.trailing,
-    this.first = false,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    // Merged, so a screen reader reads the title with its switch.
-    return MergeSemantics(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          border: first ? null : Border(top: BorderSide(color: ui.hairline)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: ui.body.copyWith(fontWeight: FontWeight.w500),
-                  ),
-                  _Help(subtitle),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            trailing,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A row inside the Kiosk listings box; its [help] shows as a tooltip.
-class _ModeRow extends StatelessWidget {
-  final String title;
-  final String? help;
-  final Widget trailing;
-
-  const _ModeRow({required this.title, required this.trailing, this.help});
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final label = Text(
-      title,
-      style: ui.body.copyWith(fontWeight: FontWeight.w500),
-    );
-    if (!context.hasSideMenuLayout) {
-      return MergeSemantics(
-        child: SizedBox(
-          height: 44,
-          child: Row(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    // Merged, so a screen reader reads the name with its control.
+    child: MergeSemantics(
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final text = _NameAndNote(title, note);
+          if (c.maxWidth < 480) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [text, const SizedBox(height: 10), trailing],
+            );
+          }
+          return Row(
             children: [
-              Expanded(
-                child: help == null
-                    ? label
-                    : Tooltip(message: help!, child: label),
-              ),
+              Expanded(child: text),
+              const SizedBox(width: 24),
               trailing,
             ],
-          ),
-        ),
-      );
-    }
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          runSpacing: 6,
-          children: [
-            help == null ? label : Tooltip(message: help!, child: label),
-            // Shrinks rather than overflows at a large UI scale.
-            FittedBox(fit: BoxFit.scaleDown, child: trailing),
-          ],
-        ),
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// One Data action: a 210px outlined button and what it does beside it, on a
-/// light rule. A phone gets the full-width button alone, the description on
-/// long press.
-class _DataAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String description;
-  final VoidCallback onPressed;
-  final Color? color;
+class _NameAndNote extends StatelessWidget {
+  final String title;
+  final String? note;
+  final bool heading;
+  const _NameAndNote(this.title, this.note, {this.heading = false});
 
-  const _DataAction({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.onPressed,
-    this.color,
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: context.ui.body.copyWith(
+          fontWeight: heading ? FontWeight.w600 : FontWeight.w500,
+        ),
+      ),
+      if (note != null) _Help(note!, top: 2),
+    ],
+  );
+}
+
+/// A line of the Modes page: name and note, then one control per mode shown,
+/// each in its own column.
+class _ModeRow extends StatelessWidget {
+  final String title;
+  final String? note;
+  final bool heading;
+  final List<Widget> cells;
+
+  const _ModeRow({
+    required this.title,
+    required this.cells,
+    this.note,
+    this.heading = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final ui = context.ui;
-    final button = UiFocusZoom(
-      child: OutlinedButton.icon(
-        onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label),
-        style: OutlinedButton.styleFrom(
-          alignment: Alignment.centerLeft,
-          foregroundColor: color,
-        ),
-      ),
-    );
-    if (!context.hasSideMenuLayout) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Tooltip(
-          message: description,
-          child: SizedBox(width: double.infinity, child: button),
-        ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: ui.hairline)),
-      ),
-      // Top aligned, so the buttons of a pair line up whatever their
-      // descriptions' line counts.
-      child: _Beside(
-        top: true,
-        children: [
-          SizedBox(width: 210, child: button),
-          _Help(description),
-        ],
+    final text = _NameAndNote(title, note, heading: heading);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // A narrow row puts a wide control under its text.
+          if (cells.length == 1 &&
+              c.maxWidth < 420 &&
+              cells.first is! UiSwitch) {
+            if (heading) return text;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [text, const SizedBox(height: 8), cells.first],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: text),
+              for (final cell in cells)
+                cells.length == 1
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: 16),
+                        child: cell,
+                      )
+                    : Container(
+                        width: 156,
+                        padding: const EdgeInsets.only(left: 12),
+                        alignment: Alignment.centerLeft,
+                        // Shrinks rather than overflows at a large UI scale.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: cell,
+                        ),
+                      ),
+            ],
+          );
+        },
       ),
     );
   }
-}
-
-/// The first child with the second beside it, or under it on a phone or a
-/// narrow card.
-/// Centred beside each other, or [top] aligned.
-class _Beside extends StatelessWidget {
-  final List<Widget> children;
-  final bool top;
-  const _Beside({required this.children, this.top = false});
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => c.maxWidth < 480 || !context.hasSideMenuLayout
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [children[0], const SizedBox(height: 8), children[1]],
-          )
-        : Row(
-            crossAxisAlignment: top
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
-            children: [
-              children[0],
-              const SizedBox(width: 16),
-              Expanded(child: children[1]),
-            ],
-          ),
-  );
 }

@@ -22,6 +22,7 @@ import '../strings.dart';
 import '../theme/ui_tokens.dart';
 import 'confirm_recycle_dialog.dart';
 import 'game_picture.dart';
+import 'page_menu.dart';
 import 'space_boxes.dart';
 import 'space_dialogs.dart';
 import 'ui/ui_button.dart';
@@ -307,6 +308,18 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
                 onShow: () => showSpaceResult(context, _worker)),
           )
         : null;
+    PageMenuItem item(SpaceAction a, {bool selected = false}) {
+      final tool = _tool(a);
+      return PageMenuItem(
+        icon: tool.icon,
+        name: tool.name,
+        about: tool.about,
+        count: counts[a],
+        selected: selected,
+        onTap: () => widget.onOpen(a),
+      );
+    }
+
     if (phone) {
       final open = widget.open;
       if (open != null) return _games(context, open);
@@ -314,9 +327,7 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         children: [
           ?finished,
-          for (final MapEntry(key: a, value: n) in counts.entries)
-            _ToolRow(
-                action: a, count: n, onTap: () => widget.onOpen(a), phone: true),
+          for (final a in counts.keys) PageMenuRow(item(a), phone: true),
           if (!DiscDecompressor.isSupportedPlatform)
             Padding(
               padding: const EdgeInsets.only(top: 14),
@@ -328,48 +339,22 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
     final open = widget.open ??
         counts.entries.where((e) => e.value > 0).firstOrNull?.key ??
         counts.keys.first;
-    return LayoutBuilder(builder: (context, box) {
-      final ui = context.ui;
-      final narrow = box.maxWidth < 900;
-      final list = Container(
-        width: narrow ? 220 : 330,
-        decoration: BoxDecoration(
-          color: ui.surface,
-          borderRadius: ui.roundMd,
-          border: Border.all(color: ui.hairline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (i, MapEntry(key: a, value: n)) in counts.entries.indexed)
-              _ToolRow(
-                action: a,
-                count: n,
-                selected: a == open,
-                last: i == counts.length - 1,
-                short: narrow,
-                onTap: () => widget.onOpen(a),
-              ),
-          ],
-        ),
-      );
-      return _games(
+    return LayoutBuilder(
+      builder: (context, box) => _games(
         context,
         open,
         top: finished,
-        beside: SingleChildScrollView(
-            padding: const EdgeInsets.only(top: 20, bottom: 20), child: list),
+        menu: [for (final a in counts.keys) item(a, selected: a == open)],
         columns: box.maxWidth >= 1000,
-      );
-    });
+      ),
+    );
   }
 
-  /// The games of [action], with the tools [beside] them on a computer and what
+  /// The games of [action], with the [menu] of tools beside them on a computer and what
   /// to do with the ticked ones at the bottom.
   Widget _games(BuildContext context, SpaceAction action,
-      {Widget? top, Widget? beside, bool columns = false}) {
-    final phone = beside == null;
+      {Widget? top, List<PageMenuItem>? menu, bool columns = false}) {
+    final phone = menu == null;
     final rows = _rowsOf(action);
     final possible = rows.where(_fits).toList();
     final ticked = [
@@ -397,14 +382,14 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
         const SizedBox(height: 12),
         const DolphinBox(),
       ],
-      const SizedBox(height: 6),
-      if (rows.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Text(StorageStrings.toolEmpty, style: muted),
-        )
-      else
-        _HeadRow(
+      const SizedBox(height: 16),
+    ];
+    final head = rows.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text(StorageStrings.toolEmpty, style: muted),
+          )
+        : _HeadRow(
           action: action,
           columns: columns,
           value: ticked.isEmpty
@@ -417,8 +402,7 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
               : (on) => setState(() => on
                   ? _tickAll(possible)
                   : _ticked.removeAll(rows.map(_id))),
-        ),
-    ];
+          );
     final below = [
       for (final MapEntry(key: why, value: n) in leftOut.entries)
         Padding(
@@ -431,45 +415,52 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
         ),
       const SizedBox(height: 20),
     ];
-    final list = ListView.builder(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(16, 12, 16, 0)
-          : const EdgeInsets.fromLTRB(0, 20, 24, 0),
-      itemCount: above.length + rows.length + below.length,
-      itemBuilder: (_, i) {
-        if (i < above.length) return above[i];
-        i -= above.length;
-        if (i >= rows.length) return below[i - rows.length];
-        final r = rows[i];
-        return _GameRow(
-          key: ValueKey(_id(r)),
-          advice: r.advice,
-          item: r.item,
-          system: widget.nameFor(r.advice.systemPath),
-          rom: _roms[romPathKey(r.item.path)],
-          columns: columns,
-          fits: _fits(r),
-          ticked: _ticked.contains(_id(r)),
-          onChanged: (on) => setState(
-              () => on ? _ticked.add(_id(r)) : _ticked.remove(_id(r))),
-        );
-      },
+    final list = CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: phone
+              ? const EdgeInsets.fromLTRB(12, 12, 12, 0)
+              : const EdgeInsets.fromLTRB(0, 20, 24, 0),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverList.list(children: above),
+              DecoratedSliver(
+                decoration: pageMenuCard(context),
+                sliver: SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: phone ? 12 : 16),
+                  sliver: SliverList.builder(
+                    itemCount: 1 + rows.length,
+                    itemBuilder: (_, i) {
+                      if (i == 0) return head;
+                      final r = rows[i - 1];
+                      return _GameRow(
+                        key: ValueKey(_id(r)),
+                        advice: r.advice,
+                        item: r.item,
+                        system: widget.nameFor(r.advice.systemPath),
+                        rom: _roms[romPathKey(r.item.path)],
+                        columns: columns,
+                        fits: _fits(r),
+                        last: i == rows.length,
+                        ticked: _ticked.contains(_id(r)),
+                        onChanged: (on) => setState(() =>
+                            on ? _ticked.add(_id(r)) : _ticked.remove(_id(r))),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              SliverList.list(children: below),
+            ],
+          ),
+        ),
+      ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: phone
-              ? list
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(width: 29),
-                    beside,
-                    const SizedBox(width: 28),
-                    Expanded(child: list),
-                  ],
-                ),
+          child: phone ? list : PageMenuLayout(items: menu, child: list),
         ),
         if (!phone || ticked.isNotEmpty)
           _ActionBar(
@@ -494,8 +485,6 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
 
   /// What the tool does, and the program or file of the user's it works with.
   Widget _heading(BuildContext context, SpaceAction action, bool phone) {
-    final ui = context.ui;
-    final muted = ui.body.copyWith(color: ui.muted);
     final more = [
       if (action.converts) StorageStrings.checkEmulator(formatOf(action)),
       if (action.converts) StorageStrings.convertShortcuts,
@@ -507,21 +496,17 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The phone's header says it.
-        if (!phone)
-          Text(_tool(action).name,
-              style: ui.body.copyWith(
-                  fontSize: 18, height: 24 / 18, fontWeight: FontWeight.w600)),
-        Text(
-            switch (action) {
-              SpaceAction.trim => StorageStrings.trimIntro,
-              SpaceAction.fixMark => StorageStrings.fixIntro,
-              SpaceAction.oldUpdates => StorageStrings.oldUpdatesIntro,
-              SpaceAction.toChd || SpaceAction.toRvz =>
-                StorageStrings.convertIntro,
-              _ => StorageStrings.combineIntro,
-            },
-            style: muted),
+        PageMenuHeading(
+          title: _tool(action).name,
+          about: switch (action) {
+            SpaceAction.trim => StorageStrings.trimIntro,
+            SpaceAction.fixMark => StorageStrings.fixIntro,
+            SpaceAction.oldUpdates => StorageStrings.oldUpdatesIntro,
+            SpaceAction.toChd || SpaceAction.toRvz =>
+              StorageStrings.convertIntro,
+            _ => StorageStrings.combineIntro,
+          },
+        ),
         if (more.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(more.join(' '), style: _small(context)),
@@ -587,83 +572,6 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
 
 TextStyle _small(BuildContext context) => context.ui.body
     .copyWith(fontSize: 13, height: 18 / 13, color: context.ui.muted);
-
-/// One of the tools, with how many games it is for.
-class _ToolRow extends StatelessWidget {
-  final SpaceAction action;
-  final int count;
-  final bool selected, last, phone, short;
-  final VoidCallback onTap;
-
-  const _ToolRow({
-    required this.action,
-    required this.count,
-    required this.onTap,
-    this.selected = false,
-    this.last = false,
-    this.phone = false,
-    this.short = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final ui = context.ui;
-    final tool = _tool(action);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: UiFocusable(
-        onPressed: onTap,
-        borderRadius: context.ui.roundSm,
-        flourish: FocusFlourish.none,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              constraints: BoxConstraints(minHeight: phone ? 72 : 60),
-              padding: EdgeInsets.symmetric(
-                  horizontal: phone ? 0 : 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: selected ? ui.surfaceAlt : null,
-                border: last
-                    ? null
-                    : Border(bottom: BorderSide(color: ui.hairline)),
-              ),
-              child: Row(
-                children: [
-                  Icon(tool.icon, size: 20, color: selected ? ui.text : ui.muted),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tool.name,
-                            style: ui.body
-                                .copyWith(fontWeight: FontWeight.w600)),
-                        if (!short) Text(tool.about, style: _small(context)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text('$count',
-                      style: ui.mono.copyWith(
-                          fontWeight:
-                              count == 0 ? FontWeight.w400 : FontWeight.w700,
-                          color: count == 0 ? ui.muted : ui.text)),
-                  if (phone) ...[
-                    const SizedBox(width: 12),
-                    Icon(Icons.chevron_right, size: 18, color: ui.muted),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// The names of the number columns of [action], the last one bold.
 List<String> _columnsOf(SpaceAction action) => switch (action) {
@@ -778,7 +686,7 @@ class _GameRow extends StatelessWidget {
   final SpaceItem item;
   final String system;
   final RomResult? rom;
-  final bool columns, fits, ticked;
+  final bool columns, fits, ticked, last;
   final ValueChanged<bool> onChanged;
 
   const _GameRow({
@@ -790,6 +698,7 @@ class _GameRow extends StatelessWidget {
     required this.columns,
     required this.fits,
     required this.ticked,
+    required this.last,
     required this.onChanged,
   });
 
@@ -834,7 +743,9 @@ class _GameRow extends StatelessWidget {
                 constraints: BoxConstraints(minHeight: phone ? 66 : 56),
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ui.hairline)),
+                  border: last
+                      ? null
+                      : Border(bottom: BorderSide(color: ui.hairline)),
                 ),
                 child: Row(
                   children: [

@@ -167,9 +167,10 @@ void main() {
     await settings(tester, d);
     expect(find.text('No sign-in needed. 940 lookups left this month.'), findsOneWidget);
     // Each kind on its own, and nothing for what no game misses.
-    expect(find.text('Covers: 10 games'), findsOneWidget);
-    expect(find.text('Details: 10 games'), findsOneWidget);
-    expect(find.textContaining('Logos:'), findsNothing);
+    expect(find.text('Covers'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('10'), findsNWidgets(2));
+    expect(find.text('Logos'), findsNothing);
 
     await downloadFrom(tester, gamesDb, 9);
     expect(d.downloaded, hasLength(9));
@@ -547,7 +548,7 @@ void main() {
       (tester) async {
     await settings(tester,
         _Downloads(games(12, 2, lacks: {ArtKind.logos}), source: _Source()));
-    expect(find.text('Logos: 2 games'), findsOneWidget);
+    expect(find.text('Logos'), findsOneWidget);
     await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     expect(enabled(tester, 'Download'), isFalse);

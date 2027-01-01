@@ -6,7 +6,6 @@ import 'package:rarm/widgets/ui/ui_dialog.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/screens/settings_screen.dart';
 import 'package:rarm/models/home_index.dart';
-import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/services/play_view.dart';
@@ -14,6 +13,7 @@ import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
 import 'package:rarm/widgets/phone_header.dart';
+import 'package:rarm/widgets/settings_pages.dart';
 import 'package:rarm/widgets/system_settings_section.dart';
 import 'package:rarm/widgets/ui/ui_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,6 +47,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
+    settingsPageListenable.value = null;
   });
 
   Widget host(Widget child) =>
@@ -57,7 +58,8 @@ void main() {
         home: child,
       );
 
-  Future<void> pumpWide(WidgetTester tester) async {
+  Future<void> pumpWide(WidgetTester tester, [SettingsPage? page]) async {
+    settingsPageListenable.value = page;
     tester.view.physicalSize = const Size(1600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -74,6 +76,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final library = _Library();
+    settingsPageListenable.value = SettingsPage.library;
     await tester.pumpWidget(host(SettingsScreen(library: library)));
     await tester.pumpAndSettle();
 
@@ -93,7 +96,7 @@ void main() {
   testWidgets('deleting and restoring data wait for a running job', (
     tester,
   ) async {
-    await pumpWide(tester);
+    await pumpWide(tester, SettingsPage.data);
     ScanProgress.instance.publish(running: true, title: 'Combining');
     addTearDown(ScanProgress.instance.stop);
     for (final button in [
@@ -109,19 +112,16 @@ void main() {
     }
   });
 
-  // The Data buttons say what they do but not what it costs, so each one
-  // carries its description on the same row. Written as a sweep so an action
-  // that loses its line turns this red.
+  // Each Data button says what it costs on the same row.
   testWidgets('every Data action has its description beside it', (
     tester,
   ) async {
-    await pumpWide(tester);
+    await pumpWide(tester, SettingsPage.data);
 
     const pairs = {
       SettingsStrings.backupButton: SettingsStrings.backupTooltip,
       SettingsStrings.restoreButton: SettingsStrings.restoreTooltip,
       SettingsStrings.deleteDataButton: SettingsStrings.deleteDataTooltip,
-      SettingsStrings.setupWizardButton: SettingsStrings.setupHelp,
     };
     for (final MapEntry(key: label, value: description) in pairs.entries) {
       final row = find
@@ -137,158 +137,98 @@ void main() {
     expect(find.text('Remove missing systems'), findsNothing);
   });
 
-  testWidgets('each mode has its own choices', (tester) async {
+  testWidgets('each mode has its own choices, side by side', (tester) async {
     await initPlayView();
     addTearDown(() {
-      appModeListenable.value = AppMode.cleaning;
       cleaningViewListenable.value = PlayView.all;
       playViewListenable.value = const PlayView();
     });
-    await pumpWide(tester);
+    await pumpWide(tester, SettingsPage.modes);
 
-    Finder duplicates() => find.descendant(
-          of: find
-              .ancestor(
-                  of: find.text(SettingsStrings.duplicatesSwitch),
-                  matching: find.byType(Wrap))
-              .first,
-          matching: find.byType(UiSwitch),
-        );
-    bool on() => tester.widget<UiSwitch>(duplicates()).value;
+    final switches = find.descendant(
+      of: find
+          .ancestor(
+              of: find.text(SettingsStrings.duplicatesSwitch),
+              matching: find.byType(Row))
+          .first,
+      matching: find.byType(UiSwitch),
+    );
+    bool on(int i) => tester.widget<UiSwitch>(switches.at(i)).value;
+    expect([on(0), on(1)], [true, false]);
 
-    expect(on(), isTrue);
-    await tester.tap(duplicates());
+    await tester.tap(switches.at(0));
     await tester.pump();
-    expect(on(), isFalse);
+    expect([on(0), on(1)], [false, false]);
 
-    await tester.tap(find.text('Kiosk'));
+    await tester.tap(switches.at(1));
     await tester.pump();
-    await tester.tap(duplicates());
-    await tester.pump();
-    expect(on(), isTrue);
+    expect([on(0), on(1)], [false, true]);
     expect(cleaningViewListenable.value.duplicates, isFalse);
+    expect(playViewListenable.value.duplicates, isTrue);
   });
 
-  testWidgets('the header switch flips between General and Systems', (
-    tester,
-  ) async {
+  testWidgets('a wide window keeps the list beside the page', (tester) async {
     await pumpWide(tester);
-    expect(find.text(SettingsStrings.changesSave), findsOneWidget);
     expect(find.byType(SystemSettingsSection), findsNothing);
+    // The first page is open: its name is in the list and over the page.
+    expect(find.text(SettingsPage.accounts.label), findsNWidgets(2));
 
-    await tester.tap(find.text(SettingsStrings.systems));
+    await tester.tap(find.text(SettingsPage.systems.label));
     await tester.pump();
     expect(find.byType(SystemSettingsSection), findsOneWidget);
-    expect(find.text(SettingsStrings.accountsTitle), findsNothing);
+    expect(find.text(SettingsPage.accounts.label), findsOneWidget);
   });
 
-  // Overflow stripes don't show in a profile build, so each desktop width is
-  // pumped. The scroll view spans the whole pane (the wheel works over the
-  // margins), Reset sits at the end of its row, the Kiosk switches share one
-  // right edge with the Layout control, and paired Data buttons line up.
-  for (final width in const [900.0, 1440.0, 2576.0]) {
-    testWidgets('General lays out at ${width.toInt()}px', (tester) async {
-      tester.view.physicalSize = Size(width, 2600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(host(const SettingsScreen()));
-      await tester.pump();
-
-      expect(tester.takeException(), isNull);
-      expect(
-        tester.getSize(find.byType(SingleChildScrollView).first).width,
-        width,
-      );
-
-      // The test font is wide enough to wrap Reset under its label at 900.
-      if (width > 900) {
-        final extensions = tester.getRect(
-          find.ancestor(
-            of: find.text(SettingsStrings.resetExtensionsButton),
-            matching: find.byType(Wrap),
-          ),
-        );
-        expect(
-          tester
-              .getRect(find.text(SettingsStrings.resetExtensionsButton))
-              .right,
-          extensions.right,
-        );
-      }
-
-      final layoutRight = tester
-          .getRect(find.text(SettingsStrings.layoutGrid).last)
-          .right;
-      for (final label in [
-        SettingsStrings.achievementCountSwitch,
-        SettingsStrings.fileTagsSwitch,
-      ]) {
-        final row = find.ancestor(
-          of: find.text(label),
-          matching: find.byType(Wrap),
-        );
-        final switchRect = tester.getRect(
-          find.descendant(of: row.first, matching: find.byType(UiSwitch)),
-        );
-        // The test font wraps the Layout control under its label at 900.
-        if (width > 900) {
-          expect(switchRect.right, closeTo(layoutRight, 16), reason: label);
-        }
-      }
-
-      // Below 900 the cards stack and the Data actions take one column.
-      if (width > 900) {
-        expect(
-          tester.getTopLeft(find.text(SettingsStrings.backupButton)).dy,
-          tester.getTopLeft(find.text(SettingsStrings.restoreButton)).dy,
-        );
-      }
-    });
-  }
-
-  for (final size in const [Size(360, 800), Size(800, 360), Size(700, 900)]) {
-    testWidgets('a phone gets thumb-sized full-width controls and phone words '
-        'at ${size.width.toInt()}px', (tester) async {
+  // Overflow stripes don't show in a profile build, so each page is pumped at
+  // the widths it has to fit.
+  for (final size in const [
+    Size(900, 700),
+    Size(1440, 900),
+    Size(2576, 1400),
+    Size(360, 800),
+    Size(800, 360),
+    Size(700, 900),
+  ]) {
+    testWidgets('every page fits at ${size.width.toInt()}px', (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(host(const SettingsScreen()));
-      await tester.pumpAndSettle();
-
-      expect(find.text(SettingsStrings.changesSave), findsNothing);
-      // The switch sits in the header beside the title.
-      expect(
-        find.descendant(
-          of: find.byType(PhoneHeader),
-          matching: find.text(SettingsStrings.generalTab),
-        ),
-        findsOneWidget,
-      );
-      // One field per row, each tall enough for a thumb.
-      final fields = find.byType(TextField);
-      expect(
-        tester.getRect(fields.at(1)).top,
-        greaterThan(tester.getRect(fields.at(0)).bottom),
-      );
-      expect(tester.getSize(fields.first).height, 44);
-      expect(find.text(SettingsStrings.romTapTitlePhone), findsOneWidget);
-      expect(find.text(SettingsStrings.romTapTitle), findsNothing);
-      // Delete comes last of the Data buttons.
-      double top(String label) => tester.getTopLeft(find.text(label)).dy;
-      expect(
-        top(SettingsStrings.deleteDataButton),
-        greaterThan(top(SettingsStrings.setupWizardButton)),
-      );
-      final button = find.widgetWithText(
-        OutlinedButton,
-        SettingsStrings.backupButton,
-      );
-      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
-
-      await tester.tap(find.text(SettingsStrings.systems));
-      await tester.pump();
-      expect(find.byType(SystemSettingsSection), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      for (final page in SettingsPage.values) {
+        settingsPageListenable.value = page;
+        // Not settled: a page can still be showing its spinner.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull, reason: page.name);
+      }
     });
   }
+
+  testWidgets('a phone opens a page from the list and goes back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(host(const SettingsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text(SettingsStrings.changesSave), findsNothing);
+
+    await tester.tap(find.text(SettingsPage.library.label));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(PhoneHeader),
+        matching: find.text(SettingsPage.library.label),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.getSize(find.byType(TextField).first).height,
+        greaterThanOrEqualTo(44));
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text(SettingsPage.data.label), findsOneWidget);
+    expect(find.text(SettingsStrings.setupWizardButton), findsOneWidget);
+  });
 }

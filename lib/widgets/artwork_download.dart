@@ -297,11 +297,10 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
               if (all.isNotEmpty) ...[
                 Text(ArtworkStrings.stillMissingHelp, style: _muted(context)),
                 const SizedBox(height: 6),
-                Wrap(spacing: 24, runSpacing: 4, children: [
+                _MissingTable([
                   for (final kind in ArtKind.values)
                     if (_lacking(all, kind) case final n when n > 0)
-                      Text(ArtworkStrings.missing(_words[kind]!.name, n),
-                          style: context.ui.body),
+                      (_words[kind]!.name, n),
                 ]),
               ],
             ],
@@ -342,6 +341,53 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// How many games still miss each kind, two kinds to a line where they fit.
+class _MissingTable extends StatelessWidget {
+  final List<(String, int)> counts;
+  const _MissingTable(this.counts);
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        // Keeps each number near its name.
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: LayoutBuilder(builder: (context, box) {
+          final across = box.maxWidth < 440 ? 1 : 2;
+          return Column(children: [
+            for (var i = 0; i < counts.length; i += across)
+              Row(children: [
+                for (var j = i; j < i + across; j++) ...[
+                  if (j > i) const SizedBox(width: 28),
+                  Expanded(
+                    child: j < counts.length
+                        ? _cell(context, counts[j], first: i == 0)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ]),
+          ]);
+        }),
+      );
+
+  Widget _cell(BuildContext context, (String, int) count,
+      {required bool first}) {
+    final ui = context.ui;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: first
+            ? null
+            : BoxDecoration(
+                border: Border(top: BorderSide(color: ui.hairline))),
+        child: Row(children: [
+          Expanded(child: Text(count.$1, style: ui.body)),
+          Text(ArtworkStrings.number(count.$2),
+              style: ui.mono.copyWith(fontWeight: FontWeight.w700)),
+        ]),
+      ),
     );
   }
 }

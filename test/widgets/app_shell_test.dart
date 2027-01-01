@@ -47,7 +47,7 @@ void main() {
   Finder nav(String label) => find.widgetWithText(InkWell, label);
 
   int index(WidgetTester tester) =>
-      tester.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+      tester.widget<IndexedStack>(find.byType(IndexedStack).first).index!;
 
   // Opens the More sheet and picks [label] from it.
   Future<void> pickFromMore(WidgetTester tester, String label) async {
@@ -160,7 +160,8 @@ void main() {
     await tester.pump();
 
     final before = tester.widget(find.byType(HomeScreen, skipOffstage: false));
-    playViewListenable.value = const PlayView(hot: false);
+    addTearDown(() => cleaningViewListenable.value = PlayView.all);
+    cleaningViewListenable.value = PlayView.all.copyWith(hot: false);
     await tester.pump();
     final after = tester.widget(find.byType(HomeScreen, skipOffstage: false));
 

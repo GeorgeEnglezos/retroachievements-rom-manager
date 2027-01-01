@@ -8,7 +8,7 @@ import '../services/file_actions.dart';
 import '../services/space_worker.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
-import 'app_shell.dart' show kSettingsDest, shellNavigate;
+import 'settings_pages.dart';
 import 'space_dialogs.dart';
 import 'ui/ui_button.dart';
 
@@ -115,7 +115,7 @@ class DolphinBox extends StatelessWidget {
             label: StorageStrings.openSettings,
             padding: 10,
             variant: UiButtonVariant.secondary,
-            onPressed: () => shellNavigate?.call(kSettingsDest),
+            onPressed: () => openSettingsPage(SettingsPage.systems),
           ),
         ],
       );
