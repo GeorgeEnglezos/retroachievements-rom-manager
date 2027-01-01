@@ -31,7 +31,7 @@ class FrontendImport {
 /// The apps with artwork or details for the ROMs in [romPaths], in
 /// [frontends] order. Searches the usual places, or only [folder] when given.
 Future<List<FrontendImport>> findFrontendImports(
-    String romRoot, Set<String> romPaths, {String? folder}) async {
+    List<String> romRoots, Set<String> romPaths, {String? folder}) async {
   final host = folder == null ? await HostFolders.read() : const HostFolders();
   final consoles = {
     for (final e in (await ScanSettings.folderConsoleOverrides()).entries)
@@ -39,18 +39,35 @@ Future<List<FrontendImport>> findFrontendImports(
   };
   final (imports, problems) = await Isolate.run(() {
     final problems = <String>[];
-    final imports = readFrontends(
-      RomIndex(romRoot, romPaths, consoles: consoles),
-      (f) => folder == null ? f.usualFolders(host, romRoot) : [folder],
-      problems.add,
-    );
-    return (imports, problems);
+    final imports = [
+      for (final root in romRoots)
+        ...readFrontends(
+          RomIndex(root, romPaths, consoles: consoles),
+          (f) => folder == null ? f.usualFolders(host, root) : [folder],
+          problems.add,
+        ),
+    ];
+    return (_perApp(imports), problems);
   });
   for (final problem in problems) {
     LogService.error('FrontendImport', problem);
   }
   return imports;
 }
+
+/// One entry per app, where several library folders each gave one.
+List<FrontendImport> _perApp(List<FrontendImport> imports) => [
+      for (final f in frontends)
+        if (imports.where((i) => i.frontendId == f.id).toList()
+            case final same && [final first, ...])
+          FrontendImport(
+            frontendId: f.id,
+            name: first.name,
+            folders: {for (final i in same) ...i.folders}.toList(),
+            games: [for (final i in same) ...i.games],
+            systems: {for (final i in same) ...i.systems},
+          ),
+    ];
 
 /// The synchronous part of [findFrontendImports]. Apps with nothing for the
 /// library are left out.

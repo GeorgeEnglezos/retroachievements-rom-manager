@@ -7,6 +7,7 @@ import 'package:rarm/models/game_entry.dart';
 import 'package:rarm/models/system_data.dart';
 import 'package:rarm/services/emulator_store.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/services/pref_keys.dart';
 import 'package:rarm/services/retroarch_cores.dart';
 import 'package:rarm/services/scan_settings.dart';
@@ -70,14 +71,14 @@ void main() {
   // on the real event loop; outside runAsync the load never finishes. Poll
   // rather than sleeping a fixed span, which races a loaded CI box.
   Future<void> pumpUntilLoaded(WidgetTester tester,
-      {double width = 900, bool? android}) async {
+      {double width = 900, bool? android, String wait = 'snes'}) async {
     tester.view.physicalSize = Size(width, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
       await tester.pumpWidget(host(android: android));
       final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (find.text('snes').evaluate().isEmpty) {
+      while (find.text(wait).evaluate().isEmpty) {
         if (DateTime.now().isAfter(deadline)) fail('system cards never loaded');
         await Future<void>.delayed(const Duration(milliseconds: 10));
         await tester.pump();
@@ -105,6 +106,37 @@ void main() {
 
   // The inventory and the system rows are one tab and one emulator list: an
   // emulator registered above is immediately pickable on every card below.
+  testWidgets('the same system in two library folders says where each is', (
+    tester,
+  ) async {
+    final other = Directory(p.join(dataDir.path, 'other'))..createSync();
+    final main = root.path;
+    libraryFoldersListenable.value = [main, other.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
+    SharedPreferences.setMockInitialValues({
+      PrefKeys.libraryFolders: [main, other.path],
+    });
+    final twin = Directory(p.join(other.path, 'snes'))..createSync();
+    final file = File(p.join(twin.path, 'game.bin'));
+    await tester.runAsync(() async {
+      file.writeAsStringSync('x');
+      await lib.save(
+        SystemData(
+          systemId: '',
+          systemPath: twin.path,
+          games: [GameEntry.unscanned(file.path, fileSize: 1)],
+          dismissedDuplicatePairs: <String>{},
+          consoleId: null,
+        ),
+      );
+    });
+    await pumpUntilLoaded(tester, wait: 'snes in $main');
+
+    expect(find.text('snes in $main'), findsOneWidget);
+    expect(find.text('snes in ${other.path}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('emulators in the inventory are offered to every system', (
     tester,
   ) async {

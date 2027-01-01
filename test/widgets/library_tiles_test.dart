@@ -225,4 +225,25 @@ void main() {
       expect(find.text('64 games'), findsOneWidget);
     });
   });
+
+  testWidgets('a system on an unplugged drive says so and where it is', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        SystemCard(
+          name: 'gba',
+          displayName: 'Pocket Advance',
+          stats: scanned,
+          consoleId: 5,
+          place: '/media/games',
+          offline: true,
+          onTap: () {},
+        ),
+      ),
+    );
+    expect(find.textContaining('gba in /media/games'), findsOneWidget);
+    expect(find.text('Not connected, 219 games'), findsOneWidget);
+    expect(find.text('202/219'), findsNothing);
+  });
 }

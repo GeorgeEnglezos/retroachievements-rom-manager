@@ -14,19 +14,18 @@ import '../services/data_wipe.dart';
 import '../services/display_name.dart';
 import '../services/library.dart';
 import '../services/log_service.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../strings.dart';
 import '../widgets/clear_data_dialog.dart';
 import '../widgets/app_mode_toggle.dart';
 import '../widgets/page_header.dart';
 import '../widgets/phone_header.dart';
-import '../widgets/pick_library_folder.dart';
+import '../widgets/library_folder_list.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/ra_account.dart';
 import '../widgets/screenscraper_account.dart';
 import '../widgets/theme_picker.dart';
 import '../services/scan_settings.dart';
-import '../services/settings_bus.dart';
 import '../services/rom_tap.dart';
 import '../widgets/shortcut_art_list.dart';
 import '../widgets/space_dialogs.dart' show mustWait;
@@ -35,6 +34,7 @@ import '../widgets/ui/ui_card.dart';
 import '../widgets/ui/ui_segmented.dart';
 import '../widgets/ui/ui_switch.dart';
 import '../widgets/ui_scale_control.dart';
+import 'home_screen.dart' show firstScanRequest;
 import 'setup_wizard.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -57,18 +57,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// 0 is General, 1 is Systems.
   int _tab = 0;
 
-  /// Systems and games in the library, for the folder card. Null until
-  /// loaded, and when the library cannot be read.
-  ({int systems, int games})? _counts;
-  Timer? _countsDebounce;
-  late final _countsChanged =
-      Listenable.merge([widget.library ?? Library.instance, settingsChanged]);
-
   @override
   void initState() {
     super.initState();
-    libraryFolderListenable.addListener(_load);
-    _countsChanged.addListener(_scheduleCounts);
+    libraryFoldersListenable.addListener(_load);
     _load();
     _loadVersion();
   }
@@ -91,9 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    libraryFolderListenable.removeListener(_load);
-    _countsChanged.removeListener(_scheduleCounts);
-    _countsDebounce?.cancel();
+    libraryFoldersListenable.removeListener(_load);
     _extensionsCtrl.dispose();
     _ignoredCtrl.dispose();
     _excludedCtrl.dispose();
@@ -111,30 +101,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _ignoredCtrl.text = ignored;
       _excludedCtrl.text = excluded;
     });
-    _loadCounts();
-  }
-
-  // The shell keeps this screen mounted, so a scan has to reach it. It saves
-  // once per system in a burst; coalesce.
-  void _scheduleCounts() {
-    _countsDebounce?.cancel();
-    _countsDebounce = Timer(const Duration(milliseconds: 300), _loadCounts);
-  }
-
-  Future<void> _loadCounts() async {
-    try {
-      final summaries = await (widget.library ?? Library.instance).summaries();
-      if (!mounted) return;
-      setState(
-        () => _counts = (
-          systems: summaries.length,
-          games: summaries.fold(0, (sum, s) => sum + s.titles),
-        ),
-      );
-    } catch (e) {
-      // The counts are a nicety; the card reads fine without them.
-      LogService.error('Settings/counts', 'library read failed', err: e);
-    }
   }
 
   Future<void> _clearData() async {
@@ -194,92 +160,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
   );
 
-  Widget _libraryFolderSection() {
-    final ui = context.ui;
-    final phone = _phone;
-    return ValueListenableBuilder<String?>(
-      valueListenable: libraryFolderListenable,
-      builder: (context, folder, _) {
-        final counts = _counts;
-        // A phone shows the whole path, however many lines it takes.
-        final path = Container(
-          constraints: BoxConstraints(
-            minHeight: context.controlHeight,
-            maxHeight: phone ? double.infinity : context.controlHeight,
-          ),
-          padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: phone ? 10 : 0,
-          ),
-          decoration: BoxDecoration(
-            color: phone ? ui.surface : ui.background,
-            borderRadius: ui.roundMd,
-            border: Border.all(color: phone ? ui.border : ui.hairline),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.folder_outlined,
-                size: phone ? 18 : 16,
-                color: ui.muted,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  folder ?? WizardStrings.noFolderPicked,
-                  maxLines: phone ? null : 1,
-                  overflow: phone ? null : TextOverflow.ellipsis,
-                  style: ui.body.copyWith(
-                    fontWeight: phone ? FontWeight.w400 : FontWeight.w500,
-                    color: folder == null ? ui.muted : ui.text,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-        final change = UiFocusZoom(
-          child: OutlinedButton(
-            onPressed: () => pickLibraryFolder(context),
-            child: Text(
-              folder == null
-                  ? SettingsStrings.pickFolderButton
-                  : SettingsStrings.changeFolderButton,
-            ),
-          ),
-        );
-        return _Section(
-          title: SettingsStrings.libraryFolderTitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (phone) ...[
-                path,
-                const SizedBox(height: 8),
-                change,
-              ] else
-                Row(
-                  children: [
-                    Expanded(child: path),
-                    const SizedBox(width: 8),
-                    change,
-                  ],
-                ),
-              _Help(
-                counts == null || folder == null
-                    ? SettingsStrings.libraryFolderHelp
-                    : SettingsStrings.libraryFolderHelpWithCounts(
-                        counts.systems,
-                        counts.games,
-                      ),
-                top: 8,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _libraryFoldersSection() => _Section(
+    title: SettingsStrings.libraryFoldersTitle,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _Help(SettingsStrings.libraryFoldersHelp),
+        const SizedBox(height: 12),
+        LibraryFolderList(library: widget.library, onAdded: _offerScan),
+      ],
+    ),
+  );
+
+  void _offerScan(String _) => ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: const Text(LibraryFolderStrings.added),
+      persist: false,
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(
+        label: LibraryFolderStrings.scan,
+        onPressed: () => firstScanRequest.value = true,
+      ),
+    ),
+  );
 
   Widget _scanFiltersSection() {
     final ui = context.ui;
@@ -741,7 +644,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, constraints) {
         final left = [
           _accountSection(),
-          _libraryFolderSection(),
+          _libraryFoldersSection(),
           _Section(
             title: ArtworkStrings.sectionTitle,
             child: ArtworkImportSection(library: widget.library),

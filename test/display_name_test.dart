@@ -36,6 +36,17 @@ void main() {
       );
     });
 
+    test('a name two library folders share is said once', () {
+      expect(
+        displayNameFor(
+          mode: NameMode.folderName,
+          consoleId: 3,
+          folderPaths: ['a/snes', 'b/snes', 'b/sfc'],
+        ),
+        'snes / sfc',
+      );
+    });
+
     test('combined group joins folder names in folderName mode', () {
       expect(
         displayNameFor(

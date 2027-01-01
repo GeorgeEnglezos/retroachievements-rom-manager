@@ -168,6 +168,26 @@ class ScrapedStore extends ChangeNotifier {
     await _save();
   }
 
+  /// The ROMs and pictures that were in a folder are somewhere else now;
+  /// [moved] gives a path's new place, or the path itself.
+  Future<void> moveAll(String Function(String) moved) async {
+    await load();
+    final before = {..._byApp};
+    _byApp.clear();
+    _mem.clear();
+    for (final apps in before.values) {
+      for (final MapEntry(key: app, value: g) in apps.entries) {
+        final path = moved(g.romPath);
+        (_byApp[romPathKey(path)] ??= {})[app] = g.copyWith(
+          romPath: path,
+          images: g.images.map((k, v) => MapEntry(k, moved(v))),
+        );
+      }
+    }
+    _byApp.keys.toList().forEach(_combine);
+    await _save();
+  }
+
   Future<void> _save() async {
     try {
       final f = await _file();

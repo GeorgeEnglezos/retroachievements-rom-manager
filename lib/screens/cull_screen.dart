@@ -8,6 +8,7 @@ import '../services/cull_deck_builder.dart';
 import '../services/display_name.dart';
 import '../services/cull_store.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/playlist_store.dart';
 import '../services/settings_bus.dart';
 import '../theme/ui_tokens.dart';
@@ -97,7 +98,7 @@ class _CullScreenState extends State<CullScreen> {
       final cards =
           buildCullDeck(games, consoleId: s.consoleId, consoleName: name);
       final done = cards.where((c) => decided.contains(c.memberKey)).length;
-      rows.add(_CullRowData(name, s.systemPath, s.consoleId, cards, done));
+      rows.add(_CullRowData(withPlace(name, s.systemPath), s.systemPath, s.consoleId, cards, done));
     }
     rows.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     if (!mounted || id != _loadId) return;

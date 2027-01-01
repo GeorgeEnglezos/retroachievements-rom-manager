@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../services/android_emulators.dart';
 import '../services/app_mode.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/play_view.dart';
 import '../services/retroarch_cores.dart';
 import '../services/settings_bus.dart';
@@ -84,15 +85,19 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   String _version = '';
   ReleaseUpdate? _update;
 
-  late final _exit = AppLifecycleListener(onExitRequested: () async {
-    await SpaceWorker.instance.stopForExit();
-    return AppExitResponse.exit;
-  });
+  late final _lifecycle = AppLifecycleListener(
+    // Drives come and go while the app is open.
+    onResume: Library.instance.refreshMissingSystems,
+    onExitRequested: () async {
+      await SpaceWorker.instance.stopForExit();
+      return AppExitResponse.exit;
+    },
+  );
 
   @override
   void initState() {
     super.initState();
-    _exit;
+    _lifecycle;
     shellNavigate = _navigateFromPushed;
     HardwareKeyboard.instance.addHandler(_onKey);
     _loadVersion();
@@ -160,7 +165,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     if (shellNavigate == _navigateFromPushed) shellNavigate = null;
-    _exit.dispose();
+    _lifecycle.dispose();
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -225,7 +230,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     required String logContext,
     required String Function(String err) failed,
   }) async {
-    final err = await AndroidEmulators.launchRomLogged(
+    final err = !await Library.instance.isReachable(romPath)
+        ? LibraryFolderStrings.needsFile(libraryFolderAround(romPath))
+        : await AndroidEmulators.launchRomLogged(
       package: package,
       kindId: kindId,
       consoleId: consoleId,

@@ -7,6 +7,7 @@ import '../models/rom_version.dart';
 import '../models/rom_tags.dart';
 import '../services/app_mode.dart';
 import '../services/hotness.dart';
+import '../services/library_folders.dart';
 import '../services/play_view.dart';
 import '../services/title_parts.dart';
 import '../theme/ui_tokens.dart';
@@ -25,6 +26,16 @@ Widget romBadge(String text, Color color, {String? tooltip, IconData? icon}) {
   final chip = UiBadge(label: text, color: color, icon: icon);
   return tooltip == null ? chip : Tooltip(message: tooltip, child: chip);
 }
+
+/// "Not connected": the library folder the file is in can't be reached.
+Widget? offlineBadge(RomResult rom, UiTokens ui) => !isOffline(rom.filePath)
+    ? null
+    : romBadge(
+        LibraryStrings.notConnected,
+        ui.warning,
+        tooltip: LibraryStrings.notConnectedTooltip,
+        icon: Icons.link_off,
+      );
 
 /// "DUP": another copy of this game exists in the folder. Never shown in play
 /// mode, which hides every action that could resolve a duplicate anyway.

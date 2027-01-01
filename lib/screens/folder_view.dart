@@ -19,6 +19,7 @@ import '../services/app_mode.dart';
 import '../services/console_map.dart';
 import '../services/file_actions.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/play_view.dart';
 import '../services/playlist_store.dart';
 import '../services/pref_keys.dart';
@@ -29,7 +30,6 @@ import '../models/user_progress.dart';
 import '../services/disc_decompressor.dart';
 import '../services/disc_formats.dart';
 import '../services/rom_entry.dart';
-import '../services/rom_file_lister.dart';
 import '../services/rom_filter.dart';
 import '../services/least_played_score.dart';
 import '../services/disc_grouping.dart';
@@ -275,10 +275,10 @@ class _FolderViewState extends State<FolderView> {
   // One file read per system; the directory is still listed so outside
   // changes surface.
   Future<void> _loadPersisted() async {
-    final files = await listRomFiles(
-      widget.folderPaths,
-      widget.enabledExtensions,
-    );
+    final files = [
+      for (final path in widget.folderPaths)
+        ...await _lib.filesIn(path, widget.enabledExtensions),
+    ];
 
     await _lib.readHeaders([for (final f in files) f.path]);
 
@@ -365,6 +365,19 @@ class _FolderViewState extends State<FolderView> {
     if (ScanRun.busy) return;
     final plan = await showFetchTasksDialog(context, global: false);
     if (plan == null || !mounted) return;
+    // A drive may have been unplugged since this page opened.
+    await _lib.refreshMissingSystems();
+    if (!mounted) return;
+    final away = widget.folderPaths.where(isOffline).toList();
+    if (away.isNotEmpty && plan.match) {
+      setState(() {}); // the rows say so too
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(LibraryStrings.notScannedOffline(
+              {for (final f in away) libraryFolderAround(f)}.toList())),
+        ),
+      );
+    }
     // Phase one, local and free: pick up files added or removed since the last
     // run so the scan below sees them.
     if (plan.refresh) {
@@ -512,10 +525,10 @@ class _FolderViewState extends State<FolderView> {
 
   // Re-walks the folder; new files show as not-fetched, removed drop out.
   Future<void> _refreshFiles() async {
-    final files = await listRomFiles(
-      widget.folderPaths,
-      widget.enabledExtensions,
-    );
+    final files = [
+      for (final path in widget.folderPaths)
+        ...await _lib.filesIn(path, widget.enabledExtensions),
+    ];
 
     await _lib.readHeaders([for (final f in files) f.path]);
     final existingPaths = {for (final r in _roms) r.filePath};
@@ -545,6 +558,17 @@ class _FolderViewState extends State<FolderView> {
     if (mustWait(context)) return;
     final credentials = await requireCredentials(context);
     if (credentials == null) return;
+    // A first match reads the whole file.
+    if (rom.gameId == null && !await _lib.isReachable(rom.filePath)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(LibraryFolderStrings.needsFile(
+              libraryFolderAround(rom.filePath))),
+        ),
+      );
+      return;
+    }
 
     final (username, apiKey) = credentials;
     final service = RaService(username: username, apiKey: apiKey);

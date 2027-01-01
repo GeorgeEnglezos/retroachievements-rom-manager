@@ -7,7 +7,7 @@ import '../models/folder_stats.dart' show formatBytes, groupedCount;
 import '../models/home_index.dart';
 import '../services/library.dart';
 import '../services/library_export.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../services/library_pdf_export.dart';
 import '../services/log_service.dart';
 import '../services/scan_health.dart';
@@ -151,13 +151,12 @@ class _ScanHealthScreenState extends State<ScanHealthScreen> {
   Widget _body(ScanHealth h) {
     // Share of all ROMs, except "with progress", which is of supported games.
     double of(int n, int total) => total == 0 ? 0 : n / total;
-    final folder = libraryFolderListenable.value ?? '';
     final counts = <Widget>[
       _CountCard(
         icon: Icons.videogame_asset,
         title: ScanHealthStrings.totalRoms,
         value: h.totalRoms,
-        note: ScanHealthStrings.filesFoundIn(folder),
+        note: ScanHealthStrings.filesFoundIn(libraryFoldersListenable.value),
       ),
       _CountCard(
         icon: Icons.check_circle,
@@ -589,7 +588,8 @@ class _SystemExportDialogState extends State<_SystemExportDialog> {
             UiDropdown<SystemSummary>(
               value: _system,
               items: [
-                for (final s in widget.systems) (value: s, label: s.name),
+                for (final s in widget.systems) 
+                  (value: s, label: withPlace(s.name, s.systemPath)),
               ],
               onChanged: (s) => setState(() => _system = s),
             ),

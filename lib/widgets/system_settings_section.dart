@@ -10,7 +10,7 @@ import '../services/console_map.dart';
 import '../services/emulator_catalog.dart';
 import '../services/emulator_store.dart';
 import '../services/library.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../services/retroarch_cores.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
@@ -193,15 +193,15 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    final root = libraryFolderListenable.value;
+    final folders = libraryFoldersListenable.value;
     // The inventory sits beside (or above) the systems it feeds: add an
     // emulator there and it drops straight into their dropdowns.
     final emulators = EmulatorSettingsSection(onChanged: _refresh);
     final systems = UiCollapsibleCard(
       title: SettingsStrings.systems,
-      note: data == null || root == null
+      note: data == null || folders.isEmpty
           ? null
-          : SettingsStrings.systemsNote(data.rows.length, root),
+          : SettingsStrings.systemsNote(data.rows.length, folders),
       description: SettingsStrings.systemsHelp,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,7 +233,7 @@ class _SystemSettingsSectionState extends State<SystemSettingsSection> {
                 final cards = [
                   for (final row in data.rows)
                     _SystemCard(
-                      key: ValueKey(row.folder),
+                      key: ValueKey(row.summary.systemPath),
                       row: row,
                       emulators: data.emulators,
                       connection: row.consoleId == null
@@ -365,7 +365,7 @@ class _SystemCard extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          row.folder,
+                          withPlace(row.folder, row.summary.systemPath),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: ui.body.copyWith(

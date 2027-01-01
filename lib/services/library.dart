@@ -8,13 +8,13 @@ import 'package:path_provider/path_provider.dart';
 import '../models/game_entry.dart';
 import '../models/home_index.dart' show SystemSummary, SearchIndexEntry;
 import '../models/system_data.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'atomic_write.dart';
 import 'file_actions.dart';
 import 'home_index_builder.dart';
+import 'library_folders.dart';
 import 'log_service.dart';
 import 'n3ds_files.dart';
-import 'pref_keys.dart';
+import 'rom_file_lister.dart';
 import 'scan_settings.dart';
 import 'scraper/rom_path_key.dart';
 
@@ -165,6 +165,8 @@ class Library extends ChangeNotifier {
   Future<bool> deleteRom(String path,
       {Future<bool> Function(String) recycle =
           FileActions.moveToRecycleBin}) async {
+    // Out of reach is not gone: the file would be back with its drive.
+    if (!await isReachable(path)) return false;
     final gone = await recycle(path);
     if (gone) await removeGame(path);
     return gone;
@@ -275,23 +277,23 @@ class Library extends ChangeNotifier {
   /// settings change takes effect app-wide without a rescan (mirrors the
   /// Storage tab, which filters at display time).
   Future<_ScanFilters> _scanFilters() async {
-    final prefs = await SharedPreferences.getInstance();
-    final root = prefs.getString(PrefKeys.lastFolder);
+    final folders = await chosenLibraryFolders();
     return _ScanFilters(
       (await ScanSettings.excludedFiles()).map((e) => e.toLowerCase()).toSet(),
       (await ScanSettings.ignoredFolders()).map((e) => e.toLowerCase()).toSet(),
-      root == null || root.isEmpty ? null : romPathKey(root),
+      folders,
     );
   }
 
   /// Whether the system at [systemPath] is hidden from every derived view:
-  /// ignored, its folder is gone, or it's stale from a previous library root
-  /// (not a direct child of the current one). Null root means no root is set
-  /// yet, so nothing is scoped out.
+  /// ignored, its folder is gone, or it's from a folder that left the library
+  /// (not a direct child of a current one). Null folders means none was ever
+  /// added, so nothing is scoped out.
   bool _hidden(String systemPath, _ScanFilters f) =>
       isSystemMissing(systemPath) ||
       ScanSettings.isFolderIgnored(systemPath, f.ignored) ||
-      (f.root != null && romPathKey(p.dirname(systemPath)) != f.root);
+      (f.folders != null &&
+          libraryFolderOf(systemPath, f.folders!) == null);
 
   /// Home-grid summaries, computed from in-memory system data. The single
   /// source of truth for "which systems exist": ignored, missing, out-of-root,
@@ -341,14 +343,21 @@ class Library extends ChangeNotifier {
   }
 
   /// Re-checks which system folders still exist and hides the ones that don't
-  /// from every derived view. Their data is deliberately kept, so a remounted
-  /// drive comes back on the next check instead of needing a rescan.
+  /// from every derived view. Their data is deliberately kept. The systems of
+  /// a library folder that can't be reached stay listed and count as offline
+  /// instead (see [isOffline]), since an unplugged drive deletes nothing.
   /// Notifies only when the answer changed. Safe to call unawaited.
   Future<void> refreshMissingSystems() async {
     await init();
+    final folders = await savedLibraryFolders();
+    final offline = {
+      for (final folder in folders)
+        if (!await isFolderConnected(folder)) romPathKey(folder),
+    };
     final gone = <String>{};
     // Snapshot: a save during the awaits would otherwise mutate _byId mid-loop.
     for (final d in _byId.values.toList()) {
+      if (offline.contains(romPathKey(p.dirname(d.systemPath)))) continue;
       try {
         if (!await Directory(d.systemPath).exists()) gone.add(romPathKey(d.systemPath));
       } catch (e) {
@@ -358,7 +367,9 @@ class Library extends ChangeNotifier {
             err: e);
       }
     }
-    if (setEquals(gone, _missingSystemPaths)) return;
+    final same = setEquals(offline, offlineFoldersListenable.value);
+    if (!same) offlineFoldersListenable.value = offline;
+    if (same && setEquals(gone, _missingSystemPaths)) return;
     _missingSystemPaths
       ..clear()
       ..addAll(gone);
@@ -370,13 +381,110 @@ class Library extends ChangeNotifier {
   bool isSystemMissing(String systemPath) =>
       _missingSystemPaths.contains(romPathKey(systemPath));
 
-  /// Every scanned system whose folder is not on disk right now. Snapshotted
+  /// Whether the library folder [folder] can be read right now.
+  Future<bool> isFolderConnected(String folder) async {
+    await init();
+    try {
+      final dir = Directory(folder);
+      // A network folder that is off can take minutes to say so.
+      return await Future(() async {
+        if (!await dir.exists()) return false;
+        // The place a drive was mounted at can stay behind, empty.
+        return !await dir.list().isEmpty || systemsIn(folder).isEmpty;
+      }).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether the library folder [path] is in can be read right now. True for a
+  /// path outside every one of them.
+  Future<bool> isReachable(String path) async {
+    for (final folder in await savedLibraryFolders()) {
+      if (p.isWithin(folder, path)) return isFolderConnected(folder);
+    }
+    return true;
+  }
+
+  /// The scanned system folders with games in the library folder [folder].
+  List<String> systemsIn(String folder) => [
+        for (final d in _byId.values)
+          if (d.games.isNotEmpty && libraryFolderOf(d.systemPath, [folder]) != null)
+            d.systemPath,
+      ];
+
+  /// The lowercase names of the folders in [folder]; none when it can't be read.
+  Future<Set<String>> folderNames(String folder) async {
+    try {
+      return {
+        await for (final e in Directory(folder).list())
+          if (e is Directory) p.basename(e.path).toLowerCase(),
+      };
+    } on FileSystemException {
+      return {};
+    }
+  }
+
+  /// The ROM files of [systemPath]: what is on disk, or what is known of it
+  /// while its library folder can't be reached. Anything that saves a file
+  /// list has to get it here, or an unplugged drive empties the system.
+  Future<List<RomFile>> filesIn(
+      String systemPath, Set<String> extensions) async {
+    final files = await listRomFiles([systemPath], extensions);
+    // Asked after the walk, which ends early when the drive goes away.
+    if (await isReachable(systemPath)) return files;
+    final keep = (await _scanFilters()).keepFor(systemPath);
+    return [
+      for (final g in (await load(systemPath)).games)
+        if (keep(g)) RomFile(g.filePath, g.fileSize ?? 0),
+    ];
+  }
+
+  /// The library folder [from] is now at [to]: every system in it goes along
+  /// with all that is known. [moved] gives the new place of a path.
+  Future<void> moveFolder(String from, String Function(String) moved) async {
+    await init();
+    return _locked(() async {
+      final dir = await _systemsDir();
+      for (final old in _byId.values.toList()) {
+        if (libraryFolderOf(old.systemPath, [from]) == null) continue;
+        final path = moved(old.systemPath);
+        final there = _findByPath(path);
+        // A new id, so that a folder added at the old place gets its own file.
+        final d = old.copyWith(
+          systemId: there?.systemId ?? _idForPath(path),
+          systemPath: path,
+          games: [
+            for (final g in old.games)
+              GameEntry.fromJson({...g.toJson(), 'filePath': moved(g.filePath)}),
+          ],
+          dismissedDuplicatePairs: {
+            for (final pair in old.dismissedDuplicatePairs)
+              (pair.split('|').map(moved).toList()..sort()).join('|'),
+          },
+        );
+        await writeAtomic(
+            File(p.join(dir.path, '${d.systemId}.json')), jsonEncode(d.toJson()));
+        _byId[d.systemId] = d;
+        if (d.systemId == old.systemId) continue;
+        _byId.remove(old.systemId);
+        final file = File(p.join(dir.path, '${old.systemId}.json'));
+        if (await file.exists()) await file.delete();
+      }
+      _replacedCount++;
+      notifyListeners();
+    });
+  }
+
+  /// Every scanned system whose folder is not on disk right now, bar those of
+  /// a library folder that can't be reached. Snapshotted
   /// off [_byId] first, so a concurrent save can't mutate it mid-loop.
   Future<List<SystemData>> _goneSystems() async {
     final gone = <SystemData>[];
     for (final d in _byId.values.toList()) {
       try {
         if (await Directory(d.systemPath).exists()) continue;
+        if (!await isReachable(d.systemPath)) continue;
       } catch (_) {
         // An IO error (offline drive) counts as present, so a transient
         // failure never hides or deletes data.
@@ -388,17 +496,15 @@ class Library extends ChangeNotifier {
   }
 
   /// Folder paths of the systems [pruneMissingSystems] would delete, so the
-  /// caller can name them in a confirmation. An unplugged drive is
-  /// indistinguishable from a deleted folder here, which is exactly why the
-  /// delete is worth confirming.
+  /// caller can name them in a confirmation.
   Future<List<String>> missingSystemNames() async {
     await init();
     return [for (final d in await _goneSystems()) d.systemPath]..sort();
   }
 
   /// Permanently deletes every system whose folder no longer exists. A manual
-  /// cleanup for a moved or renamed library; the automatic path only hides
-  /// missing systems ([refreshMissingSystems]) so a remounted drive returns.
+  /// cleanup for deleted or renamed system folders; the automatic path only
+  /// hides them ([refreshMissingSystems]).
   /// Returns how many systems were removed.
   Future<int> pruneMissingSystems() async {
     await init();
@@ -433,9 +539,8 @@ class Library extends ChangeNotifier {
 class _ScanFilters {
   final Set<String> excluded;
   final Set<String> ignored;
-  /// Current library root (normalized), or null when none is set.
-  final String? root;
-  const _ScanFilters(this.excluded, this.ignored, this.root);
+  final List<String>? folders;
+  const _ScanFilters(this.excluded, this.ignored, this.folders);
 
   bool Function(GameEntry g) keepFor(String systemPath) => (g) =>
       !ScanSettings.isFileExcluded(g.filePath, excluded) &&

@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'app_mode.dart';
 import 'app_theme.dart';
 import 'display_name.dart';
-import 'library_folder.dart';
+import 'library_folders.dart';
 import 'play_view.dart';
 import 'rom_tap.dart';
 import 'scan_settings.dart';
@@ -26,8 +26,9 @@ final Listenable settingsChanged = Listenable.merge([
   appModeListenable,
   appThemeListenable,
   combineSystemsListenable,
-  libraryFolderListenable,
+  libraryFoldersListenable,
   nameModeListenable,
+  offlineFoldersListenable,
   otherSettingsListenable,
   playViewListenable,
   romTapListenable,

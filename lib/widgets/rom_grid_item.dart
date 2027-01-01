@@ -145,6 +145,7 @@ class RomGridItem extends StatelessWidget {
           textPadding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           fileName: fileName,
           artOverlays: [
+            ?_onArt(context, offlineBadge(rom, ui), plate: true),
             ?_onArt(
               context,
               discBadge(discCount, ui, path: rom.filePath),
@@ -316,6 +317,11 @@ class RomGridItem extends StatelessWidget {
                             spacing: 4,
                             runSpacing: 4,
                             children: [
+                              ?_onArt(
+                                context,
+                                offlineBadge(rom, ui),
+                                plate: true,
+                              ),
                               if (!phone) ?_hotTag(ui),
                               ?_onArt(
                                 context,

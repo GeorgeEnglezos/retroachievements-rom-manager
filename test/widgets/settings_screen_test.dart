@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:rarm/widgets/ui/ui_dialog.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/screens/settings_screen.dart';
 import 'package:rarm/models/home_index.dart';
 import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/library.dart';
-import 'package:rarm/services/library_folder.dart';
+import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
@@ -21,7 +22,7 @@ class _Library extends Library {
 
   void scanned(String name, int games) {
     _systems.add(SystemSummary(
-        systemPath: name,
+        systemPath: p.join('roms', name),
         systemId: name,
         name: name,
         consoleId: null,
@@ -32,6 +33,10 @@ class _Library extends Library {
         lastScanned: null));
     notifyListeners();
   }
+
+  // The made-up folder would count as unplugged.
+  @override
+  Future<void> refreshMissingSystems() async {}
 
   @override
   Future<List<SystemSummary>> summaries() async => _systems;
@@ -62,8 +67,8 @@ void main() {
   // Settings stays mounted behind the other tabs, so a scan has to reach it.
   testWidgets('a scan updates the game count and the Systems tab',
       (tester) async {
-    libraryFolderListenable.value = 'roms';
-    addTearDown(() => libraryFolderListenable.value = null);
+    libraryFoldersListenable.value = ['roms'];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     tester.view.physicalSize = const Size(1600, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -74,7 +79,7 @@ void main() {
     library.scanned('snes', 1);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.textContaining('1 system, 1 game.'), findsOneWidget);
+    expect(find.text(LibraryFolderStrings.counts(1, 1)), findsOneWidget);
 
     await tester.tap(find.text(SettingsStrings.systems));
     await tester.pumpAndSettle();

@@ -148,6 +148,7 @@ void main() {
     'ra_avatar_path',
     'ra_avatar_version',
     'last_folder',
+    'library_folders',
     'setup_done',
     'playlists',
     'emulators',

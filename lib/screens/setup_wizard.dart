@@ -5,10 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../services/log_service.dart';
 import '../services/console_map.dart';
 import '../services/credentials.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../services/pref_keys.dart';
 import '../services/rom_file_lister.dart';
 import '../services/scan_settings.dart';
@@ -18,7 +19,7 @@ import '../theme/ui_tokens.dart';
 import '../widgets/found_artwork_list.dart';
 import '../widgets/app_mode_toggle.dart';
 import '../widgets/phone_header.dart';
-import '../widgets/pick_library_folder.dart';
+import '../widgets/library_folder_list.dart';
 import '../widgets/restore_backup.dart';
 import '../widgets/theme_picker.dart';
 import '../widgets/ui_scale_control.dart';
@@ -30,9 +31,11 @@ import '../widgets/ra_account.dart';
 import '../widgets/ra_image.dart';
 import '../widgets/ui/ui_focusable.dart';
 
-/// Finds what other apps on this device have for [romPaths] under [root].
-typedef ArtworkFinder =
-    Future<List<FrontendImport>> Function(String root, Set<String> romPaths);
+/// Finds what other apps on this device have for [romPaths] under [roots].
+typedef ArtworkFinder = Future<List<FrontendImport>> Function(
+  List<String> roots,
+  Set<String> romPaths,
+);
 
 /// Opens setup as a modal. Tapping outside does not close it; a half-finished
 /// setup is left by Skip, which still marks it handled.
@@ -51,9 +54,6 @@ class SetupWizard extends StatefulWidget {
   /// Injectable for tests; defaults to a real RA profile lookup.
   final CredentialVerifier? verifyCredentials;
 
-  /// Injectable for tests: skips the system folder picker.
-  final String? initialFolder;
-
   /// Injectable for tests: opens straight on a given step.
   final int initialStep;
 
@@ -64,7 +64,6 @@ class SetupWizard extends StatefulWidget {
   const SetupWizard({
     super.key,
     this.verifyCredentials,
-    this.initialFolder,
     this.initialStep = 0,
     this.findArtwork = findFrontendImports,
     this.storeArtwork = storeImports,
@@ -77,20 +76,18 @@ class SetupWizard extends StatefulWidget {
 class _SetupWizardState extends State<SetupWizard> {
   late int _step = widget.initialStep;
   VerifiedCredentials? _verifiedCredentials;
-  String? _folder;
   bool _finishing = false;
 
   static final _lastStep = _stepNames.length - 1;
 
-  CredentialVerifier get _verify =>
-      widget.verifyCredentials ?? verifyWithRa;
+  CredentialVerifier get _verify => widget.verifyCredentials ?? verifyWithRa;
 
   // Step 1 (credentials) must verify before the user can move on; a wrong key
   // is the one setup mistake that fails silently everywhere else. Step 2 needs
   // a folder; there is nothing to scan without one.
   bool get _canContinue => switch (_step) {
     1 => _verifiedCredentials != null,
-    2 => _folder != null,
+    2 => libraryFoldersListenable.value.isNotEmpty,
     _ => _step < _lastStep,
   };
 
@@ -123,13 +120,12 @@ class _SetupWizardState extends State<SetupWizard> {
       onVerifiedChanged: (v) => setState(() => _verifiedCredentials = v),
     ),
     2 => _FolderStep(
-      initialFolder: widget.initialFolder,
       findArtwork: widget.findArtwork,
       storeArtwork: widget.storeArtwork,
-      onFolderChanged: (f) => setState(() => _folder = f),
+      onFoldersChanged: () => setState(() {}),
     ),
     3 => const _StyleStep(),
-    _ => _FirstScanStep(folder: _folder),
+    _ => const _FirstScanStep(),
   };
 
   // Only the current step: a PageView needs a fixed height, which stretched
@@ -175,41 +171,48 @@ class _SetupWizardState extends State<SetupWizard> {
     );
     return Dialog.fullscreen(
       backgroundColor: ui.background,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PhoneHeader(
-            title: WizardStrings.setupTitle,
-            actions: [
-              UiFocusZoom(
-                child: InkWell(
-                  onTap: _finish,
-                  borderRadius: ui.roundSm,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 13,
-                    ),
-                    child: Text(
-                      WizardStrings.skipSetup,
-                      style: ui.body.copyWith(
-                        fontSize: 13,
-                        height: 18 / 13,
-                        decoration: TextDecoration.underline,
+      // Its own messenger: this page covers the app's, which would show
+      // messages behind it.
+      child: ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: ui.background,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PhoneHeader(
+                title: WizardStrings.setupTitle,
+                actions: [
+                  UiFocusZoom(
+                    child: InkWell(
+                      onTap: _finish,
+                      borderRadius: ui.roundSm,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 13,
+                        ),
+                        child: Text(
+                          WizardStrings.skipSetup,
+                          style: ui.body.copyWith(
+                            fontSize: 13,
+                            height: 18 / 13,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: WizardStepBar(current: _step),
+              ),
+              SizedBox(height: context.isLandscapePhone ? 12 : 28),
+              Expanded(child: _steps(16)),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: WizardStepBar(current: _step),
-          ),
-          SizedBox(height: context.isLandscapePhone ? 12 : 28),
-          Expanded(child: _steps(16)),
-          SafeArea(
+          bottomNavigationBar: SafeArea(
             top: false,
             child: Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -243,7 +246,7 @@ class _SetupWizardState extends State<SetupWizard> {
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -417,58 +420,61 @@ class WizardStepBar extends StatelessWidget {
               ],
             )
           : Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                UiProgressBar(value: (current + 1) / total, segments: total),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (var i = 0; i < total; i++)
-                      Expanded(
-                        child: Row(
-                          children: [
-                            if (i < current) ...[
-                              Icon(Icons.check, size: 13, color: ui.text),
-                              const SizedBox(width: 5),
-                            ],
-                            Flexible(
-                              child: Text(
-                                _stepNames[i],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: ui.body.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: i == current
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                  color: i > current ? ui.muted : ui.text,
-                                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      UiProgressBar(
+                        value: (current + 1) / total,
+                        segments: total,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          for (var i = 0; i < total; i++)
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  if (i < current) ...[
+                                    Icon(Icons.check, size: 13, color: ui.text),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      _stepNames[i],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: ui.body.copyWith(
+                                        fontSize: 13,
+                                        fontWeight: i == current
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                        color: i > current ? ui.muted : ui.text,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
-                  ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Transform.translate(
+                  offset: const Offset(0, -4),
+                  child: Text(
+                    WizardStrings.stepOf(current + 1, total),
+                    style: ui.body.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 16),
-          Transform.translate(
-            offset: const Offset(0, -4),
-            child: Text(
-              WizardStrings.stepOf(current + 1, total),
-              style: ui.body.copyWith(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -624,13 +630,13 @@ class _StyleStep extends StatelessWidget {
               ],
             )
           : Row(
-        children: [
-          SizedBox(width: 86, child: Text(name, style: label)),
-          control,
-          const SizedBox(width: 16),
-          Expanded(child: _Note(note)),
-        ],
-      ),
+              children: [
+                SizedBox(width: 86, child: Text(name, style: label)),
+                control,
+                const SizedBox(width: 16),
+                Expanded(child: _Note(note)),
+              ],
+            ),
     );
     return SingleChildScrollView(
       child: Column(
@@ -990,17 +996,15 @@ typedef _SystemRow = ({
 });
 
 class _FolderStep extends StatefulWidget {
-  /// Called with the chosen root so the shell can unlock Continue.
-  final ValueChanged<String?> onFolderChanged;
-  final String? initialFolder;
+  /// Called when a folder came or went, so the shell can unlock Continue.
+  final VoidCallback onFoldersChanged;
   final ArtworkFinder findArtwork;
   final Future<void> Function(Iterable<FrontendImport>) storeArtwork;
 
   const _FolderStep({
-    required this.onFolderChanged,
+    required this.onFoldersChanged,
     required this.findArtwork,
     required this.storeArtwork,
-    this.initialFolder,
   });
 
   @override
@@ -1008,7 +1012,6 @@ class _FolderStep extends StatefulWidget {
 }
 
 class _FolderStepState extends State<_FolderStep> {
-  String? _root;
   List<_SystemRow> _rows = [];
 
   // Bumped per load so a slow walk that lost the race can't publish its rows
@@ -1027,33 +1030,41 @@ class _FolderStepState extends State<_FolderStep> {
   @override
   void initState() {
     super.initState();
-    // Re-running setup shows the folder already in use.
-    _root = widget.initialFolder ?? libraryFolderListenable.value;
-    if (_root != null) _loadRows(_root!);
+    // Re-running setup shows the folders already in use.
+    libraryFoldersListenable.addListener(_onFolders);
+    _loadRows();
   }
 
-  Future<void> _pick() async {
-    final picked = await pickLibraryFolder(context);
-    if (picked == null || !mounted) return;
-    setState(() => _root = picked);
-    await _loadRows(picked);
+  @override
+  void dispose() {
+    libraryFoldersListenable.removeListener(_onFolders);
+    super.dispose();
+  }
+
+  void _onFolders() {
+    widget.onFoldersChanged();
+    _loadRows();
   }
 
   // Names and detected consoles land immediately; ROM counts are filled in per
   // folder afterwards so a large library never stalls the list.
-  Future<void> _loadRows(String root) async {
+  Future<void> _loadRows() async {
     final generation = ++_loadGeneration;
     final ignored = (await ScanSettings.ignoredFolders())
         .map((e) => e.toLowerCase())
         .toSet();
     final dirs = <Directory>[];
-    final rootDir = Directory(root);
-    if (await rootDir.exists()) {
-      await for (final entity in rootDir.list()) {
-        if (entity is! Directory) continue;
-        // Excluded folders are listed too, greyed out; otherwise excluding one
-        // makes it vanish with no way to change your mind.
-        dirs.add(entity);
+    final roots = libraryFoldersListenable.value;
+    for (final root in roots) {
+      try {
+        await for (final entity in Directory(root).list()) {
+          if (entity is! Directory) continue;
+          // Excluded folders are listed too, greyed out; otherwise excluding
+          // one makes it vanish with no way to change your mind.
+          dirs.add(entity);
+        }
+      } on FileSystemException {
+        // The list above the rows says it can't be found.
       }
     }
     dirs.sort(
@@ -1082,17 +1093,16 @@ class _FolderStepState extends State<_FolderStep> {
       _artwork = const [];
       _imported = null;
     });
-    widget.onFolderChanged(root);
-    _countRoms(root, generation);
+    _countRoms(roots, generation);
   }
 
-  Future<void> _countRoms(String root, int generation) async {
+  Future<void> _countRoms(List<String> roots, int generation) async {
     final rows = _rows;
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].excluded) continue; // not scanned, so not worth walking
       if (!await _countFolder(i, rows)) return; // list replaced under us
     }
-    await _findArtwork(root, generation);
+    await _findArtwork(roots, generation);
   }
 
   /// Walks one folder and writes its ROM count back. Returns false when the
@@ -1122,12 +1132,12 @@ class _FolderStepState extends State<_FolderStep> {
   // Every ROM path is known now, and matching needs no more than that, so this
   // does not have to wait for the first RA sweep. What is imported only ever
   // fills gaps RA leaves.
-  Future<void> _findArtwork(String root, int generation) async {
+  Future<void> _findArtwork(List<String> roots, int generation) async {
     if (_romPaths.isEmpty) return;
     setState(() => _lookingForArtwork = true);
     var found = const <FrontendImport>[];
     try {
-      found = await widget.findArtwork(root, Set.of(_romPaths));
+      found = await widget.findArtwork(roots, Set.of(_romPaths));
     } catch (e) {
       // Artwork is a bonus; a bad file must not derail setup.
       LogService.error('SetupWizard/findArtwork', 'search failed', err: e);
@@ -1138,6 +1148,13 @@ class _FolderStepState extends State<_FolderStep> {
       _artwork = found;
     });
   }
+
+  // Both settings go by folder name, so they take in the folders of that name
+  // in every library folder.
+  List<int> _sameName(_SystemRow row) => [
+    for (var i = 0; i < _rows.length; i++)
+      if (_rows[i].name.toLowerCase() == row.name.toLowerCase()) i,
+  ];
 
   // Excluding hides a folder from every scan (Settings calls the same list
   // "ignored folders"). Reversible here, so a mis-click costs nothing.
@@ -1150,26 +1167,31 @@ class _FolderStepState extends State<_FolderStep> {
       await ScanSettings.removeIgnoredFolder(row.name);
     }
     if (!mounted || !identical(rows, _rows)) return;
-    final current = _rows[index];
+    final same = _sameName(row);
     setState(() {
-      _rows[index] = (
-        name: current.name,
-        path: current.path,
-        consoleId: current.consoleId,
-        romCount: excluded ? null : current.romCount,
-        excluded: excluded,
-      );
+      for (final i in same) {
+        final current = rows[i];
+        rows[i] = (
+          name: current.name,
+          path: current.path,
+          consoleId: current.consoleId,
+          romCount: excluded ? null : current.romCount,
+          excluded: excluded,
+        );
+      }
     });
-    if (excluded) {
-      // Drop its files so a later import cannot match against a folder the
-      // user just excluded.
-      _romPaths.removeWhere((f) => p.isWithin(row.path, f));
-      return;
+    for (final i in same) {
+      if (excluded) {
+        // Drop its files so a later import cannot match against a folder the
+        // user just excluded.
+        _romPaths.removeWhere((f) => p.isWithin(rows[i].path, f));
+      } else if (!await _countFolder(i, rows)) {
+        // Re-including has to walk the folder again: its count was cleared on
+        // the way out, and without this the row sits on "counting..." with
+        // nothing actually counting.
+        return;
+      }
     }
-    // Re-including has to walk the folder again: its count was cleared on the
-    // way out, and without this the row sits on "counting..." with nothing
-    // actually counting.
-    await _countFolder(index, rows);
   }
 
   Future<void> _setConsole(int index, int? consoleId) async {
@@ -1177,65 +1199,31 @@ class _FolderStepState extends State<_FolderStep> {
     await ScanSettings.setFolderConsoleOverride(rows[index].name, consoleId);
     final resolved = await ScanSettings.consoleIdForFolder(rows[index].path);
     if (!mounted || !identical(rows, _rows)) return;
-    // Re-read: this row's ROM count may have landed while the override was
-    // being written, and the pre-await snapshot would reset it to "counting…".
-    final row = _rows[index];
+    // Re-read: a row's ROM count may have landed while the override was being
+    // written, and the pre-await snapshot would reset it to "counting…".
     setState(() {
-      _rows[index] = (
-        name: row.name,
-        path: row.path,
-        consoleId: resolved,
-        romCount: row.romCount,
-        excluded: row.excluded,
-      );
+      for (final i in _sameName(rows[index])) {
+        final row = rows[i];
+        rows[i] = (
+          name: row.name,
+          path: row.path,
+          consoleId: resolved,
+          romCount: row.romCount,
+          excluded: row.excluded,
+        );
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final ui = context.ui;
-    final phone = !context.hasSideMenuLayout;
     final scanned = _rows.where((r) => !r.excluded).length;
-    // A phone shows the whole path, however many lines it takes.
-    final path = Container(
-      constraints: BoxConstraints(
-        minHeight: context.controlHeight,
-        maxHeight: phone ? double.infinity : context.controlHeight,
-      ),
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: phone ? 10 : 0),
-      decoration: BoxDecoration(
-        color: ui.surfaceAlt,
-        borderRadius: ui.roundMd,
-        border: Border.all(color: ui.hairline),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.folder_outlined, size: 16, color: ui.muted),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              _root ?? WizardStrings.noFolderPicked,
-              maxLines: phone ? null : 1,
-              overflow: phone ? null : TextOverflow.ellipsis,
-              style: ui.body.copyWith(
-                color: _root == null ? ui.muted : ui.text,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    final pick = UiButton(
-      label: _root == null
-          ? WizardStrings.pickFolderButton
-          : WizardStrings.changeFolderButton,
-      variant: UiButtonVariant.secondary,
-      onPressed: _pick,
-    );
     final folders = _rows.isEmpty
         ? Text(
-            _root == null
-                ? WizardStrings.noFolderPicked
+            // The list above already says there is no folder.
+            libraryFoldersListenable.value.isEmpty
+                ? ''
                 : WizardStrings.noSubfolders,
             style: ui.body.copyWith(color: ui.muted),
           )
@@ -1246,18 +1234,7 @@ class _FolderStepState extends State<_FolderStep> {
         const _StepTitle(WizardStrings.folderTitle),
         const _Para(WizardStrings.folderBody),
         const SizedBox(height: 4),
-        if (phone) ...[
-          path,
-          const SizedBox(height: 8),
-          pick,
-        ] else
-          Row(
-            children: [
-              Expanded(child: path),
-              const SizedBox(width: 8),
-              pick,
-            ],
-          ),
+        const LibraryFolderList(),
         if (_lookingForArtwork || _artwork.isNotEmpty) ...[
           const SizedBox(height: 12),
           _ArtworkFound(
@@ -1293,10 +1270,12 @@ class _FolderStepState extends State<_FolderStep> {
     return _stepScrolls ? SingleChildScrollView(child: body) : body;
   }
 
-  /// Whether the whole step scrolls: on a phone, and while there is artwork to
-  /// tick. The folder list alone would get a sliver.
+  /// Whether the whole step scrolls: on a phone, with several library folders,
+  /// and while there is artwork to tick. The system list would get a sliver.
   bool get _stepScrolls =>
-      !context.hasSideMenuLayout || (_artwork.isNotEmpty && _imported == null);
+      !context.hasSideMenuLayout ||
+      libraryFoldersListenable.value.length > 1 ||
+      (_artwork.isNotEmpty && _imported == null);
 
   // The column header scrolls with the rows, so a short window shrinks the
   // list instead of overflowing it.
@@ -1346,14 +1325,18 @@ class _FolderStepState extends State<_FolderStep> {
         final i = item - 1;
         final row = _rows[i];
         final count = row.romCount;
+        // Two systems of one name: say where each is, in full.
+        final twin = _sameName(row).length > 1;
         final name = Text(
-          row.name,
+          twin
+              ? WizardStrings.folderIn(row.name, p.dirname(row.path))
+              : row.name,
           style: ui.body.copyWith(
             fontWeight: FontWeight.w600,
             color: row.excluded ? ui.muted : ui.text,
             decoration: row.excluded ? TextDecoration.lineThrough : null,
           ),
-          overflow: TextOverflow.ellipsis,
+          overflow: twin ? null : TextOverflow.ellipsis,
         );
         final status = Text(
           row.excluded
@@ -1417,8 +1400,7 @@ class _FolderStepState extends State<_FolderStep> {
 }
 
 class _FirstScanStep extends StatelessWidget {
-  final String? folder;
-  const _FirstScanStep({required this.folder});
+  const _FirstScanStep();
 
   @override
   Widget build(BuildContext context) {
@@ -1427,7 +1409,7 @@ class _FirstScanStep extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _StepTitle(WizardStrings.readyTitle),
-          _Para(WizardStrings.readyBody(folder)),
+          _Para(WizardStrings.readyBody(libraryFoldersListenable.value)),
           _Para(
             context.hasSideMenuLayout
                 ? WizardStrings.readyDuration

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/screens/home_screen.dart';
 import 'package:rarm/screens/setup_wizard.dart';
 import 'package:rarm/services/app_mode.dart';
@@ -11,6 +12,7 @@ import 'package:rarm/services/credentials.dart';
 import 'package:rarm/services/pref_keys.dart';
 import 'package:rarm/services/secret_store.dart';
 import 'package:rarm/models/scraped_game.dart';
+import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/scan_settings.dart';
 import 'package:rarm/services/scraper/frontend_import.dart';
 import 'package:rarm/strings.dart';
@@ -257,6 +259,8 @@ void main() {
     tester,
   ) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_test');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     addTearDown(() => root.deleteSync(recursive: true));
     Directory(p.join(root.path, 'Mystery System')).createSync();
 
@@ -268,7 +272,6 @@ void main() {
         tester,
         SetupWizard(
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
-          initialFolder: root.path,
           initialStep: 2,
         ),
       );
@@ -299,6 +302,8 @@ void main() {
 
   testWidgets('excluding a folder persists and can be undone', (tester) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_exclude');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     addTearDown(() => root.deleteSync(recursive: true));
     Directory(p.join(root.path, 'BIOS')).createSync();
 
@@ -307,7 +312,6 @@ void main() {
         tester,
         SetupWizard(
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
-          initialFolder: root.path,
           initialStep: 2,
         ),
       );
@@ -343,6 +347,8 @@ void main() {
 
   testWidgets('re-enabling a folder counts its ROMs again', (tester) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_recount');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     addTearDown(() => root.deleteSync(recursive: true));
     final system = Directory(p.join(root.path, 'Game Boy'))..createSync();
     File(p.join(system.path, 'demo.gb')).writeAsStringSync('x');
@@ -352,7 +358,6 @@ void main() {
         tester,
         SetupWizard(
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
-          initialFolder: root.path,
           initialStep: 2,
           findArtwork: (r, paths) async => const [],
         ),
@@ -387,13 +392,15 @@ void main() {
   testWidgets('artwork from other apps is listed during setup and imported '
       'only on the button', (tester) async {
     final root = Directory.systemTemp.createTempSync('setup_wizard_artwork');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     addTearDown(() => root.deleteSync(recursive: true));
     final system = Directory(p.join(root.path, 'Game Boy'))..createSync();
     final rom = File(p.join(system.path, 'demo.gb'))..writeAsStringSync('x');
 
     // Finding and matching have their own tests; what matters here is that the
     // wizard hands over the ROMs the walk found, before any scan has run.
-    String? seenRoot;
+    List<String>? seenRoots;
     Set<String>? seenPaths;
     final stored = <String>[];
     await tester.runAsync(() async {
@@ -401,10 +408,9 @@ void main() {
         tester,
         SetupWizard(
           verifyCredentials: (u, k) async => '/UserPic/Player.png',
-          initialFolder: root.path,
           initialStep: 2,
           findArtwork: (r, paths) async {
-            seenRoot = r;
+            seenRoots = r;
             seenPaths = paths;
             return const [
               FrontendImport(
@@ -428,7 +434,7 @@ void main() {
     });
     await tester.pumpAndSettle();
 
-    expect(seenRoot, root.path);
+    expect(seenRoots, [root.path]);
     expect(seenPaths, contains(rom.path));
     expect(stored, isEmpty);
 
@@ -606,6 +612,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final root = Directory.systemTemp.createTempSync('setup_wizard_phone');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
     addTearDown(() => root.deleteSync(recursive: true));
     Directory(p.join(root.path, 'Handheld')).createSync();
 
@@ -613,7 +621,6 @@ void main() {
       await open(
         tester,
         SetupWizard(
-          initialFolder: root.path,
           initialStep: 2,
           findArtwork: (r, paths) async => const [],
         ),
@@ -631,6 +638,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Excluded, not scanned'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  // The full page covers the app's own message area.
+  testWidgets('a message shows on top of the phone page', (tester) async {
+    ScanProgress.instance.publish(running: true, title: 'Scanning');
+    addTearDown(ScanProgress.instance.stop);
+    await open(tester, const SetupWizard(initialStep: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(LibraryFolderStrings.add));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar).hitTestable(), findsOneWidget);
   });
 
   // The modal hugs a short step instead of stretching to the window, and a
@@ -657,6 +675,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final root = Directory.systemTemp.createTempSync('setup_wizard_widths');
+    libraryFoldersListenable.value = [root.path];
+    addTearDown(() => libraryFoldersListenable.value = const []);
       addTearDown(() => root.deleteSync(recursive: true));
       for (var i = 0; i < 30; i++) {
         Directory(p.join(root.path, 'Console $i')).createSync();
@@ -666,7 +686,6 @@ void main() {
         await open(
           tester,
           SetupWizard(
-            initialFolder: root.path,
             initialStep: 2,
             findArtwork: (r, paths) async => const [],
           ),

@@ -36,6 +36,9 @@ class IgnoredCandidates {
     await _persist(set);
   }
 
+  Future<void> renameAll(String Function(String) renamed) async =>
+      _persist(_mem = (await load()).map(renamed).toSet());
+
   Future<void> _persist(Set<String> set) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(PrefKeys.homeIgnoredSpotlights, set.toList());

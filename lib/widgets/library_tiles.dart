@@ -233,14 +233,29 @@ class ShortcutTile extends StatelessWidget {
 /// its count, or why there is none.
 class _SystemStatus extends StatelessWidget {
   final FolderStats? stats;
+  final bool offline;
   final bool supported;
   final TextStyle style;
 
   const _SystemStatus(
-      {required this.stats, required this.supported, required this.style});
+      {required this.stats,
+      required this.offline,
+      required this.supported,
+      required this.style});
 
   @override
   Widget build(BuildContext context) {
+    if (offline) {
+      // Shrinks a little rather than cutting the count off.
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          LibraryStrings.notConnectedGames(stats?.titles ?? 0),
+          style: style.copyWith(color: context.ui.warning),
+        ),
+      );
+    }
     final s = stats;
     final scanned = s != null && s.lastScanned != null && s.totalGames > 0;
     if (supported && scanned) {
@@ -272,6 +287,12 @@ class SystemRow extends StatelessWidget {
   final FolderStats? stats;
   final int? consoleId;
   final String? subtitle;
+
+  /// The library folder it is in, when there are several.
+  final String? place;
+
+  /// Its library folder can't be reached right now.
+  final bool offline;
   final bool favorite;
   final VoidCallback? onTap;
   final ValueChanged<Offset>? onMenu;
@@ -283,6 +304,8 @@ class SystemRow extends StatelessWidget {
     required this.stats,
     required this.consoleId,
     this.subtitle,
+    this.place,
+    this.offline = false,
     this.favorite = false,
     required this.onTap,
     this.onMenu,
@@ -295,7 +318,10 @@ class SystemRow extends StatelessWidget {
     final small =
         ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
     final sub = [
-      if (name != displayName) name,
+      if (place != null)
+        WizardStrings.folderIn(name, place!)
+      else if (name != displayName)
+        name,
       ?subtitle,
       if (s != null) LibraryStrings.gameCount(s.titles),
       if (s != null) formatBytes(s.totalSizeBytes),
@@ -311,7 +337,11 @@ class SystemRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              ConsoleLogoPlate(consoleId: consoleId, width: 72, height: 50),
+              Opacity(
+                opacity: offline ? 0.45 : 1,
+                child: ConsoleLogoPlate(
+                    consoleId: consoleId, width: 72, height: 50),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -346,6 +376,7 @@ class SystemRow extends StatelessWidget {
                     const SizedBox(height: 3),
                     _SystemStatus(
                       stats: s,
+                      offline: offline,
                       supported: ConsoleMap.isRaSupported(consoleId),
                       style: small,
                     ),
@@ -388,6 +419,12 @@ class SystemCard extends StatelessWidget {
   final FolderStats? stats;
   final int? consoleId;
   final String? subtitle;
+
+  /// The library folder it is in, when there are several.
+  final String? place;
+
+  /// Its library folder can't be reached right now.
+  final bool offline;
   final bool favorite;
   final VoidCallback? onTap;
   final ValueChanged<Offset>? onMenu;
@@ -399,6 +436,8 @@ class SystemCard extends StatelessWidget {
     required this.stats,
     required this.consoleId,
     this.subtitle,
+    this.place,
+    this.offline = false,
     this.favorite = false,
     required this.onTap,
     this.onMenu,
@@ -415,12 +454,13 @@ class SystemCard extends StatelessWidget {
       color: ui.muted,
     );
     final sub = [
-      name,
+      place == null ? name : WizardStrings.folderIn(name, place!),
       ?subtitle,
       if (!supported && s != null) LibraryStrings.gameCount(s.titles),
       if (s != null) formatBytes(s.totalSizeBytes),
     ].join(', ');
-    final status = _SystemStatus(stats: s, supported: supported, style: small);
+    final status = _SystemStatus(
+        stats: s, offline: offline, supported: supported, style: small);
     final card = UiCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -430,7 +470,11 @@ class SystemCard extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              ConsoleLogoPlate(consoleId: consoleId, width: 104, height: 72),
+              Opacity(
+                opacity: offline ? 0.45 : 1,
+                child: ConsoleLogoPlate(
+                    consoleId: consoleId, width: 104, height: 72),
+              ),
               if (favorite)
                 Positioned(
                   left: -4,
@@ -468,15 +512,20 @@ class SystemCard extends StatelessWidget {
                     style: ui.body.copyWith(
                       height: 18 / 14,
                       fontWeight: FontWeight.w600,
+                      color: offline ? ui.muted : null,
                     ),
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  sub,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: small,
+                Tooltip(
+                  // A path rarely fits here.
+                  message: place ?? '',
+                  child: Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 status,

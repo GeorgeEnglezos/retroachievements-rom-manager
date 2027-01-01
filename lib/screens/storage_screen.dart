@@ -11,6 +11,7 @@ import '../services/file_actions.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/playlist_store.dart';
 import '../services/scan_settings.dart';
 import '../services/settings_bus.dart';
@@ -126,10 +127,12 @@ class _StorageScreenState extends State<StorageScreen> {
   void _onNameModeChanged() => setState(() {});
 
   // A system folder's label, matching its Library tile.
-  String _systemName(String path) => displayNameFor(
-      mode: nameModeListenable.value,
-      consoleId: _consoleIds[path],
-      folderPaths: [path]);
+  String _systemName(String path) => withPlace(
+      displayNameFor(
+          mode: nameModeListenable.value,
+          consoleId: _consoleIds[path],
+          folderPaths: [path]),
+      path);
 
   Timer? _filterDebounce;
   bool _filtersDirty = false;
@@ -174,7 +177,11 @@ class _StorageScreenState extends State<StorageScreen> {
 
   Future<void> _load() async {
     final load = ++_loads;
-    final summaries = await _lib.summaries();
+    final summaries = [
+      for (final s in await _lib.summaries())
+        // There is nothing to measure on a drive that isn't there.
+        if (!isOffline(s.systemPath)) s,
+    ];
     final filter = await _filter();
     final consoleIds = <String, int?>{
       for (final s in summaries)
@@ -324,7 +331,10 @@ class _StorageScreenState extends State<StorageScreen> {
                   ],
                   if (_stack.length == 1) ...[
                     const SizedBox(width: 12),
-                    Text(StorageStrings.largestFirst,
+                    Text(
+                        offlineFoldersListenable.value.isEmpty
+                            ? StorageStrings.largestFirst
+                            : StorageStrings.offlineSkipped,
                         style: ui.body.copyWith(color: ui.muted)),
                   ],
                 ],
@@ -478,7 +488,8 @@ class _StorageScreenState extends State<StorageScreen> {
           isFolder: !isFile,
           title: system,
           subtitle: folder != null &&
-                  folder.toLowerCase() != system!.toLowerCase()
+                  withPlace(folder, it.path!).toLowerCase() !=
+                      system!.toLowerCase()
               ? folder
               : null,
           onTap: it.path == null

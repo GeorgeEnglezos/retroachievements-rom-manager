@@ -7,7 +7,7 @@ import 'package:rarm/models/game_entry.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/models/system_data.dart';
 import 'package:rarm/services/library.dart';
-import 'package:rarm/services/library_folder.dart';
+import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/services/scraper/frontend_import.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
@@ -37,10 +37,10 @@ void main() {
     library = Library(baseDir: tmp);
     stored.clear();
     searched.clear();
-    libraryFolderListenable.value = tmp.path;
+    libraryFoldersListenable.value = [tmp.path];
   });
   tearDown(() {
-    libraryFolderListenable.value = null;
+    libraryFoldersListenable.value = const [];
     tmp.deleteSync(recursive: true);
   });
 

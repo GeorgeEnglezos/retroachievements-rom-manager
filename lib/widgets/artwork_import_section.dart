@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/library.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../services/log_service.dart';
 import '../services/scraper/frontend_import.dart';
 import '../strings.dart';
@@ -19,7 +19,7 @@ class ArtworkImportSection extends StatefulWidget {
 
   /// The search, the picker and the store; tests pass their own.
   final Future<List<FrontendImport>> Function(
-      String romRoot, Set<String> romPaths, {String? folder}) find;
+      List<String> romRoots, Set<String> romPaths, {String? folder}) find;
   final Future<String?> Function(BuildContext) pick;
   final Future<void> Function(Iterable<FrontendImport>) store;
 
@@ -58,12 +58,12 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
     var found = const <FrontendImport>[];
     String? message;
     try {
-      final root = libraryFolderListenable.value;
+      final folders = libraryFoldersListenable.value;
       final paths = await (widget.library ?? Library.instance).allRomPaths();
-      if (root == null || paths.isEmpty) {
+      if (folders.isEmpty || paths.isEmpty) {
         message = ArtworkStrings.needsScan;
       } else {
-        found = await widget.find(root, paths, folder: folder);
+        found = await widget.find(folders, paths, folder: folder);
         if (found.isEmpty) {
           message = folder == null
               ? ArtworkStrings.nothingFound

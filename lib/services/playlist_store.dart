@@ -227,6 +227,18 @@ class PlaylistStore extends ChangeNotifier {
     if (changed) await _persist();
   }
 
+  /// [renameMember] for every key [renamed] changes.
+  Future<void> renameMembers(String Function(String) renamed) async {
+    await _ensureLoaded();
+    for (final pl in _mem.values) {
+      final members = pl.members.map(renamed).toSet();
+      pl.members
+        ..clear()
+        ..addAll(members);
+    }
+    await _persist();
+  }
+
   Future<void> setMembers(String id, Set<String> members) async {
     await _ensureLoaded();
     final pl = _mem[id];

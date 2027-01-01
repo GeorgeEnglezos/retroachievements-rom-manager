@@ -316,6 +316,7 @@ class RomRowTile extends StatelessWidget {
       text = _secondLine(ui, fg);
     }
     final badges = [
+      ?offlineBadge(rom, ui),
       ?hotBadge(rom),
       ?discBadge(row.discCount, ui, path: rom.filePath),
       if (display.showDupBadge) ?dupBadge(rom, ui),
@@ -702,6 +703,7 @@ class RomRowTile extends StatelessWidget {
     if (row.rom == null) return [];
     final rom = row.rom!;
     return [
+      ?offlineBadge(rom, ui),
       ?discBadge(row.discCount, ui, path: rom.filePath),
       if (display.showDupBadge) ?dupBadge(rom, ui),
       ?hotBadge(rom),

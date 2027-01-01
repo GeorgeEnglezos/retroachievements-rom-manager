@@ -3,6 +3,8 @@
 // test/tool/list_ui_strings_test.dart fails if a new literal slips into
 // lib/screens or lib/widgets.
 
+import 'services/library_folders.dart' show FolderClash;
+
 /// Shared formatting: separators and value shapes used across tabs.
 abstract final class CommonStrings {
   static const dotSep = ' · ';
@@ -113,7 +115,7 @@ abstract final class WizardStrings {
   // -- Welcome step
   static const welcomeTitle = 'Welcome to RARM';
   static const welcomeBody =
-      'RARM scans your ROM folder and looks each game up on '
+      'RARM scans your ROM folders and looks each game up on '
       'RetroAchievements. It shows which games you are close to mastering and '
       'which ones you could delete.';
   static const welcomeSetupCovers =
@@ -155,10 +157,8 @@ abstract final class WizardStrings {
   static const folderTitle = 'Your library';
   static const folderBody =
       'One subfolder per system. Untick the folders you do not want scanned.';
-  static const pickFolderButton = 'Pick folder';
-  static const changeFolderButton = 'Change folder';
-  static const noFolderPicked = 'No folder picked yet.';
   static const noSubfolders = 'No subfolders found in that folder.';
+  static String folderIn(String name, String folder) => '$name in $folder';
   static const foldersHeading = 'Folders';
   static String foldersSummary(int found, int scanned) =>
       '$found found, $scanned will be scanned';
@@ -170,8 +170,9 @@ abstract final class WizardStrings {
 
   // -- First scan step
   static const readyTitle = 'Ready for the first scan';
-  static String readyBody(String? folder) =>
-      'RARM now reads every file in ${folder ?? 'your library'}, works out '
+  static String readyBody(List<String> folders) =>
+      'RARM now reads every file in '
+      '${folders.length == 1 ? folders.single : 'your library folders'}, works out '
       'which game it is and looks it up on RetroAchievements. On a large '
       'library this can take a while.';
   static const readyDuration =
@@ -212,7 +213,7 @@ abstract final class HomeStrings {
   static const undo = 'Undo';
   static const emptyTitle = 'Your dashboard fills up as you play';
   static const emptyBody =
-      'Pick your ROM folder and run a scan on the Library tab. Games you '
+      'Add a library folder and run a scan on the Library tab. Games you '
       'have progress on show up here, closest to mastery first.';
   static const goToLibrary = 'Go to Library';
 
@@ -307,8 +308,12 @@ abstract final class LibraryStrings {
 
   // -- Grid
   static const pickFolderPrompt = 'Pick a folder to browse subfolders.';
-  static String folderCount(int count) =>
-      count == 1 ? '1 folder' : '$count folders';
+  static String folderCount(int count, {int away = 0}) =>
+      away > 0
+      ? '${count - away} of $count connected'
+      : count == 1
+      ? '1 folder'
+      : '$count folders';
   static String gameCount(int count) => '$count ${count == 1 ? 'game' : 'games'}';
 
   // -- Folder card
@@ -334,7 +339,15 @@ abstract final class LibraryStrings {
   static String newFilesFound(int n) =>
       '$n new file${n == 1 ? '' : 's'} found since the last scan.';
   static const fetchAction = 'Fetch';
-  static const folderMissing = 'Folder no longer exists. Pick a new one.';
+  static String notScannedOffline(List<String> folders) =>
+      'Not scanned, because RARM can\'t find '
+      '${folders.length == 1 ? 'this folder' : 'these folders'}: '
+      '${folders.join(', ')}';
+  static const notConnected = 'Not connected';
+  static String notConnectedGames(int games) =>
+      '$notConnected, ${gameCount(games)}';
+  static const notConnectedTooltip =
+      "The library folder this game is in can't be found right now";
   static String refreshedFolders(int added, int removed) =>
       'folders +$added / −$removed';
   static String refreshedFiles(int added, int removed) =>
@@ -349,8 +362,7 @@ abstract final class LibraryStrings {
   static String removeMissingBody(List<String> missing) =>
       'These folders are not on disk right now:\n\n'
       '${missing.join('\n')}\n\n'
-      'RARM will delete their scan results. If one is on an unplugged drive, '
-      'cancel and plug it in first.';
+      'RARM will delete their scan results.';
   static const removeButton = 'Remove';
   static String removedMissing(int count) =>
       'Removed $count missing system${count == 1 ? '' : 's'}.';
@@ -702,8 +714,11 @@ abstract final class ScanHealthStrings {
       '$supported of $lookedUp games that were checked on RetroAchievements';
   static const totalSize = 'Total size';
   static String percent(int p) => '$p%';
-  static String filesFoundIn(String folder) =>
-      folder.isEmpty ? 'Files found' : 'Files found in $folder';
+  static String filesFoundIn(List<String> folders) => switch (folders) {
+        [] => 'Files found',
+        [final only] => 'Files found in $only',
+        _ => 'Files found in ${folders.length} library folders',
+      };
   static const supportedNote = 'Matched, with achievements';
   static const unsupportedNote = 'Looked up, not on RetroAchievements';
   static const notFetchedNote = 'Not looked up yet';
@@ -949,6 +964,7 @@ abstract final class StorageStrings {
   static const allSystems = 'All systems';
   static const noScannedSizes = 'No scanned sizes yet. Scan a folder first.';
   static const back = 'Back';
+  static const offlineSkipped = "Folders that can't be found are not counted.";
   static const largestFirst =
       'Largest first. Open a system to see its folders and files.';
   static String headerSummary(String size, int systems) =>
@@ -1452,6 +1468,56 @@ abstract final class GameActionStrings {
   static const moveToRecycleBinTitle = 'Move to Recycle Bin?';
 }
 
+/// The folders the library is made of: Settings and the setup wizard.
+abstract final class LibraryFolderStrings {
+  static const none = 'No folder added yet.';
+  static const add = 'Add folder';
+  static const find = 'Find folder';
+  static const removeTooltip = 'Remove folder';
+  static const notFound = 'Folder not found.';
+  /// Follows [notFound] on its line.
+  static String gamesStay(int games) => games == 1
+      ? ' Its game stays in the library.'
+      : ' Its ${ArtworkStrings._count(games, 'game')} stay in the library.';
+  static const notScanned = 'No games found yet';
+  static String counts(int systems, int games) =>
+      '${ArtworkStrings._count(systems, 'system')}, '
+      '${ArtworkStrings._count(games, 'game')}';
+  static const added = 'Folder added. Scan it to see its games.';
+  static const scan = 'Scan now';
+
+  // -- Remove
+  static const removeTitle = 'Remove this folder from the library?';
+  static String removeBody(String folder, int games) =>
+      '$folder\n\n'
+      '${games == 0 ? '' : 'RARM stops showing ${games == 1 ? 'its game' : 'its ${ArtworkStrings._count(games, 'game')}'}. '}'
+      'No file is deleted. Add the folder again to get everything back.';
+
+  // -- Find
+  static String findTitle(String folder) => 'Where is $folder now?';
+  static const found = 'Folder found. Everything about its games came along.';
+  static String otherFolder(String folder) =>
+      'None of the systems from $folder are in that folder. If it is a '
+      'different one, use Add folder.';
+
+  static String clash(FolderClash clash, String other) => switch (clash) {
+        FolderClash.same => '$other is already in the list.',
+        FolderClash.inside =>
+          'That folder is inside $other, which is already in the list.',
+        FolderClash.around =>
+          'That folder contains $other, which is already in the list. Remove '
+              'that one first.',
+      };
+
+  // -- A game while its folder can't be found
+  static const offlineTitle = 'Not connected';
+  static String offlineBody(String folder) =>
+      "RARM can't find $folder right now. Connect its drive to play this game. "
+      'If the folder is somewhere else now, use Find folder in Settings.';
+  static String needsFile(String folder) =>
+      "RARM can't find $folder. Connect its drive and try again.";
+}
+
 /// Settings tab.
 abstract final class SettingsStrings {
   static String backupFileName(DateTime day) =>
@@ -1473,14 +1539,10 @@ abstract final class SettingsStrings {
   static const apiKeyLabel = WizardStrings.apiKeyLabel;
 
   // -- Library folder
-  static const libraryFolderTitle = 'Library folder';
-  static const libraryFolderHelp =
-      'The parent folder holding your per-system ROM subfolders.';
-  static const pickFolderButton = 'Pick folder';
-  static const changeFolderButton = 'Change folder';
-  static String libraryFolderHelpWithCounts(int systems, int games) =>
-      '$libraryFolderHelp ${ArtworkStrings._count(systems, 'system')}, '
-      '${ArtworkStrings._count(games, 'game')}.';
+  static const libraryFoldersTitle = 'Library folders';
+  static const libraryFoldersHelp =
+      'Each folder holds one subfolder per system. They can be on different '
+      'drives.';
 
   // -- Scan filters
   static const scanFiltersTitle = 'Scan filters';
@@ -1712,8 +1774,9 @@ abstract final class SettingsStrings {
   static const argumentsLabel = 'Arguments ({file.path} is the ROM)';
   static const argumentsRowLabel = 'Arguments';
   static const argumentsHint = '{file.path} is the ROM';
-  static String systemsNote(int folders, String root) =>
-      '$folders folder${folders == 1 ? '' : 's'} in $root';
+  static String systemsNote(int systems, List<String> folders) =>
+      '$systems folder${systems == 1 ? '' : 's'} in '
+      '${folders.length == 1 ? folders.single : '${folders.length} library folders'}';
   static String emulatorsNote(int count) => '$count added';
 
   // -- Clear data

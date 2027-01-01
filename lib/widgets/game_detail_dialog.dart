@@ -20,6 +20,7 @@ import '../services/title_parts.dart';
 import '../services/app_mode.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/console_image.dart';
 import '../services/mastery_effort.dart';
 import '../services/member_key.dart';
@@ -404,7 +405,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     if (!mounted) return;
     if (!deleted) {
       messenger.showSnackBar(
-        const SnackBar(content: Text(GameActionStrings.deleteFailed)),
+        SnackBar(
+          content: Text(
+            isOffline(rom.filePath)
+                ? LibraryFolderStrings.needsFile(
+                    libraryFolderAround(rom.filePath))
+                : GameActionStrings.deleteFailed,
+          ),
+        ),
       );
       return;
     }
@@ -819,6 +827,16 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           ),
         ),
       if (_multiDisc) _buildDiscSwitcher(context),
+      if (isOffline(rom.filePath))
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: _Notice(
+            key: const Key('offlineNotice'),
+            title: LibraryFolderStrings.offlineTitle,
+            body: LibraryFolderStrings.offlineBody(
+                libraryFolderAround(rom.filePath)),
+          ),
+        ),
       if (_n3dsNotice() case final notice?)
         Padding(padding: const EdgeInsets.only(top: 12), child: notice),
       SizedBox(height: _gap(18)),

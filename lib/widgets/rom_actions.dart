@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +15,7 @@ import '../services/app_mode.dart';
 import '../services/file_actions.dart';
 import '../services/icon_service.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/log_service.dart';
 import '../services/cartridge_trim.dart';
 import '../services/scan_run.dart';
@@ -95,6 +97,16 @@ class RomActions {
     this.groupPaths,
     this.onDetail,
   });
+
+  /// What can't be done while the file is out of reach.
+  static const _needFile = {
+    'play',
+    'play_with',
+    'shortcut',
+    'reveal',
+    'untrim',
+    'delete',
+  };
 
   List<String> get _paths => groupPaths ?? [rom.filePath];
 
@@ -277,6 +289,13 @@ class RomActions {
     final messenger = ScaffoldMessenger.of(context);
     void snack(String text) =>
         messenger.showSnackBar(SnackBar(content: Text(text)));
+    if (_needFile.contains(choice) &&
+        !await Library.instance.isReachable(rom.filePath)) {
+      snack(LibraryFolderStrings.needsFile(libraryFolderAround(rom.filePath)));
+      unawaited(Library.instance.refreshMissingSystems());
+      return;
+    }
+    if (!context.mounted) return;
 
     switch (choice) {
       case 'detail' when onDetail != null:

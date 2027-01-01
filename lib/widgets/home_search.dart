@@ -9,6 +9,7 @@ import '../services/app_mode.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
+import '../services/library_folders.dart';
 import '../services/playlist_store.dart';
 import '../services/scan_settings.dart';
 import '../models/rom_result.dart';
@@ -612,7 +613,7 @@ class _HomeSearchState extends State<HomeSearch> {
                     ),
                     Text(
                       LibraryStrings.searchSystemSubtitle(
-                          s.name, s.totalGames),
+                          withPlace(s.name, s.systemPath), s.totalGames),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:
@@ -693,7 +694,7 @@ class _HomeSearchState extends State<HomeSearch> {
                             ),
                             Text(
                               LibraryStrings.searchSystemSubtitle(
-                                s.name,
+                                withPlace(s.name, s.systemPath),
                                 s.totalGames,
                               ),
                               maxLines: 1,

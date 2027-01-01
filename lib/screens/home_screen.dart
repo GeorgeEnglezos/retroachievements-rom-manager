@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show setEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import '../services/ra_image_cache.dart';
@@ -27,7 +27,7 @@ import '../services/ra_service.dart';
 import '../services/console_map.dart';
 import '../services/display_name.dart';
 import '../services/favorite_systems.dart';
-import '../services/library_folder.dart';
+import '../services/library_folders.dart';
 import '../widgets/pick_library_folder.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
@@ -40,11 +40,11 @@ import '../widgets/home_search.dart';
 import '../services/library.dart';
 import '../services/disc_grouping.dart' show gameCount;
 import '../services/scraper/frontend_import.dart';
+import '../services/scraper/rom_path_key.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/folder_freshness.dart';
 import '../services/new_files_notice.dart';
 import '../services/incremental_scan.dart';
-import '../services/rom_file_lister.dart';
 import '../models/user_progress.dart';
 import '../models/game_entry.dart';
 import '../widgets/library_tiles.dart';
@@ -87,7 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, List<String>> _livePathsByKey = {};
   bool _isRunning = false;
   int _checked = 0;
-  String? _rootPath;
+  List<String> _roots = const [];
+  Set<String> _offline = const {};
   List<Directory> _subfolders = [];
   final Map<String, FolderStats> _stats = {};
 
@@ -282,8 +283,9 @@ class _HomeScreenState extends State<HomeScreen> {
   // the display flags, and the shell's IndexedStack never rebuilds it, so
   // re-read the lot rather than guessing which setting it was.
   Future<void> _onSettingsChanged() async {
-    if (libraryFolderListenable.value != _rootPath) {
-      _onLibraryFolderChanged(); // relists everything by itself
+    if (!listEquals(libraryFoldersListenable.value, _roots) ||
+        !setEquals(offlineFoldersListenable.value, _offline)) {
+      _loadSubfolders(); // relists everything by itself
       return;
     }
     await _onScanFiltersChanged();
@@ -295,29 +297,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _onScanFiltersChanged() async {
     final before = {..._ignoredFolders}; // copied: _loadFilters replaces it
     await _loadFilters();
-    if (!mounted || _rootPath == null) return;
+    if (!mounted || _roots.isEmpty) return;
     // Only the ignore list changes which folders exist; for an extension or
     // excluded-file edit the counts are enough, and relisting would blank
     // every card's stats for nothing.
     if (setEquals(before, _ignoredFolders)) {
       _loadFolderStats();
     } else {
-      _loadSubfolders(_rootPath!);
-    }
-  }
-
-  void _onLibraryFolderChanged() {
-    final path = libraryFolderListenable.value;
-    if (path == _rootPath) return;
-    setState(() => _rootPath = path);
-    if (path != null) {
-      _loadSubfolders(path);
-    } else {
-      setState(() {
-        _subfolders = [];
-        _stats.clear();
-        _folderConsoleIds.clear();
-      });
+      _loadSubfolders();
     }
   }
 
@@ -326,7 +313,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _favorites = await FavoriteSystems.all();
     await _loadHomeSortPref();
     await _loadUsername();
-    await _restoreLastFolder();
+    // First, so a drive that is off is known before its folder is listed.
+    await _lib.refreshMissingSystems();
+    if (!mounted) return;
+    _loadSubfolders();
     await _refreshPlaylists();
     await _refreshOnBoot();
 
@@ -350,14 +340,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Async lister (same filtering as the scan) so the walk doesn't freeze the UI.
   Future<Map<String, int>> _currentSizesFor(String systemPath) async {
-    final files = await listRomFiles([systemPath], _enabledExtensions);
+    final files = await _lib.filesIn(systemPath, _enabledExtensions);
     return {for (final f in files) f.path: f.size};
   }
 
-  // On boot: hide gone folders, silently re-walk file lists, and offer a
+  // On boot: silently re-walk file lists, and offer a
   // fetch if new files turned up.
   Future<void> _refreshOnBoot() async {
-    await _lib.refreshMissingSystems();
     final diff = await _refreshFiles();
     if (!mounted || diff.newUnmatched == 0) return;
     final n = diff.newUnmatched;
@@ -397,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // unknown folders are never hashed, so bootstrap their size-only entries
       // here instead (otherwise they'd stay empty forever).
       if (data.games.isEmpty && raSupported) continue;
-      final files = await listRomFiles([dir.path], _enabledExtensions);
+      final files = await _lib.filesIn(dir.path, _enabledExtensions);
       final byPath = {for (final g in data.games) g.filePath: g};
       final currentPaths = {for (final f in files) f.path};
 
@@ -513,25 +502,31 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _restoreLastFolder() async {
-    final last = libraryFolderListenable.value;
-    if (last != null && Directory(last).existsSync()) {
-      setState(() => _rootPath = last);
-      _loadSubfolders(last);
+  // The system folders of every library folder: what is on disk, or what is
+  // known of one that can't be reached.
+  void _loadSubfolders() {
+    final roots = libraryFoldersListenable.value;
+    final offline = offlineFoldersListenable.value;
+    final subs = <Directory>[];
+    for (final root in roots) {
+      try {
+        subs.addAll(offline.contains(romPathKey(root))
+            ? _lib.systemsIn(root).map(Directory.new)
+            : Directory(root).listSync().whereType<Directory>());
+      } on FileSystemException catch (e) {
+        // Gone since the last look; the next one marks it offline.
+        LogService.error('HomeScreen/loadSubfolders', 'Cannot list $root',
+            err: e);
+        subs.addAll(_lib.systemsIn(root).map(Directory.new));
+      }
     }
-  }
-
-  void _loadSubfolders(String path) {
-    // The root can be an unmounted drive; keep the cached cards rather than
-    // throwing out of whichever listener triggered this.
-    if (!Directory(path).existsSync()) return;
-    final subs = Directory(path)
-        .listSync()
-        .whereType<Directory>()
-        .where((d) => !ScanSettings.isFolderIgnored(d.path, _ignoredFolders))
-        .toList();
     setState(() {
-      _subfolders = subs;
+      _roots = roots;
+      _offline = offline;
+      _subfolders = [
+        for (final d in subs)
+          if (!ScanSettings.isFolderIgnored(d.path, _ignoredFolders)) d,
+      ];
       _stats.clear();
       _folderConsoleIds.clear();
     });
@@ -544,29 +539,15 @@ class _HomeScreenState extends State<HomeScreen> {
   /// [quiet] skips the summary snackbar, for when this is the first phase of a
   /// larger run rather than something the user asked for on its own.
   Future<void> _refreshFolders({bool quiet = false}) async {
-    final root = _rootPath;
-    if (root == null) return;
-    if (!Directory(root).existsSync()) {
-      setState(() {
-        _rootPath = null;
-        _subfolders = [];
-        _stats.clear();
-        _folderConsoleIds.clear();
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(LibraryStrings.folderMissing)),
-        );
-      }
-      return;
-    }
+    if (_roots.isEmpty) return;
     final before = _subfolders.map((d) => d.path).toSet();
-    _loadSubfolders(root);
+    await _lib.refreshMissingSystems();
+    if (!mounted) return;
+    _loadSubfolders();
     final after = _subfolders.map((d) => d.path).toSet();
     final foldersAdded = after.difference(before).length;
     final foldersRemoved = before.difference(after).length;
 
-    await _lib.refreshMissingSystems();
     final diff = await _refreshFiles();
     if (!mounted || quiet) return;
 
@@ -621,12 +602,12 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  Future<void> _pickFolder() => pickLibraryFolder(context);
+  Future<void> _pickFolder() => addLibraryFolder(context);
 
   // Pushes a folder view and refreshes stats + the playlists on return.
   void _openFolderView(FolderView view) {
     Navigator.push(context, MaterialPageRoute(builder: (_) => view)).then((_) {
-      if (_rootPath != null) _loadFolderStats();
+      if (_roots.isNotEmpty) _loadFolderStats();
       _refreshPlaylists();
     });
   }
@@ -753,8 +734,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _notify(LibraryStrings.noMissingSystems);
       return;
     }
-    // Naming them matters: an unplugged drive looks exactly like a deleted
-    // folder from here, and this delete can't be undone.
+    // Naming them matters: this delete can't be undone.
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => UiDialog(
@@ -801,10 +781,22 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
     }
 
-    final dirs = List<Directory>.from(_subfolders);
+    // Progress needs no files, so a game out of reach still gets its own.
+    final away = [
+      for (final r in _roots)
+        if (_offline.contains(romPathKey(r))) r,
+    ];
+    final dirs = [
+      for (final d in _subfolders)
+        if (plan.progress || !isOffline(d.path)) d,
+    ];
     if (dirs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(LibraryStrings.noSubfolders)),
+        SnackBar(
+          content: Text(away.isEmpty
+              ? LibraryStrings.noSubfolders
+              : LibraryStrings.notScannedOffline(away)),
+        ),
       );
       return;
     }
@@ -993,6 +985,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (mounted) {
+      if (away.isNotEmpty && plan.match) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(LibraryStrings.notScannedOffline(away)),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
       if (skipped.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1027,20 +1027,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     // Offer to import what other apps on this device have for these games.
-    final rootPath = _rootPath;
-    if (rootPath != null && !(_run?.cancelled ?? false) && mounted) {
-      await _offerScrapedImport(rootPath);
+    if (_roots.isNotEmpty && !(_run?.cancelled ?? false) && mounted) {
+      await _offerScrapedImport();
       if (mounted) await offerArtworkDownload(context);
     }
   }
 
   // Asks after a scan which apps' artwork to import, so it fills RA gaps for
   // the games just scanned. Silent when it has all been imported before.
-  Future<void> _offerScrapedImport(String rootPath) async {
+  Future<void> _offerScrapedImport() async {
     try {
       final found = <FrontendImport>[];
       for (final i in await findFrontendImports(
-          rootPath, await Library.instance.allRomPaths())) {
+          _roots, await Library.instance.allRomPaths())) {
         if (!await ScrapedStore.instance.hasAll(i.frontendId, i.games)) {
           found.add(i);
         }
@@ -1102,8 +1101,8 @@ class _HomeScreenState extends State<HomeScreen> {
     var total = 0;
     for (final dir in targets) {
       if (!mounted || (_run?.cancelled ?? false)) break;
-      if (plan.match) {
-        final files = await listRomFiles([dir.path], _enabledExtensions);
+      if (plan.match && !isOffline(dir.path)) {
+        final files = await _lib.filesIn(dir.path, _enabledExtensions);
         if (!onlyUnfetched) {
           total += files.length;
           continue;
@@ -1139,7 +1138,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (desktop && _rootPath == null) _pageHeader(null),
+          if (desktop && _roots.isEmpty) _pageHeader(null),
           if (!desktop)
             PhoneHeader(
               title: ShellStrings.navLibrary,
@@ -1154,9 +1153,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           // Picker header shows only until a folder is chosen.
-          if (_rootPath == null) _buildHeader(),
+          if (_roots.isEmpty) _buildHeader(),
           Expanded(
-            child: _rootPath == null
+            child: _roots.isEmpty
                 ? grid()
                 : HomeSearch(
                     store: _playlistStore,
@@ -1172,7 +1171,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // The scan/sync button is on the Library tab even before a folder is
       // picked; Kiosk leaves library upkeep to Cleaning mode.
       floatingActionButton: gamingMode ||
-              (context.isLandscapePhone && _rootPath != null)
+              (context.isLandscapePhone && _roots.isNotEmpty)
           ? null
           : HideWhileTyping(child: _buildSyncControls()),
     );
@@ -1499,7 +1498,7 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   Widget _buildSubfolderGrid(Widget? searchField) {
-    if (_rootPath == null) {
+    if (_roots.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1528,6 +1527,7 @@ class _HomeScreenState extends State<HomeScreen> {
         displayName: displayName,
         stats: _stats[dir.path],
         consoleId: _folderConsoleIds[dir.path],
+        place: _roots.length > 1 ? p.dirname(dir.path) : null,
         favorite: favorite,
         onTap: _isRunning ? null : () => _openSubfolder(dir.path),
       );
@@ -1565,7 +1565,11 @@ class _HomeScreenState extends State<HomeScreen> {
         stats: entry.agg,
         consoleId: g.consoleId,
         subtitle: g.folderPaths.length > 1
-            ? LibraryStrings.folderCount(g.folderPaths.length)
+            ? LibraryStrings.folderCount(g.folderPaths.length,
+                away: g.folderPaths.where(isOffline).length)
+            : null,
+        place: _roots.length > 1 && g.folderPaths.length == 1
+            ? p.dirname(g.folderPaths.single)
             : null,
         favorite: favorite,
         onTap: _isRunning ? null : () => _openCombined(g, entry.label),
@@ -1608,9 +1612,12 @@ class _HomeScreenState extends State<HomeScreen> {
     required FolderStats? stats,
     required int? consoleId,
     String? subtitle,
+    String? place,
     required bool favorite,
     required VoidCallback? onTap,
   }) {
+    // A combined tile is out of reach only when all of it is.
+    final offline = paths.every(isOffline);
     final menu = _isRunning
         ? null
         : (Offset at) => _showFolderMenu(at, paths);
@@ -1625,6 +1632,8 @@ class _HomeScreenState extends State<HomeScreen> {
               stats: stats,
               consoleId: consoleId,
               subtitle: subtitle,
+              place: place,
+              offline: offline,
               favorite: favorite,
               onTap: onTap,
               onMenu: menu,
@@ -1635,6 +1644,8 @@ class _HomeScreenState extends State<HomeScreen> {
               stats: stats,
               consoleId: consoleId,
               subtitle: subtitle,
+              place: place,
+              offline: offline,
               favorite: favorite,
               onTap: onTap,
               onMenu: menu,

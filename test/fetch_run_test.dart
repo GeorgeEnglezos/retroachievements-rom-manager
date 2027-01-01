@@ -8,6 +8,7 @@ import 'package:rarm/models/system_data.dart';
 import 'package:rarm/models/user_progress.dart';
 import 'package:rarm/services/fetch_run.dart';
 import 'package:rarm/services/library.dart';
+import 'package:rarm/services/library_folders.dart';
 import 'package:rarm/services/ra_cache.dart';
 import 'package:rarm/services/ra_service.dart';
 import 'package:rarm/services/scan_progress.dart';
@@ -738,5 +739,44 @@ void main() {
 
       expect(result.skipReason, isNull);
     });
+  });
+
+  // The files can't be listed, which must not read as "all deleted".
+  test('an unplugged folder keeps its games, whatever the plan', () async {
+    final root = p.join(romDir.path, 'unplugged');
+    await saveLibraryFolders([root]);
+    addTearDown(() => libraryFoldersListenable.value = const []);
+    final system = p.join(root, 'md');
+    await library.save(
+      SystemData(
+        systemId: '',
+        systemPath: system,
+        consoleId: 1,
+        dismissedDuplicatePairs: {},
+        games: [
+          GameEntry.unscanned(p.join(system, 'one.md'), fileSize: 7),
+          GameEntry.unscanned(p.join(system, 'two.md'), fileSize: 9),
+        ],
+      ),
+    );
+    for (final plan in const [
+      FetchPlan(scope: FetchScope.all, match: true),
+      FetchPlan(scope: FetchScope.all, match: true, progress: true),
+      FetchPlan(scope: FetchScope.all, progress: true),
+    ]) {
+      await runFolderFetch(
+        folderPath: system,
+        plan: plan,
+        extensions: const {'md'},
+        consoleId: 1,
+        service: _FakeRa()..sweepResult = [],
+        raCache: RaCache(baseDir: cacheDir),
+        detailCache: {},
+        library: library,
+        run: ScanRun()..start(),
+      );
+      final kept = (await library.load(system)).games;
+      expect(kept.map((g) => g.fileSize), [7, 9]);
+    }
   });
 }

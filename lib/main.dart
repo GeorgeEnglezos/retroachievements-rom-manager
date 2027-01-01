@@ -10,7 +10,7 @@ import 'services/shortcut_art.dart';
 import 'services/app_theme.dart';
 import 'services/display_name.dart';
 import 'services/library.dart';
-import 'services/library_folder.dart';
+import 'services/library_folders.dart';
 import 'services/log_service.dart';
 import 'services/pref_keys.dart';
 import 'services/ra_service.dart';
@@ -41,7 +41,7 @@ void main() {
     await initPlayView();
     await romTapListenable.init();
     await shortcutArtListenable.init();
-    await initLibraryFolder();
+    await initLibraryFolders();
     await initSideMenu();
     await Library.instance.init();
     final prefs = await SharedPreferences.getInstance();

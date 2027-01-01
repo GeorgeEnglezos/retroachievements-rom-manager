@@ -16,7 +16,6 @@ import 'library.dart';
 import 'log_service.dart';
 import 'ra_cache.dart';
 import 'ra_service.dart';
-import 'rom_file_lister.dart';
 import 'scan_run.dart';
 import 'scan_settings.dart';
 import 'set_update.dart';
@@ -85,7 +84,9 @@ Future<FolderRunResult> runFolderFetch({
 }) async {
   final folderConsoleId =
       consoleId ?? await ScanSettings.consoleIdForFolder(folderPath);
-  final files = await listRomFiles([folderPath], extensions);
+  final files = await library.filesIn(folderPath, extensions);
+  // Progress needs no files; hashing does.
+  final reachable = await library.isReachable(folderPath);
   final sizeByPath = {for (final f in files) f.path: f.size};
   final existing = await library.load(folderPath);
   final entryByPath = {for (final g in existing.games) g.filePath: g};
@@ -119,7 +120,7 @@ Future<FolderRunResult> runFolderFetch({
   // caller makes once for the whole run, so a null map means it failed or was
   // never asked for. Writing zeros in that case would wipe everyone's
   // progress, so the folder is left exactly as it was.
-  if (plan.progress && !plan.match) {
+  if (plan.progress && (!plan.match || !reachable)) {
     if (progressByGameId == null) return finish();
     final withIds = existing.games.where((g) => g.gameId != null).toList();
     onTargets?.call(withIds.length);
@@ -138,7 +139,7 @@ Future<FolderRunResult> runFolderFetch({
     return finish();
   }
 
-  if (!plan.match) return finish();
+  if (!plan.match || !reachable) return finish();
 
   // Display-only console: no RA hash exists, so record size only.
   if (folderConsoleId == null || !ConsoleMap.isRaSupported(folderConsoleId)) {
@@ -191,6 +192,12 @@ Future<FolderRunResult> runFolderFetch({
     isCancelled: () => run.cancelled,
     onResult: (res) async {
       final prev = entryByPath[res.filePath];
+      // Pulled out mid-scan: a file that can't be read says nothing new.
+      if (res.md5 == null &&
+          prev != null &&
+          !await library.isReachable(res.filePath)) {
+        return;
+      }
       // The rich per-game call is deliberately not made here: it costs one
       // request per matched ROM, and the cached console list already carries
       // everything a library row draws (title, icon, achievement count,

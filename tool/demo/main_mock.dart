@@ -77,9 +77,11 @@ Future<void> main() async {
   // Hide every other manufacturer's folders through the app's own
   // ignored-folders filter.
   if (only.isNotEmpty) {
-    final root = prefs[PrefKeys.lastFolder] as String;
+    final roots = prefs[PrefKeys.libraryFolders] as List<String>? ??
+        [prefs[PrefKeys.lastFolder] as String];
     final hidden = [
-      for (final d in Directory(root).listSync().whereType<Directory>())
+      for (final root in roots)
+        for (final d in Directory(root).listSync().whereType<Directory>())
         if (ConsoleMap.manufacturerForId(
               ConsoleMap.idForFolder(p.basename(d.path)),
             ) !=
@@ -95,16 +97,16 @@ Future<void> main() async {
   // name; stored as plain text and as JSON inside other prefs.
   final home = Platform.environment['USERPROFILE']!;
   const neutral = r'C:\Users\Player';
+  String hide(String v) => v
+      .replaceAll(home, neutral)
+      .replaceAll(
+        home.replaceAll(r'\', r'\\'),
+        neutral.replaceAll(r'\', r'\\'),
+      );
   for (final k in prefs.keys.toList()) {
     final v = prefs[k];
-    if (v is String) {
-      prefs[k] = v
-          .replaceAll(home, neutral)
-          .replaceAll(
-            home.replaceAll(r'\', r'\\'),
-            neutral.replaceAll(r'\', r'\\'),
-          );
-    }
+    if (v is String) prefs[k] = hide(v);
+    if (v is List<String>) prefs[k] = [for (final e in v) hide(e)];
   }
   prefs[PrefKeys.raUsername] = fakeName;
   prefs[PrefKeys.setupDone] = !const bool.fromEnvironment('DEMO_WIZARD');

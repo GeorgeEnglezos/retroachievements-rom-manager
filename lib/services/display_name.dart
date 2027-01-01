@@ -24,7 +24,8 @@ String displayNameFor({
   int? consoleId,
   required List<String> folderPaths,
 }) {
-  final folderName = folderPaths.map((path) => p.basename(path)).join(' / ');
+  // A set: two library folders can each have an "snes".
+  final folderName = folderPaths.map(p.basename).toSet().join(' / ');
   if (mode == NameMode.folderName) return folderName;
   return ConsoleMap.nameFor(consoleId) ?? folderName;
 }
