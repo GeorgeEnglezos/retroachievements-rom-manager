@@ -12,6 +12,9 @@ class UiChip extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onRemove;
 
+  /// What it does, for a label that can't say it all.
+  final String? tooltip;
+
   const UiChip({
     super.key,
     required this.label,
@@ -19,6 +22,7 @@ class UiChip extends StatelessWidget {
     this.icon,
     this.onTap,
     this.onRemove,
+    this.tooltip,
   });
 
   @override
@@ -27,7 +31,7 @@ class UiChip extends StatelessWidget {
     final fg = selected ? ui.onPrimary : ui.text;
     // Only a tappable chip is focusable; a plain display tag (onTap null) stays
     // out of the d-pad path.
-    return UiFocusable(
+    final chip = UiFocusable(
       onPressed: onTap,
       borderRadius: ui.roundMd,
       flourish: FocusFlourish.none,
@@ -68,5 +72,6 @@ class UiChip extends StatelessWidget {
         ),
       ),
     );
+    return tooltip == null ? chip : Tooltip(message: tooltip!, child: chip);
   }
 }

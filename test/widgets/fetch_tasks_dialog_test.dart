@@ -61,16 +61,16 @@ void main() {
 
   testWidgets('advanced options are hidden until expanded', (tester) async {
     await open(tester, global: true);
-    expect(find.text('Re-hash every ROM'), findsNothing);
+    expect(find.text('Read every file again'), findsNothing);
     await expand(tester);
-    expect(find.text('Re-hash every ROM'), findsOneWidget);
+    expect(find.text('Read every file again'), findsOneWidget);
   });
 
   testWidgets('advanced toggles reach the plan', (tester) async {
     final captured = await open(tester, global: true);
     await expand(tester);
-    await tapVisible(tester, 'Re-hash every ROM');
-    await tapVisible(tester, 'Force refresh RA game lists');
+    await tapVisible(tester, 'Read every file again');
+    await tapVisible(tester, 'Download the RetroAchievements game lists again');
     await tapVisible(tester, 'Only changed folders');
     await tapVisible(tester, 'Remove missing systems');
     await tapVisible(tester, 'Update');
@@ -89,7 +89,7 @@ void main() {
     expect(find.text('All folders'), findsNothing);
     // Pruning is library-wide, so it has no place in a one-folder run.
     expect(find.text('Remove missing systems'), findsNothing);
-    expect(find.text('Re-hash every ROM'), findsOneWidget);
+    expect(find.text('Read every file again'), findsOneWidget);
   });
 
   testWidgets('cancel returns no plan', (tester) async {

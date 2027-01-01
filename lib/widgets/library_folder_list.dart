@@ -113,6 +113,7 @@ class _LibraryFolderListState extends State<LibraryFolderList> {
               child: UiButton(
                 icon: Icons.add,
                 label: LibraryFolderStrings.add,
+                tooltip: LibraryFolderStrings.addHelp,
                 variant: UiButtonVariant.secondary,
                 onPressed: _add,
               ),
@@ -131,6 +132,7 @@ class _LibraryFolderListState extends State<LibraryFolderList> {
         ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
     final find = UiButton(
       label: LibraryFolderStrings.find,
+      tooltip: LibraryFolderStrings.findHelp,
       variant: UiButtonVariant.secondary,
       onPressed: () =>
           findLibraryFolder(context, folder, library: widget.library),

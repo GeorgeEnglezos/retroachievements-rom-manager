@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/folder_stats.dart';
+import '../services/play_view.dart';
 import '../services/console_map.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
@@ -317,14 +318,17 @@ class SystemRow extends StatelessWidget {
     final s = stats;
     final small =
         ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    final details = playView.folderDetails;
     final sub = [
-      if (place != null)
+      if (!details)
+        ...const <String>[]
+      else if (place != null)
         WizardStrings.folderIn(name, place!)
       else if (name != displayName)
         name,
-      ?subtitle,
-      if (s != null) LibraryStrings.gameCount(s.titles),
-      if (s != null) formatBytes(s.totalSizeBytes),
+      if (details) ?subtitle,
+      if (details && s != null) LibraryStrings.gameCount(s.titles),
+      if (details && s != null) formatBytes(s.totalSizeBytes),
     ].join(CommonStrings.listSep);
     return UiFocusZoom(
       child: InkWell(
@@ -459,6 +463,7 @@ class SystemCard extends StatelessWidget {
       if (!supported && s != null) LibraryStrings.gameCount(s.titles),
       if (s != null) formatBytes(s.totalSizeBytes),
     ].join(', ');
+    final details = playView.folderDetails;
     final status = _SystemStatus(
         stats: s, offline: offline, supported: supported, style: small);
     final card = UiCard(
@@ -516,17 +521,19 @@ class SystemCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 3),
-                Tooltip(
-                  // A path rarely fits here.
-                  message: place ?? '',
-                  child: Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: small,
+                if (details) ...[
+                  const SizedBox(height: 3),
+                  Tooltip(
+                    // A path rarely fits here.
+                    message: place ?? '',
+                    child: Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 3),
                 status,
               ],

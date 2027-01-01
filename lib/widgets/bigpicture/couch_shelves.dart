@@ -406,7 +406,7 @@ class _GameRow extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: RomThumb(
-                      rom: rom, size: phone ? 44 : 48, raArt: rom.thumbArt),
+                      rom: rom, size: phone ? 44 : 48),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

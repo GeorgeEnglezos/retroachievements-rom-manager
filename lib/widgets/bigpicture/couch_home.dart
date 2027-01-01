@@ -2,8 +2,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/folder_stats.dart' show formatBytes, groupedCount;
+import '../../models/folder_stats.dart' show groupedCount;
 import '../../models/rom_result.dart';
+import '../../services/play_view.dart';
 import '../../services/home_dashboard.dart';
 import '../../services/playlist_store.dart';
 import '../../theme/ui_tokens.dart';
@@ -133,7 +134,7 @@ class CouchHome extends StatelessWidget {
                 HomeStrings.phoneSummary(
                   games: groupedCount(dashboard.stats.totalGames),
                   systems: dashboard.stats.systems,
-                  size: formatBytes(dashboard.stats.totalSizeBytes),
+                  size: shownSize(dashboard.stats.totalSizeBytes),
                 ),
                 style: context.ui.body.copyWith(
                     fontSize: 13, height: 18 / 13, color: context.ui.muted),

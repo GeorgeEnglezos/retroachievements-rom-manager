@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/folder_stats.dart' show groupedCount;
 import '../../models/rom_result.dart';
+import '../../services/game_art.dart';
+import '../../services/scraper/scraped_store.dart';
 import '../../theme/ui_tokens.dart';
 import '../positioned_menu.dart';
-import '../ra_image.dart';
+import '../rom_thumb.dart';
 import '../ui/ui_button.dart';
 import '../ui/marquee_text.dart';
 import '../ui/ui_focusable.dart';
@@ -66,8 +68,6 @@ class CouchHero extends StatelessWidget {
       ?rom.consoleName,
       if (players > 0) HomeStrings.players(groupedCount(players)),
     ].join(CommonStrings.listSep);
-    final art = rom.heroArt;
-
     final content = LayoutBuilder(builder: (context, c) {
       final textWidth = textWidthFor(c.maxWidth);
       final nameStyle = ui.body.copyWith(
@@ -171,10 +171,22 @@ class CouchHero extends StatelessWidget {
               ),
               child: Stack(
                 children: [
-                  if (art != null)
-                    Positioned.fill(
-                      child: RaImage(url: raImageUrl(art), fit: BoxFit.cover),
+                  Positioned.fill(
+                    child: ListenableBuilder(
+                      listenable: gamePictureChanges,
+                      builder: (_, _) => ArtImage(
+                        sources: wideArt(
+                          rom,
+                          ScrapedStore.instance.get(rom.filePath),
+                          gameArtListenable.value,
+                        ),
+                        size: null,
+                        decodeWidth: 1200,
+                        fitOf: (_) => BoxFit.cover,
+                        fallback: const SizedBox.shrink(),
+                      ),
                     ),
+                  ),
                   Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(

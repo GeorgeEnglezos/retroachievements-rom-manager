@@ -267,9 +267,10 @@ void main() {
       expect(find.text('SNES'), findsNothing);
       expect(
           tester
-              .widget<RomThumb>(find.byType(RomThumb))
-              .raArt,
-          '/Images/lambda_icon.png');
+              .widget<RaImage>(find.descendant(
+                  of: find.byType(RomThumb), matching: find.byType(RaImage)))
+              .url,
+          raImageUrl('/Images/lambda_icon.png'));
     });
   });
 

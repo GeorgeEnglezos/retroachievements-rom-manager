@@ -718,7 +718,7 @@ void main() {
         detailCache: {},
       );
 
-      expect(result.skipReason, 'no console mapping');
+      expect(result.skipReason, 'console not set');
     });
 
     test('a fetchable folder reports no skip reason', () async {

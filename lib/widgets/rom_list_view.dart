@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_group.dart';
 import '../models/rom_row.dart';
 import '../models/rom_version.dart';
@@ -8,6 +7,7 @@ import '../services/app_mode.dart';
 import '../services/console_image.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
+import '../services/play_view.dart';
 import '../services/scan_settings.dart';
 import '../services/selection_logic.dart';
 import '../theme/ui_tokens.dart';
@@ -124,9 +124,9 @@ class RomListView extends StatefulWidget {
 
 class _RomListViewState extends State<RomListView> {
   final Set<String> _selected = {};
-  // Gaming mode is browse-and-play, so multi-select (and with it the bulk bar
-  // and the Delete shortcut) is off whatever the caller asked for.
-  bool get _selectionEnabled => widget.enableSelection && !gamingMode;
+  // A mode can have multi-select (and with it the bulk bar and the Delete
+  // shortcut) off, whatever the caller asked for.
+  bool get _selectionEnabled => widget.enableSelection && playView.select;
   // Group labels the user folded away. Labels are unique per grouping, and the
   // set is view-only state, so it isn't persisted.
   final Set<String> _collapsed = {};
@@ -259,7 +259,7 @@ class _RomListViewState extends State<RomListView> {
   }
 
   Future<void> _runDelete() async {
-    if (widget.onDeleteRow == null) return;
+    if (widget.onDeleteRow == null || !playView.delete) return;
     final targets = _selectedRows;
     final ok = await confirmRecycleFiles(context, [
       for (final r in targets)
@@ -337,8 +337,8 @@ class _RomListViewState extends State<RomListView> {
       deleteTotal: _deleteTotal,
       onFavorites: widget.bulkFavorites ? _bulkFavorites : null,
       onPlaylist: widget.bulkPlaylist ? _bulkPlaylist : null,
-      onDelete: _runDelete,
-      onExclude: widget.onRowsExcluded == null ? null : _bulkExclude,
+      onDelete: playView.delete ? _runDelete : null,
+      onExclude: widget.onRowsExcluded == null || !playView.delete ? null : _bulkExclude,
       onClose: _clearSelection,
       onMore: single?.rom == null
           ? null
@@ -631,7 +631,7 @@ class _GroupHeader extends StatelessWidget {
     final size = group.rows.fold(0, (sum, r) => sum + (r.sizeBytes ?? 0));
     final summary =
         group.summary ??
-        FolderStrings.groupSummary(group.rows.length, formatBytes(size));
+        FolderStrings.groupSummary(group.rows.length, shownSize(size));
     if (!context.hasSideMenuLayout) {
       return _phone(ui, logo == null ? null : consoleId, summary);
     }

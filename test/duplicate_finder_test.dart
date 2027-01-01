@@ -110,4 +110,35 @@ void main() {
       expect(roms[0].duplicateGroupId, isNull);
     });
   });
+
+  group('withoutDuplicates', () {
+    RomResult rom(String name, {int? gameId}) =>
+        RomResult(filePath: 'roms/$name', fileName: name)
+          ..gameId = gameId
+          ..status =
+              gameId == null ? RomStatus.unsupported : RomStatus.supported;
+    List<String> left(List<RomResult> roms) {
+      assignDuplicateGroups(roms);
+      return [for (final r in withoutDuplicates(roms)) r.fileName];
+    }
+
+    test('keeps one copy, the one that earns achievements', () {
+      expect(
+        left([
+          rom('Racer (Europe).sfc'),
+          rom('Racer (USA).sfc', gameId: 7),
+          rom('Cave Hopper.sfc'),
+        ]),
+        ['Racer (USA).sfc', 'Cave Hopper.sfc'],
+      );
+    });
+
+    test('keeps every disc of a game', () {
+      final discs = [
+        rom('Quest (USA) (Disc 1).chd', gameId: 9),
+        rom('Quest (USA) (Disc 2).chd', gameId: 9),
+      ];
+      expect(left(discs), hasLength(2));
+    });
+  });
 }

@@ -60,6 +60,31 @@ String normalizeGameName(String fileName) {
   return words.join(' ');
 }
 
+/// [roms] with one left of each set of copies: one that earns achievements when
+/// there is one, else the first. Works on whole games, so the discs or the
+/// updates and DLC of the one that stays all stay with it. Needs
+/// [assignDuplicateGroups] first.
+List<RomResult> withoutDuplicates(List<RomResult> roms) {
+  final games = groupDiscs(roms);
+  final kept = <int, DiscGroup>{};
+  for (final g in games) {
+    final id = g.representative.duplicateGroupId;
+    if (id == null) continue;
+    final best = kept[id];
+    if (best == null ||
+        (best.representative.status != RomStatus.supported &&
+            g.representative.status == RomStatus.supported)) {
+      kept[id] = g;
+    }
+  }
+  return [
+    for (final g in games)
+      if (kept[g.representative.duplicateGroupId] case final k
+          when k == null || k == g)
+        ...g.discs,
+  ];
+}
+
 /// Groups same-game ROMs (shared gameId OR normalized name, transitive via
 /// union-find). Singleton groups stay null. Mutates in place.
 void assignDuplicateGroups(List<RomResult> roms) {

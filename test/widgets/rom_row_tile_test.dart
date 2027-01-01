@@ -123,7 +123,7 @@ void main() {
       expect(find.text('128'), findsOneWidget);
     });
 
-    testWidgets('local-only row shows filename + size, no "Not fetched"', (
+    testWidgets('local-only row shows filename + size, no "Not looked up"', (
       tester,
     ) async {
       final r = RomResult(filePath: 'ps3/game.iso', fileName: 'game.iso')
@@ -134,7 +134,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('game.iso'), findsOneWidget);
-      expect(find.text('Not fetched'), findsNothing);
+      expect(find.text('Not looked up'), findsNothing);
       expect(find.text('1.0 KB'), findsOneWidget);
     });
 
@@ -283,7 +283,7 @@ void main() {
       await tester.pumpWidget(
         hostRom(rom('Neon Drift (USA).chd', status: RomStatus.notFetched)),
       );
-      expect(find.text('Not fetched'), findsOneWidget);
+      expect(find.text('Not looked up'), findsOneWidget);
       // No title yet: the bare name, with the whole file name under it.
       expect(find.text('Neon Drift'), findsOneWidget);
       expect(find.text('Neon Drift (USA).chd'), findsOneWidget);
@@ -371,10 +371,10 @@ void main() {
       await tester.pumpWidget(hostRom(rom('Blahblah.sfc')..gameId = 42));
       await openMenu(tester);
 
-      expect(find.text('Reveal in Explorer'), findsOneWidget);
+      expect(find.text('Show in folder'), findsOneWidget);
       expect(find.text('Copy path'), findsOneWidget);
       expect(find.text('Search Google'), findsOneWidget);
-      expect(find.text('Open RA page'), findsOneWidget);
+      expect(find.text('RetroAchievements page'), findsOneWidget);
       expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 
@@ -384,8 +384,8 @@ void main() {
       );
       await openMenu(tester);
 
-      expect(find.text('Reveal in Explorer'), findsOneWidget);
-      expect(find.text('Open RA page'), findsNothing);
+      expect(find.text('Show in folder'), findsOneWidget);
+      expect(find.text('RetroAchievements page'), findsNothing);
       expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 
@@ -398,8 +398,8 @@ void main() {
       await tester.pumpWidget(hostRow(RomRow.fromRom(r), onFetch: () {}));
       await openMenu(tester);
 
-      expect(find.text('Fetch'), findsNothing);
-      expect(find.text('Open RA page'), findsNothing);
+      expect(find.text('Look up'), findsNothing);
+      expect(find.text('RetroAchievements page'), findsNothing);
       expect(find.text('Move to Recycle Bin'), findsOneWidget);
     });
 

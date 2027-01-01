@@ -60,6 +60,7 @@ class FoundEmulatorsList extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: UiButton(
             label: SettingsStrings.dismissFound,
+            tooltip: SettingsStrings.dismissFoundHelp,
             variant: UiButtonVariant.secondary,
             onPressed: onDismiss,
           ),
@@ -114,6 +115,7 @@ class _OfferRow extends StatelessWidget {
             label: moved == null
                 ? SettingsStrings.addFound
                 : SettingsStrings.useThisPath,
+            tooltip: moved == null ? null : SettingsStrings.useThisPathHelp,
             variant: UiButtonVariant.secondary,
             onPressed: onAccept,
           ),

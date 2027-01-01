@@ -38,13 +38,17 @@ class FoundArtworkList extends StatefulWidget {
 
 class _FoundArtworkListState extends State<FoundArtworkList> {
   final _unticked = <String>{};
+  final _imported = <String>{};
   bool _storing = false;
 
   Future<void> _import(List<FrontendImport> ticked) async {
     setState(() => _storing = true);
     await widget.store(ticked);
     if (!mounted) return;
-    setState(() => _storing = false);
+    setState(() {
+      _storing = false;
+      _imported.addAll(ticked.map((i) => i.frontendId));
+    });
     widget.onImported(ticked);
   }
 
@@ -53,12 +57,24 @@ class _FoundArtworkListState extends State<FoundArtworkList> {
     final ui = context.ui;
     final ticked = [
       for (final i in widget.found)
-        if (!_unticked.contains(i.frontendId)) i,
+        if (!_unticked.contains(i.frontendId) &&
+            !_imported.contains(i.frontendId))
+          i,
     ];
+    final done = _imported.length == widget.found.length;
+    String contents(FrontendImport i) => ArtworkStrings.contents(
+          pictures: i.games.where((g) => g.thumbPath != null).length,
+          details: i.games.where((g) => g.hasDetails).length,
+          games: i.games.length,
+          systems: i.systems.length,
+          imported: _imported.contains(i.frontendId),
+        );
     final import = UiButton(
       label: _storing
           ? ArtworkStrings.importing
-          : ArtworkStrings.importFrom(ticked.length),
+          : done
+              ? ArtworkStrings.importedAll
+              : ArtworkStrings.importFrom([for (final i in ticked) i.name]),
       onPressed: _storing || ticked.isEmpty ? null : () => _import(ticked),
     );
     return Column(
@@ -70,19 +86,19 @@ class _FoundArtworkListState extends State<FoundArtworkList> {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: ui.hairline)),
             ),
-            child: UiCheckRow(
-              value: !_unticked.contains(i.frontendId),
-              title: i.name,
-              titleStyle:
-                  ui.body.copyWith(fontWeight: FontWeight.w600),
-              subtitle: ArtworkStrings.contents(
-                  i.games.length, i.systems.length),
-              onChanged: _storing
-                  ? null
-                  : (on) => setState(() => on
-                      ? _unticked.remove(i.frontendId)
-                      : _unticked.add(i.frontendId)),
-            ),
+            child: _imported.contains(i.frontendId)
+                ? _ImportedRow(title: i.name, subtitle: contents(i))
+                : UiCheckRow(
+                    value: !_unticked.contains(i.frontendId),
+                    title: i.name,
+                    titleStyle: ui.body.copyWith(fontWeight: FontWeight.w600),
+                    subtitle: contents(i),
+                    onChanged: _storing
+                        ? null
+                        : (on) => setState(() => on
+                            ? _unticked.remove(i.frontendId)
+                            : _unticked.add(i.frontendId)),
+                  ),
           ),
         const SizedBox(height: 12),
         Wrap(
@@ -94,6 +110,39 @@ class _FoundArtworkListState extends State<FoundArtworkList> {
               : [import, ...widget.others],
         ),
       ],
+    );
+  }
+}
+
+/// What a row turns into once its app is imported, in the same place.
+class _ImportedRow extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  const _ImportedRow({required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final muted =
+        ui.body.copyWith(fontSize: 13, height: 18 / 13, color: ui.muted);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle, size: 18, color: ui.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: ui.body.copyWith(fontWeight: FontWeight.w600)),
+                Text(subtitle, style: muted),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

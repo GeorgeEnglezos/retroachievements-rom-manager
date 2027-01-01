@@ -439,7 +439,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   }
 
   bool get _showFetch =>
-      !gamingMode &&
+      playView.scan &&
       !rom.isLocalOnly &&
       rom.status != RomStatus.checking &&
       (widget.onFetch != null || widget.onFetchDisc != null || _syncsItself);
@@ -455,6 +455,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   String get _fetchLabel => rom.status == RomStatus.supported
       ? GameActionStrings.syncProgress
       : GameActionStrings.fetch;
+
+  String get _fetchHelp => rom.status == RomStatus.supported
+      ? GameActionStrings.syncProgressHelp
+      : GameActionStrings.fetchHelp;
 
   // Achievements only exist for hash-matched games; without them a side panel
   // would just be an empty card, so those roms keep the single column.
@@ -538,7 +542,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                         tall: true,
                         onTap: () => _handle(choice),
                       ),
-                    if (!gamingMode) _deleteAction(tall: true),
+                    if (playView.delete) _deleteAction(tall: true),
                     Container(height: 1, color: ui.hairline),
                   ],
                 ),
@@ -650,7 +654,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         ..._gameColumn(withFetch: true),
-                        if (!gamingMode) _deleteAction(),
+                        if (playView.delete) _deleteAction(),
                         if (rom.status == RomStatus.supported) ...[
                           const SizedBox(height: 16),
                           ..._progressColumn(sidePanel: false),
@@ -702,13 +706,13 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 children: [
                   _artRow(),
                   ..._gameColumn(withFetch: false),
-                  if (!gamingMode && !pinDelete) _deleteAction(),
+                  if (playView.delete && !pinDelete) _deleteAction(),
                 ],
               ),
             ),
           ),
           // Pinned under the scrolling column, as on the board.
-          if (!gamingMode && pinDelete)
+          if (playView.delete && pinDelete)
             Padding(
               padding: EdgeInsets.fromLTRB(pad, 0, pad, full ? 8 : 18),
               child: _deleteAction(),
@@ -962,7 +966,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   String get _fileLocation {
     final dir = p.dirname(rom.filePath);
     final size = rom.fileSizeLabel;
-    return size == null ? dir : GameStrings.fileLocation(size, dir);
+    return size == null || !playView.folderDetails ? dir : GameStrings.fileLocation(size, dir);
   }
 
   // [single] names the one file. A Switch game in several files lists them all
@@ -1469,15 +1473,17 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               variant: UiButtonVariant.secondary,
               icon: Icons.open_in_new,
               label: RomVersionStrings.seeVersions,
+              tooltip: RomVersionStrings.seeVersionsHelp,
               onPressed: _openVersions,
             ),
-            if (!gamingMode)
+            if (playView.scan)
               UiButton(
                 variant: UiButtonVariant.secondary,
                 icon: Icons.refresh,
                 label: _checkingVersion
                     ? RomStatusStrings.checking
                     : RomVersionStrings.checkAgain,
+                tooltip: RomVersionStrings.checkAgainHelp,
                 onPressed: _checkingVersion ? null : _checkVersion,
               ),
           ],
@@ -1546,6 +1552,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 variant: UiButtonVariant.secondary,
                 icon: Icons.sync,
                 label: _fetchLabel,
+                tooltip: _fetchHelp,
                 onPressed: () => _handle('fetch'),
               ),
             ],
@@ -1693,6 +1700,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           variant: UiButtonVariant.secondary,
           icon: Icons.sync,
           label: _fetchLabel,
+          tooltip: _fetchHelp,
           onPressed: () => _handle('fetch'),
         ),
         const SizedBox(height: 16),

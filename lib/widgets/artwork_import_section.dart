@@ -11,6 +11,7 @@ import 'artwork_download.dart';
 import 'found_artwork_list.dart';
 import 'pick_folder.dart';
 import 'ui/ui_button.dart';
+import 'ui/ui_dialog.dart';
 
 /// Settings: looks for other apps' artwork on this computer or in a folder the
 /// user picks, and imports what they leave ticked.
@@ -48,6 +49,37 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
 
   /// How the last search or import ended, when there is no list to show.
   String? _message;
+
+  /// Before the first search: what it does, and the button that starts it.
+  Future<void> _explainSearch() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => UiDialog(
+        title: ArtworkStrings.search,
+        actions: [
+          UiButton(
+            label: ArtworkStrings.cancel,
+            variant: UiButtonVariant.secondary,
+            onPressed: () => Navigator.pop(context),
+          ),
+          UiButton(
+            label: ArtworkStrings.searchStart,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, text) in ArtworkStrings.searchAbout.indexed) ...[
+              if (i > 0) const SizedBox(height: 10),
+              Text(text),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (go == true && mounted) await _search();
+  }
 
   Future<void> _search({String? folder}) async {
     setState(() {
@@ -102,12 +134,14 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
       UiButton(
         icon: Icons.search,
         label: _searched ? ArtworkStrings.searchAgain : ArtworkStrings.search,
+        tooltip: ArtworkStrings.searchHelp,
         variant: UiButtonVariant.secondary,
-        onPressed: _searching ? null : _search,
+        onPressed: _searching ? null : (_searched ? _search : _explainSearch),
       ),
       UiButton(
         icon: Icons.folder_outlined,
         label: ArtworkStrings.chooseFolder,
+        tooltip: ArtworkStrings.chooseFolderHelp,
         variant: UiButtonVariant.secondary,
         onPressed: _searching ? null : _chooseFolder,
       ),
@@ -124,10 +158,8 @@ class _ArtworkImportSectionState extends State<ArtworkImportSection> {
             key: ObjectKey(_found),
             found: _found,
             store: widget.store,
-            onImported: (imported) => setState(() {
-              _found = const [];
-              _message = ArtworkStrings.imported(gamesIn(imported));
-            }),
+            // The list stays, and says itself what was imported.
+            onImported: (_) {},
             others: buttons,
           )
         else ...[

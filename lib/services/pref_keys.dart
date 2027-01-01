@@ -27,7 +27,8 @@ abstract final class PrefKeys {
   // Kinds of artwork to download and the site for each, JSON (art_choices.dart).
   static const artworkChoices = 'artwork_choices';
 
-  // Order in which a shortcut's icon is picked (shortcut_art.dart).
+  // Order in which a game's pictures are tried (game_art.dart). Once only for
+  // shortcuts, hence the name.
   static const shortcutArtOrder = 'shortcut_art_order';
 
   // The chdman program the user chose (disc_tools.dart).
@@ -73,6 +74,7 @@ abstract final class PrefKeys {
   static const filterPanelHidden = 'filter_panel_hidden';
   // Play-mode listing settings, one JSON blob (see play_view.dart).
   static const playView = 'play_view';
+  static const cleaningView = 'cleaning_view';
 
   // Games dismissed from Home's mastery/beat spotlight banners (owned by
   // ignored_candidates.dart), a list of member keys.

@@ -25,6 +25,7 @@ void publishSettingsChange() => otherSettingsListenable.value++;
 final Listenable settingsChanged = Listenable.merge([
   appModeListenable,
   appThemeListenable,
+  cleaningViewListenable,
   combineSystemsListenable,
   libraryFoldersListenable,
   nameModeListenable,

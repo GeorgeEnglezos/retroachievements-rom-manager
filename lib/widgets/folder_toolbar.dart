@@ -171,6 +171,7 @@ class _FolderToolbarState extends State<FolderToolbar>
               color: widget.hot ? ui.onPrimary : ui.text,
             ),
             label: FolderStrings.hotToggle,
+            tooltip: FolderStrings.hotHelp,
             onPressed: () => widget.onHotToggle(!widget.hot),
           ),
         ),
@@ -375,12 +376,14 @@ class _FolderToolbarState extends State<FolderToolbar>
             if (widget.anyDuplicates)
               UiChip(
                 label: FolderStrings.duplicatesToggle,
+                tooltip: FolderStrings.duplicatesHelp,
                 selected: _dupActive,
                 onTap: () => widget.onDuplicatesToggle(!_dupActive),
               ),
             if (widget.showHot)
               UiChip(
                 label: FolderStrings.hotToggle,
+                tooltip: FolderStrings.hotHelp,
                 selected: widget.hot,
                 onTap: () => widget.onHotToggle(!widget.hot),
               ),

@@ -21,7 +21,14 @@ FrontendImport app(String id, String name, int games) => FrontendImport(
       frontendId: id,
       name: name,
       folders: const [],
-      games: [for (var i = 0; i < games; i++) ScrapedGame.untitled('$i.sfc')],
+      games: [
+        for (var i = 0; i < games; i++)
+          ScrapedGame(
+              romPath: '$i.sfc',
+              title: '',
+              desc: i == 0 ? 'About it' : null,
+              images: {'boxart': '$i.png'}),
+      ],
       systems: const {'snes'},
     );
 
@@ -60,6 +67,15 @@ void main() {
           await tester.pump();
         }
       });
+
+  // The first search explains itself before it starts.
+  Future<void> search(WidgetTester tester) async {
+    await tester.tap(button(ArtworkStrings.search));
+    await tester.pumpAndSettle();
+    expect(searched, isEmpty);
+    await press(tester, ArtworkStrings.searchStart);
+    await tester.pumpAndSettle();
+  }
 
   Future<void> open(
     WidgetTester tester,
@@ -101,24 +117,47 @@ void main() {
       app('gamelist', 'Skraper', 1007),
       app('es-de', 'ES-DE', 2),
     ]);
-    await press(tester, ArtworkStrings.search);
+    await search(tester);
 
-    expect(find.text('1,007 games in 1 system'), findsOneWidget);
-    expect(button('Import from 2 apps'), findsOneWidget);
+    expect(
+        find.text('Found pictures for 1,007 games and details for 1 game, '
+            'in 1 system'),
+        findsOneWidget);
+    expect(button('Import from 2 ticked apps'), findsOneWidget);
     expect(stored, isEmpty);
 
     await tester.tap(find.text('Skraper'));
     await tester.pump();
-    await tester.tap(button('Import from 1 app'));
+    await tester.tap(button('Import from ES-DE'));
     await tester.pumpAndSettle();
     expect(stored, ['es-de']);
-    expect(find.text(ArtworkStrings.imported(2)), findsOneWidget);
+    // The list stays: what was imported says so, the rest can still be.
+    expect(
+        find.textContaining(
+            'Imported pictures for 2 games and details for 1 game'),
+        findsOneWidget);
     expect(enabled(tester, ArtworkStrings.searchAgain), isTrue);
+    await tester.tap(find.text('Skraper'));
+    await tester.pump();
+    await tester.tap(button('Import from Skraper'));
+    await tester.pumpAndSettle();
+    expect(stored, ['es-de', 'gamelist']);
+    expect(enabled(tester, ArtworkStrings.importedAll), isFalse);
+  });
+
+  testWidgets('cancelling the explanation searches nothing', (tester) async {
+    await open(tester, const []);
+    await tester.tap(button(ArtworkStrings.search));
+    await tester.pumpAndSettle();
+    await tester.tap(button(ArtworkStrings.cancel));
+    await tester.pumpAndSettle();
+    expect(searched, isEmpty);
+    expect(enabled(tester, ArtworkStrings.search), isTrue);
   });
 
   testWidgets('nothing ticked, nothing to import', (tester) async {
     await open(tester, [app('es-de', 'ES-DE', 2)]);
-    await press(tester, ArtworkStrings.search);
+    await search(tester);
     await tester.tap(find.text('ES-DE'));
     await tester.pump();
     expect(enabled(tester, 'Import'), isFalse);
@@ -136,7 +175,7 @@ void main() {
 
   testWidgets('an unscanned library is told to scan first', (tester) async {
     await open(tester, const [], scanned: false);
-    await press(tester, ArtworkStrings.search);
+    await search(tester);
     expect(searched, isEmpty);
     expect(find.text(ArtworkStrings.needsScan), findsOneWidget);
   });

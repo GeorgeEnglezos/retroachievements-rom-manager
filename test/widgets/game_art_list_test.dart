@@ -3,17 +3,17 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:rarm/services/shortcut_art.dart';
+import 'package:rarm/services/game_art.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
-import 'package:rarm/widgets/shortcut_art_list.dart';
+import 'package:rarm/widgets/game_art_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    shortcutArtListenable.value = ShortcutArt.values;
+    gameArtListenable.value = GameArt.values;
   });
 
   Future<void> open(WidgetTester tester, double width) async {
@@ -23,7 +23,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       theme: uiTheme(UiTokens.standard),
       home: const Scaffold(
-        body: SingleChildScrollView(child: ShortcutArtList()),
+        body: SingleChildScrollView(child: GameArtList()),
       ),
     ));
   }
@@ -43,15 +43,15 @@ void main() {
     await open(tester, 1400);
     await dragUp(tester, tester.getCenter(find.text('Cover')),
         PointerDeviceKind.mouse);
-    expect(shortcutArtListenable.value.first, ShortcutArt.cover);
+    expect(gameArtListenable.value.first, GameArt.cover);
   });
 
   testWidgets('on a phone only the handle drags', (tester) async {
     await open(tester, 400);
     await dragUp(tester, tester.getCenter(find.text('Cover')));
-    expect(shortcutArtListenable.value, ShortcutArt.values);
+    expect(gameArtListenable.value, GameArt.values);
     await dragUp(tester, tester.getCenter(find.byIcon(Icons.drag_handle).at(2)));
-    expect(shortcutArtListenable.value.first, ShortcutArt.cover);
+    expect(gameArtListenable.value.first, GameArt.cover);
   });
 
   testWidgets('Alt and the arrows move the focused row', (tester) async {
@@ -61,7 +61,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pumpAndSettle();
-    expect(shortcutArtListenable.value[1], ShortcutArt.retroAchievements);
-    expect(find.text(SettingsStrings.shortcutIconsHelp), findsOneWidget);
+    expect(gameArtListenable.value[1], GameArt.retroAchievements);
+    expect(find.text(SettingsStrings.gameArtHelp), findsOneWidget);
   });
 }

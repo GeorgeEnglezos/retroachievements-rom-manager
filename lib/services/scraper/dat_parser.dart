@@ -64,7 +64,15 @@ List<ScrapedGame> parseDat(File datFile) {
     final images = <String, String>{};
     for (final (:type, :pictures) in media) {
       final picture = pictures[mediaKey(stem)];
-      if (picture != null) images[_mediaFolderTypes[type] ?? type] = picture;
+      if (picture == null) continue;
+      final kind = _mediaFolderTypes[type] ?? type;
+      // Skraper fills "images" with a collage or a screenshot as readily as
+      // with a cover, so a real box folder wins.
+      if (type == 'images') {
+        images.putIfAbsent(kind, () => picture);
+      } else {
+        images[kind] = picture;
+      }
     }
 
     games.add(ScrapedGame(

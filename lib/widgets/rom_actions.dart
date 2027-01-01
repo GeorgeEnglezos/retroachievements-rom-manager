@@ -17,6 +17,7 @@ import '../services/icon_service.dart';
 import '../services/library.dart';
 import '../services/library_folders.dart';
 import '../services/log_service.dart';
+import '../services/play_view.dart';
 import '../services/console_map.dart';
 import 'confirm_recycle_dialog.dart';
 import 'game_detail_dialog.dart';
@@ -25,7 +26,6 @@ import 'ra_image.dart';
 import '../services/emulator_store.dart';
 import '../services/scan_settings.dart';
 import '../services/scraper/scraped_store.dart';
-import '../services/shortcut_art.dart';
 import '../services/member_key.dart';
 import '../services/playlist_store.dart';
 import 'play_with_dialog.dart';
@@ -175,17 +175,19 @@ class RomActions {
           _item(ui, 'ra', Icons.open_in_new, GameActionStrings.openRaPage),
       ],
       [
-        if (!gamingMode &&
+        if (playView.scan &&
             rom.status != RomStatus.checking &&
             !rom.isLocalOnly &&
             onFetch != null)
           rom.status == RomStatus.supported
-              ? _item(ui, 'fetch', Icons.sync, GameActionStrings.syncProgress)
+              ? _item(ui, 'fetch', Icons.sync, GameActionStrings.syncProgress,
+                  help: GameActionStrings.syncProgressHelp)
               : _item(
                   ui,
                   'fetch',
                   Icons.cloud_download_outlined,
                   GameActionStrings.fetch,
+                  help: GameActionStrings.fetchHelp,
                 ),
         if (rom.status == RomStatus.unsupported)
           _item(
@@ -202,6 +204,7 @@ class RomActions {
             'dismiss_dup',
             Icons.do_not_disturb_on_outlined,
             GameActionStrings.notDuplicate,
+            help: GameActionStrings.notDuplicateHelp,
           ),
         _item(
           ui,
@@ -210,9 +213,10 @@ class RomActions {
           GameActionStrings.addToPlaylist,
         ),
       ],
-      if (!gamingMode)
+      if (playView.delete)
         [
-          _item(ui, 'exclude', Icons.block, GameActionStrings.exclude),
+          _item(ui, 'exclude', Icons.block, GameActionStrings.exclude,
+              help: GameActionStrings.excludeHelp),
           _item(
             ui,
             'delete',
@@ -242,32 +246,34 @@ class RomActions {
     String label, {
     bool beta = false,
     bool danger = false,
+    String? help,
   }) {
     final color = danger ? ui.danger : ui.text;
+    final row = Row(
+      children: [
+        Icon(icon, size: 16, color: danger ? color : ui.muted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: ui.body.copyWith(
+              color: color,
+              fontWeight: danger ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+        if (beta)
+          Text(
+            GameActionStrings.betaTag,
+            style: ui.body.copyWith(fontSize: 12, color: ui.muted),
+          ),
+      ],
+    );
     return PopupMenuItem(
       value: value,
       height: 34,
       child: UiFocusZoom(
-        child: Row(
-          children: [
-            Icon(icon, size: 16, color: danger ? color : ui.muted),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: ui.body.copyWith(
-                  color: color,
-                  fontWeight: danger ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ),
-            if (beta)
-              Text(
-                GameActionStrings.betaTag,
-                style: ui.body.copyWith(fontSize: 12, color: ui.muted),
-              ),
-          ],
-        ),
+        child: help == null ? row : Tooltip(message: help, child: row),
       ),
     );
   }
@@ -564,12 +570,7 @@ class RomActions {
   // Settings. Null leaves the shortcut with its default icon.
   Future<String?> _shortcutIcon({required bool ico}) async {
     await ScrapedStore.instance.load();
-    final sources = shortcutArt(
-      rom,
-      ScrapedStore.instance.get(rom.filePath),
-      shortcutArtListenable.value,
-    );
-    for (final (:file, :raPath) in sources) {
+    for (final (:file, :raPath) in picturesOf(rom)) {
       try {
         final png = file != null
             ? File(file)
@@ -664,7 +665,6 @@ class _MenuHeaderState extends State<_MenuHeader> {
   Widget build(BuildContext context) {
     final ui = context.ui;
     final rom = widget.rom;
-    final art = rom.thumbArt;
     final sub = GameActionStrings.menuProgress(
       rom.consoleName,
       rom.wrongVersion ? null : rom.earnedAchievements,
@@ -676,18 +676,7 @@ class _MenuHeaderState extends State<_MenuHeader> {
         children: [
           SizedBox.square(
             dimension: 36,
-            child: ScrapedStore.instance.get(rom.filePath)?.chosenCover != null
-                ? RomThumb(rom: rom, size: 36)
-                : art == null
-                ? Center(child: romStatusIcon(rom))
-                : RaImage(
-                    url: raImageUrl(art),
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
-                    borderRadius: ui.roundSm,
-                    error: Center(child: romStatusIcon(rom)),
-                  ),
+            child: Center(child: RomThumb(rom: rom, size: 36)),
           ),
           const SizedBox(width: 12),
           Flexible(

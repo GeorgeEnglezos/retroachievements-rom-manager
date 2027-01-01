@@ -37,14 +37,14 @@ void main() {
     for (final label in const [
       'Matched',
       'Not on RetroAchievements',
-      'Not fetched',
+      'Not looked up',
       'Error',
-      'Matched, set has none yet',
+      'Matched, no achievements yet',
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('No achievements'), findsNothing);
-    await tester.tap(find.text('Matched, set has none yet'));
+    await tester.tap(find.text('Matched, no achievements yet'));
     expect(got?.statuses, {StatusChoice.matched, StatusChoice.matchedNoSet});
   });
 

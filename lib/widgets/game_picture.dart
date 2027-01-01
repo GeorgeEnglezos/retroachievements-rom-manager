@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../models/rom_result.dart';
-import '../services/scraper/scraped_store.dart';
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'rom_thumb.dart';
 
@@ -28,20 +27,17 @@ class GamePicture extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         width: width,
         child: ListenableBuilder(
-          listenable: ScrapedStore.instance,
+          listenable: gamePictureChanges,
           builder: (_, _) {
             final game = rom ??
                 RomResult(filePath: path, fileName: p.basename(path));
-            final art =
-                game.status == RomStatus.supported ? game.thumbArt : null;
-            return art == null &&
-                    ScrapedStore.instance.get(path)?.thumbPath == null
+            return picturesOf(game).isEmpty
                 ? ConsoleLogoPlate(
                     consoleId: consoleId,
                     width: width,
                     height: 32,
                     outlined: true)
-                : Center(child: RomThumb(rom: game, size: 40, raArt: art));
+                : Center(child: RomThumb(rom: game, size: 40));
           },
         ),
       );

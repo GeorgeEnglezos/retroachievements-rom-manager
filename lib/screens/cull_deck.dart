@@ -209,6 +209,7 @@ class _CullDeckState extends State<CullDeck> {
                 ],
                 UiButton(
                   label: CullStrings.startOver,
+                  tooltip: CullStrings.startOverTooltip,
                   icon: Icons.refresh,
                   variant: UiButtonVariant.secondary,
                   onPressed: _startOver,
@@ -245,14 +246,12 @@ class _CullDeckState extends State<CullDeck> {
               leading: const PageBackCrumb(crumb: CullStrings.crumbCull),
               titleTrailing: _DeckProgress(done: _done, total: _total),
               actions: [
-                Tooltip(
-                  message: CullStrings.startOverTooltip,
-                  child: UiButton(
-                    label: CullStrings.startOver,
-                    icon: Icons.refresh,
-                    variant: UiButtonVariant.secondary,
-                    onPressed: _startOver,
-                  ),
+                UiButton(
+                  label: CullStrings.startOver,
+                  tooltip: CullStrings.startOverTooltip,
+                  icon: Icons.refresh,
+                  variant: UiButtonVariant.secondary,
+                  onPressed: _startOver,
                 ),
               ],
             ),
@@ -302,6 +301,7 @@ class _CullDeckState extends State<CullDeck> {
               UiButton(
                 icon: Icons.refresh,
                 label: CullStrings.startOver,
+                tooltip: CullStrings.startOverTooltip,
                 variant: UiButtonVariant.secondary,
                 onPressed: _startOver,
               ),

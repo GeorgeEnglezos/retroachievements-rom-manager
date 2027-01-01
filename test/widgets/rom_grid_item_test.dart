@@ -121,8 +121,8 @@ void main() {
       ),
     );
 
-    // No "Not fetched" label; shows the filename.
-    expect(find.text('Not fetched'), findsNothing);
+    // No "Not looked up" label; shows the filename.
+    expect(find.text('Not looked up'), findsNothing);
     expect(find.text('game.iso'), findsOneWidget);
 
     await tester.tap(find.byType(RomGridItem));
@@ -440,7 +440,7 @@ void main() {
       final rom = RomResult(filePath: 'snes/x.sfc', fileName: 'x.sfc')
         ..status = RomStatus.notFetched;
       await tester.pumpWidget(host(rom));
-      expect(find.text('Not fetched'), findsOneWidget);
+      expect(find.text('Not looked up'), findsOneWidget);
       expect(find.byType(UiProgressBar), findsNothing);
     });
   });

@@ -22,7 +22,7 @@ class BulkActionBar extends StatelessWidget {
   final int deleteTotal;
   final VoidCallback? onFavorites;
   final VoidCallback? onPlaylist;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete;
   final VoidCallback? onExclude;
   final VoidCallback onClose;
 
@@ -37,7 +37,7 @@ class BulkActionBar extends StatelessWidget {
     required this.deleteTotal,
     this.onFavorites,
     this.onPlaylist,
-    required this.onDelete,
+    this.onDelete,
     this.onExclude,
     required this.onClose,
     this.onMore,
@@ -90,13 +90,14 @@ class BulkActionBar extends StatelessWidget {
           name: FolderStrings.excludeAction,
           onTap: onExclude!,
         ),
-      _PhoneAction(
-        icon: Icons.delete_outline,
-        label: FolderStrings.deleteShort,
-        name: deleteActionLabel,
-        onTap: onDelete,
-        color: ui.danger,
-      ),
+      if (onDelete != null)
+        _PhoneAction(
+          icon: Icons.delete_outline,
+          label: FolderStrings.deleteShort,
+          name: deleteActionLabel,
+          onTap: onDelete!,
+          color: ui.danger,
+        ),
     ];
     final corner = [
       if (onMore != null) RomMoreButton(onOpen: onMore!),
@@ -203,17 +204,18 @@ class BulkActionBar extends StatelessWidget {
                   label: FolderStrings.excludeAction,
                   onTap: onExclude!,
                 ),
-              Tooltip(
-                message: CommonStrings.withHint(
-                  deleteActionLabel,
-                  FolderStrings.deleteKey,
+              if (onDelete != null)
+                Tooltip(
+                  message: CommonStrings.withHint(
+                    deleteActionLabel,
+                    FolderStrings.deleteKey,
+                  ),
+                  child: _BarButton(
+                    label: deleteActionLabel,
+                    onTap: onDelete!,
+                    danger: true,
+                  ),
                 ),
-                child: _BarButton(
-                  label: deleteActionLabel,
-                  onTap: onDelete,
-                  danger: true,
-                ),
-              ),
             ],
           ),
         ),

@@ -4,13 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/rom_result.dart';
 import '../theme/ui_tokens.dart';
+import '../services/game_art.dart';
 import '../services/scraper/scraped_store.dart';
 import 'ra_image.dart';
 import 'rom_actions.dart';
 
-/// The listing thumbnail: the cover the user picked, else RA art when the ROM
-/// is matched, else imported (Skraper) box art from disk, else the ROM's status
-/// icon. Shared so every listing falls back the same way.
+/// What a game's picture can change with while it is on screen.
+final gamePictureChanges =
+    Listenable.merge([ScrapedStore.instance, gameArtListenable]);
+
+/// The pictures of [rom] in the order set in Settings. An in-memory lookup: the
+/// store is loaded once at startup.
+List<ArtSource> picturesOf(RomResult rom) => gameArt(
+    rom, ScrapedStore.instance.get(rom.filePath), gameArtListenable.value);
+
+/// The listing thumbnail: the first of the game's pictures that loads, else the
+/// ROM's status icon. Shared so every listing falls back the same way.
 class RomThumb extends StatelessWidget {
   final RomResult rom;
 
@@ -18,58 +27,28 @@ class RomThumb extends StatelessWidget {
   /// (the grid tile's full-bleed art slot), which then owns the clipping.
   final double? size;
 
-  /// RA image path to show when the ROM is matched. Callers pick which one:
-  /// the row listing shows the icon, the grid its larger thumb.
-  final String? raArt;
-
   const RomThumb({
     super.key,
     required this.rom,
     required this.size,
-    this.raArt,
   });
 
-  // A cover changes while its listing is on screen, or behind a dialog.
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: ScrapedStore.instance,
+        listenable: gamePictureChanges,
         builder: (context, _) => _picture(context),
       );
 
   Widget _picture(BuildContext context) {
-    // In-memory map lookup (no I/O): the store is loaded once at startup.
-    final scraped = ScrapedStore.instance.get(rom.filePath);
-    if (scraped?.chosenCover == null &&
-        rom.status == RomStatus.supported &&
-        raArt != null) {
-      return RaImage(
-        url: raImageUrl(raArt!),
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        borderRadius: size == null ? null : context.ui.roundMd,
-        error: _fallback(context),
-        placeholder: SizedBox(
-          width: size,
-          height: size,
-          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        ),
-      );
-    }
-    final scrapedArt = scraped?.thumbPath;
-    if (scrapedArt == null) return _fallback(context);
-    final image = Image.file(
-      File(scrapedArt),
-      width: size,
-      height: size,
-      // Decode at thumbnail size: scraper PNGs are full covers and would
-      // otherwise fill the image cache at native resolution per row.
-      cacheWidth: ((size ?? 300) * 2).round(),
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _fallback(context),
+    final images = ScrapedStore.instance.get(rom.filePath)?.images;
+    final logos = {?images?['marquee'], ?images?['wheel']};
+    return ArtImage(
+      sources: picturesOf(rom),
+      size: size,
+      // Filling the square would cut the ends off a logo.
+      fitOf: (art) => logos.contains(art.file) ? BoxFit.contain : BoxFit.cover,
+      fallback: _fallback(context),
     );
-    if (size == null) return image;
-    return ClipRRect(borderRadius: context.ui.roundMd, child: image);
   }
 
   /// The status icon. Full-bleed callers get it on a filled panel, since a bare
@@ -81,5 +60,66 @@ class RomThumb extends StatelessWidget {
     final panel = ColoredBox(
         color: context.ui.surfaceAlt, child: Center(child: icon));
     return size == null ? panel : SizedBox.square(dimension: size, child: panel);
+  }
+}
+
+/// The first of [sources] that loads, else [fallback].
+class ArtImage extends StatelessWidget {
+  final List<ArtSource> sources;
+
+  /// Side of the square. Null fills the parent.
+  final double? size;
+  final BoxFit Function(ArtSource) fitOf;
+  final Widget fallback;
+
+  /// Width to decode a file at where [size] is null.
+  final int decodeWidth;
+
+  const ArtImage({
+    super.key,
+    required this.sources,
+    required this.size,
+    required this.fitOf,
+    required this.fallback,
+    this.decodeWidth = 600,
+  });
+
+  @override
+  Widget build(BuildContext context) => _from(context, 0);
+
+  Widget _from(BuildContext context, int i) {
+    if (i >= sources.length) return fallback;
+    final art = sources[i];
+    final radius = size == null ? null : context.ui.roundMd;
+    if (art.raPath case final path?) {
+      return RaImage(
+        url: raImageUrl(path),
+        width: size,
+        height: size,
+        fit: fitOf(art),
+        borderRadius: radius,
+        error: i + 1 < sources.length
+            ? Builder(builder: (context) => _from(context, i + 1))
+            : fallback,
+        placeholder: SizedBox(
+          width: size,
+          height: size,
+          child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        ),
+      );
+    }
+    final image = Image.file(
+      File(art.file!),
+      width: size,
+      height: size,
+      // Decode at thumbnail size: scraper PNGs are full covers and would
+      // otherwise fill the image cache at native resolution per row.
+      cacheWidth: size == null ? decodeWidth : (size! * 2).round(),
+      fit: fitOf(art),
+      errorBuilder: (context, _, _) => _from(context, i + 1),
+    );
+    return radius == null
+        ? image
+        : ClipRRect(borderRadius: radius, child: image);
   }
 }

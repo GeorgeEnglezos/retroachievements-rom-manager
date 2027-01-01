@@ -321,6 +321,7 @@ class _EmulatorSettingsSectionState extends State<EmulatorSettingsSection> {
                   UiButton(
                     icon: Icons.add,
                     label: SettingsStrings.addEmulatorExe,
+                    tooltip: SettingsStrings.addEmulatorExeHelp,
                     onPressed: _scanning ? null : _addEmulator,
                   ),
                   // No usual places to search on macOS, see
@@ -329,6 +330,7 @@ class _EmulatorSettingsSectionState extends State<EmulatorSettingsSection> {
                     UiButton(
                       icon: Icons.search,
                       label: SettingsStrings.detectEmulators,
+                      tooltip: SettingsStrings.detectEmulatorsHelp,
                       variant: UiButtonVariant.secondary,
                       onPressed: _scanning
                           ? null
@@ -338,6 +340,7 @@ class _EmulatorSettingsSectionState extends State<EmulatorSettingsSection> {
                   UiButton(
                     icon: Icons.folder_outlined,
                     label: SettingsStrings.scanEmulatorFolder,
+                    tooltip: SettingsStrings.scanEmulatorFolderHelp,
                     variant: UiButtonVariant.secondary,
                     onPressed: _scanning ? null : _scanForEmulators,
                   ),

@@ -314,7 +314,22 @@ class _MenuItem extends StatelessWidget {
         ),
       ),
     );
-    if (!iconOnly) return item;
+    if (!iconOnly) {
+      final help = switch (label) {
+        ShellStrings.navPlayNext => ShellStrings.playNextHelp,
+        ShellStrings.navCull => ShellStrings.cullHelp,
+        ShellStrings.navStorage => ShellStrings.storageHelp,
+        ShellStrings.navLogs => ShellStrings.logsHelp,
+        _ => null,
+      };
+      return help == null
+          ? item
+          : Tooltip(
+              message: help,
+              positionDelegate: _besideIcon,
+              child: item,
+            );
+    }
     return Tooltip(
       message: note == null ? label : CommonStrings.withHint(label, note!),
       excludeFromSemantics: true,

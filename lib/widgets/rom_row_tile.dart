@@ -587,7 +587,7 @@ class RomRowTile extends StatelessWidget {
     } else {
       base = ClipRRect(
         borderRadius: BorderRadius.circular(3),
-        child: RomThumb(rom: rom, size: size, raArt: row.imageIcon),
+        child: RomThumb(rom: rom, size: size),
       );
     }
 

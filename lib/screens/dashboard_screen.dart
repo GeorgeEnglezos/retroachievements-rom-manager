@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../models/folder_stats.dart' show formatBytes, groupedCount;
+import '../models/folder_stats.dart' show groupedCount;
 import '../models/rom_result.dart';
+import '../services/play_view.dart';
 import '../services/home_dashboard.dart';
 import '../services/ignored_candidates.dart';
 import '../services/library.dart';
@@ -159,7 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               : HomeStrings.summary(
                   games: groupedCount(stats.totalGames),
                   systems: stats.systems,
-                  size: formatBytes(stats.totalSizeBytes),
+                  size: shownSize(stats.totalSizeBytes),
                   achievements: groupedCount(stats.achievementsEarned),
                 ),
         ),

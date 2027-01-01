@@ -41,10 +41,3 @@ Future<void> initCombineSystems() async {
   combineSystemsListenable.value =
       prefs.getBool(PrefKeys.homeCombineSystems) ?? false;
 }
-
-/// Persists the combine flag and publishes it to listeners.
-Future<void> saveCombineSystems(bool on) async {
-  combineSystemsListenable.value = on;
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool(PrefKeys.homeCombineSystems, on);
-}

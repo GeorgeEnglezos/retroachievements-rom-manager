@@ -1,5 +1,4 @@
 import 'dart:async' show Timer;
-import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +30,7 @@ import '../widgets/phone_header.dart';
 import '../widgets/game_detail_dialog.dart';
 import '../widgets/ui/ui_focusable.dart';
 import '../widgets/ui/ui_segmented.dart';
-import '../widgets/ra_image.dart';
+import '../widgets/rom_thumb.dart';
 import '../widgets/rom_list_view.dart';
 import '../widgets/rom_row_tile.dart' show storageSizeWidth;
 import '../widgets/rom_tools_panel.dart';
@@ -455,7 +454,7 @@ class _StorageScreenState extends State<StorageScreen> {
   }
 
   // The row's thumbnail: console logo for a root system folder, the matched
-  // game's RA icon for a file, and a plain glyph for everything else, so every
+  // game's picture for a file, and a plain glyph for everything else, so every
   // row keeps the same slot filled and the titles stay on one line.
   Widget _leadingFor(TreemapItem it,
       {required bool isRoot, required bool isFile}) {
@@ -466,39 +465,14 @@ class _StorageScreenState extends State<StorageScreen> {
     if (isFile) {
       // By file, not by game: one that isn't on RetroAchievements can have a
       // picked cover too.
-      final picked = ScrapedStore.instance.get(it.path!)?.chosenCover;
-      if (picked != null) {
-        return Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: Image.file(
-              File(picked),
-              width: 32,
-              height: 32,
-              cacheWidth: 64,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) =>
-                  const _Glyph(Icons.videogame_asset_outlined),
-            ),
-          ),
-        );
-      }
-      final rom = _fileRoms[it.path];
-      if (rom != null &&
-          rom.status == RomStatus.supported &&
-          rom.imageIcon != null) {
-        return Center(
-          child: SizedBox.square(
-            dimension: 32,
-            child: RaImage(
-              url: raImageUrl(rom.imageIcon!),
-              fit: BoxFit.cover,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-        );
-      }
-      return const _Glyph(Icons.videogame_asset_outlined);
+      final rom = _fileRoms[it.path] ??
+          RomResult(filePath: it.path!, fileName: p.basename(it.path!));
+      return ListenableBuilder(
+        listenable: gamePictureChanges,
+        builder: (_, _) => picturesOf(rom).isEmpty
+            ? const _Glyph(Icons.videogame_asset_outlined)
+            : Center(child: RomThumb(rom: rom, size: 32)),
+      );
     }
     return const _Glyph(Icons.folder_outlined);
   }

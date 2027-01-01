@@ -224,6 +224,7 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
             const SizedBox(height: 10),
             UiButton(
               label: StorageStrings.combineOne,
+              tooltip: StorageStrings.combineIntro,
               variant: UiButtonVariant.secondary,
               onPressed: busy || waits
                   ? null
@@ -245,6 +246,7 @@ class _SwitchFilesSectionState extends State<SwitchFilesSection> {
             const SizedBox(height: 10),
             UiButton(
               label: StorageStrings.splitOne,
+              tooltip: StorageStrings.undoSplit,
               variant: UiButtonVariant.secondary,
               onPressed: busy || waits ? null : () => _start(
                   SpaceAction.split,

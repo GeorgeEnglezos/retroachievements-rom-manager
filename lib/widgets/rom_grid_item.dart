@@ -286,7 +286,6 @@ class RomGridItem extends StatelessWidget {
                           child: RomThumb(
                             rom: rom,
                             size: null,
-                            raArt: rom.thumbArt ?? rom.boxArt,
                           ),
                         ),
                       ),

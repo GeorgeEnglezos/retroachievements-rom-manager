@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import '../services/play_view.dart';
 import '../services/ra_image_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/ui_tokens.dart';
@@ -1144,7 +1145,7 @@ class _HomeScreenState extends State<HomeScreen> {
               title: ShellStrings.navLibrary,
               // Scan health is a desktop-sized report; phones don't get it.
               actions: [
-                if (!_isNarrow && !context.isLandscapePhone && !gamingMode)
+                if (!_isNarrow && !context.isLandscapePhone && playView.scan)
                   PhoneIconButton(
                     icon: Icons.verified_user_outlined,
                     tooltip: LibraryStrings.scanHealthTooltip,
@@ -1169,8 +1170,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       // The scan/sync button is on the Library tab even before a folder is
-      // picked; Kiosk leaves library upkeep to Cleaning mode.
-      floatingActionButton: gamingMode ||
+      // picked, unless the mode has scanning off.
+      floatingActionButton: !playView.scan ||
               (context.isLandscapePhone && _roots.isNotEmpty)
           ? null
           : HideWhileTyping(child: _buildSyncControls()),
@@ -1196,7 +1197,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final systems =
         _combineSystems ? _combinedEntries.length : present.length;
     return LibraryStrings.summary(
-        groupedCount(games), systems, formatBytes(bytes));
+        groupedCount(games), systems, shownSize(bytes));
   }
 
   // The desktop toolbar's right side: folder sort and Scan health.
@@ -1207,12 +1208,13 @@ class _HomeScreenState extends State<HomeScreen> {
           style: ui.body.copyWith(color: ui.muted)),
       const SizedBox(width: 8),
       _sortDropdown(),
-      if (!gamingMode) ...[
+      if (playView.scan) ...[
         const SizedBox(width: 16),
         UiButton(
           variant: UiButtonVariant.secondary,
           icon: Icons.verified_user_outlined,
           label: LibraryStrings.scanHealth,
+          tooltip: LibraryStrings.scanHealthTooltip,
           // Deliberately stays enabled during a scan; it's read-only.
           onPressed: _openScanHealth,
         ),
@@ -1345,7 +1347,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(LibraryStrings.sortFolders, style: muted),
                       const SizedBox(width: 10),
                       _sortDropdown(),
-                      if (!gamingMode) ...[
+                      if (playView.scan) ...[
                         const SizedBox(width: 12),
                         // As high as the search field beside it.
                         SizedBox.square(
@@ -1411,7 +1413,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
         // The last row scrolls clear of the round button.
-        SliverToBoxAdapter(child: SizedBox(height: gamingMode ? 16 : 88)),
+        SliverToBoxAdapter(child: SizedBox(height: playView.scan ? 88 : 16)),
       ],
     );
   }

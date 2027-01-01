@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rarm/models/rom_result.dart';
 import 'package:rarm/models/scraped_game.dart';
 import 'package:rarm/services/app_mode.dart';
+import 'package:rarm/services/game_art.dart';
 import 'package:rarm/services/scraper/scraped_store.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/game_detail_dialog.dart';
@@ -40,6 +41,7 @@ void main() {
   tearDown(() {
     ScrapedStore.instance.clear();
     appModeListenable.value = AppMode.cleaning;
+    gameArtListenable.value = GameArt.values;
   });
 
   Finder file(String path) => find.byWidgetPredicate((w) {
@@ -54,7 +56,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RomThumb(rom: rom, size: 40, raArt: rom.imageIcon),
+          body: RomThumb(rom: rom, size: 40),
         ),
       ),
     );
@@ -67,6 +69,30 @@ void main() {
     await tester.pump();
     expect(find.byType(RaImage), findsNothing);
     expect(file('picked.png'), findsOneWidget);
+  });
+
+  testWidgets('a listing follows the order of pictures at once, and falls back',
+      (tester) async {
+    ScrapedStore.instance
+      ..clear()
+      ..seed(const ScrapedGame.untitled('snes/racer.sfc',
+          images: {'fanart': 'fan.png'}));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: RomThumb(rom: rom, size: 40))));
+    expect(find.byType(RaImage), findsOneWidget);
+    gameArtListenable.value = const [
+      GameArt.logo, // It has none.
+      GameArt.fanArt,
+      GameArt.retroAchievements,
+    ];
+    await tester.pump();
+    expect(file('fan.png'), findsOneWidget);
+    expect(find.byType(RaImage), findsNothing);
+    // The file is not there, so the next picture takes its place.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await tester.pump();
+    expect(find.byType(RaImage), findsOneWidget);
   });
 
   for (final (name, size) in [

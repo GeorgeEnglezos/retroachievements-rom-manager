@@ -15,9 +15,14 @@ class ArtChoices {
   final Set<ArtKind> kinds;
   final Map<ArtKind, SitePick> _picks;
 
+  /// The one site to take everything from this time, whatever was picked. Not
+  /// remembered.
+  final String? from;
+
   const ArtChoices({
     this.kinds = const {ArtKind.covers, ArtKind.details},
     this._picks = const {},
+    this.from,
   });
 
   SitePick pick(ArtKind kind) =>
@@ -27,7 +32,10 @@ class ArtChoices {
   /// among them, because the user signed out, leaves it to the others. Those
   /// that never have [kind] are left out.
   List<ArtworkSite> order(ArtKind kind, List<ArtworkSite> sites) {
-    sites = [for (final s in sites) if (s.offers(kind)) s];
+    sites = [
+      for (final s in sites)
+        if (s.offers(kind) && (from == null || s.id == from)) s,
+    ];
     final (:site, :only) = pick(kind);
     final picked = sites.where((s) => s.id == site).toList();
     if (picked.isEmpty) return sites;
@@ -37,10 +45,14 @@ class ArtChoices {
   ArtChoices tick(ArtKind kind, bool on) => ArtChoices(
         kinds: on ? {...kinds, kind} : ({...kinds}..remove(kind)),
         picks: _picks,
+        from: from,
       );
 
   ArtChoices withPick(ArtKind kind, SitePick pick) =>
-      ArtChoices(kinds: kinds, picks: {..._picks, kind: pick});
+      ArtChoices(kinds: kinds, picks: {..._picks, kind: pick}, from: from);
+
+  ArtChoices onlyFrom(String? site) =>
+      ArtChoices(kinds: kinds, picks: _picks, from: site);
 
   static Future<ArtChoices> load() async {
     final raw = (await SharedPreferences.getInstance())

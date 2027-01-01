@@ -1,22 +1,22 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/shortcut_art.dart';
+import '../services/game_art.dart';
 import '../strings.dart';
 import '../theme/ui_tokens.dart';
 
-/// The pictures a shortcut's icon can come from, dragged into the order to try
-/// them in.
-class ShortcutArtList extends StatelessWidget {
-  const ShortcutArtList({super.key});
+/// The pictures that can stand for a game, dragged into the order to try them
+/// in.
+class GameArtList extends StatelessWidget {
+  const GameArtList({super.key});
 
   static const _looks = {
-    ShortcutArt.retroAchievements: (Icons.emoji_events_outlined, SettingsStrings.iconRetroAchievements),
-    ShortcutArt.media: (Icons.album_outlined, SettingsStrings.iconMedia),
-    ShortcutArt.cover: (Icons.image_outlined, SettingsStrings.iconCover),
-    ShortcutArt.screenshot: (Icons.sports_esports_outlined, SettingsStrings.iconScreenshot),
-    ShortcutArt.logo: (Icons.title, SettingsStrings.iconLogo),
-    ShortcutArt.fanArt: (Icons.brush_outlined, SettingsStrings.iconFanArt),
+    GameArt.retroAchievements: (Icons.emoji_events_outlined, SettingsStrings.iconRetroAchievements),
+    GameArt.media: (Icons.album_outlined, SettingsStrings.iconMedia),
+    GameArt.cover: (Icons.image_outlined, SettingsStrings.iconCover),
+    GameArt.screenshot: (Icons.sports_esports_outlined, SettingsStrings.iconScreenshot),
+    GameArt.logo: (Icons.title, SettingsStrings.iconLogo),
+    GameArt.fanArt: (Icons.brush_outlined, SettingsStrings.iconFanArt),
   };
 
   @override
@@ -26,17 +26,17 @@ class ShortcutArtList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          SettingsStrings.shortcutIconsHelp,
+          SettingsStrings.gameArtHelp,
           style: ui.body.copyWith(fontSize: 13, color: ui.muted),
         ),
         const SizedBox(height: 12),
-        ValueListenableBuilder<List<ShortcutArt>>(
-          valueListenable: shortcutArtListenable,
+        ValueListenableBuilder<List<GameArt>>(
+          valueListenable: gameArtListenable,
           builder: (context, order, _) => ReorderableListView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
-            onReorderItem: shortcutArtListenable.move,
+            onReorderItem: gameArtListenable.move,
             proxyDecorator: (child, _, _) =>
                 Material(color: Colors.transparent, child: child),
             children: [
@@ -79,10 +79,10 @@ class _Row extends StatelessWidget {
         bindings: {
           if (index > 0)
             const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
-                shortcutArtListenable.move(index, index - 1),
+                gameArtListenable.move(index, index - 1),
           if (!last)
             const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
-                shortcutArtListenable.move(index, index + 1),
+                gameArtListenable.move(index, index + 1),
         },
         child: Focus(
           child: Builder(

@@ -80,6 +80,39 @@ void main() {
       final found = readFrontends(
           RomIndex(roms, [rom]), (_) => [roms], problems.add);
       expect(found.single.games.single.images['media'], cart);
+      expect(found.single.name, 'ARRM');
+    });
+
+    test('is called after the tools that signed the lists', () {
+      String nameOf(Map<String, String> lists) {
+        if (Directory(roms).existsSync()) {
+          Directory(roms).deleteSync(recursive: true);
+        }
+        lists.forEach((rel, text) => write(roms, rel, text));
+        return readFrontends(
+                RomIndex(roms, [
+                  p.join(roms, 'psx', 'Racer.zip'),
+                  p.join(roms, 'snes', 'Puzzler.sfc'),
+                ]),
+                (_) => [roms],
+                problems.add)
+            .single
+            .name;
+      }
+
+      const game = '<game><path>./Racer.zip</path><name>Racer</name></game>';
+      const signed = '<gameList><provider><software>Skraper</software>'
+          '</provider>$game</gameList>';
+      String dat(String author) =>
+          '<datafile><header><author>$author</author></header>'
+          '<game name="Puzzler"><rom name="Puzzler.sfc"/></game></datafile>';
+
+      expect(nameOf({'psx/gamelist.xml': signed}), 'Skraper');
+      expect(nameOf({'snes/list.dat': dat('Skraper')}), 'Skraper');
+      expect(nameOf({'psx/gamelist.xml': signed, 'snes/list.dat': dat('Ann')}),
+          'Skraper and others');
+      expect(nameOf({'psx/gamelist.xml': '<gameList>$game</gameList>'}),
+          const ScraperLists().name);
     });
 
     test('reads Batocera\'s extra pictures', () {

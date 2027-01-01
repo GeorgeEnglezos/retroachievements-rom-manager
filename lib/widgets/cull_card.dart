@@ -140,7 +140,7 @@ class _CullCardView extends StatelessWidget {
           ),
           child: Row(
             children: [
-              RomThumb(rom: rom, size: 56, raArt: rom.imageIcon),
+              RomThumb(rom: rom, size: 56),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -346,7 +346,6 @@ class _CullCardView extends StatelessWidget {
                 child: RomThumb(
                   rom: rom,
                   size: (c.biggest.shortestSide - 16).clamp(0.0, 168.0),
-                  raArt: rom.thumbArt,
                 ),
               ),
             ),

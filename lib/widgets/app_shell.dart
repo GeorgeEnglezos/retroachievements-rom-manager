@@ -30,7 +30,7 @@ import 'ui/ui_sheet.dart';
 import '../strings.dart';
 
 /// The shell's nav destinations (label, icon), indexed by the ints in
-/// [kGamingNav] / [kCleaningNav]. Public so a route pushed over the shell (a
+/// [shellNavFor]. Public so a route pushed over the shell (a
 /// FolderView's landscape rail) can render the same set.
 const List<(String, IconData)> kShellDests = <(String, IconData)>[
   (ShellStrings.navHome, Icons.home_outlined),
@@ -42,14 +42,20 @@ const List<(String, IconData)> kShellDests = <(String, IconData)>[
   (ShellStrings.navSettings, Icons.settings_outlined),
 ];
 
-// Which _dests the two modes offer. Gaming keeps browsing and playing; culling,
-// storage and logs are maintenance.
-const List<int> kCleaningNav = [0, 1, 2, 3, 4, 5, 6];
-const List<int> kGamingNav = [0, 1, 2, 6];
-
-/// The dest indices the shell shows for [mode].
-List<int> shellNavFor(AppMode mode) =>
-    mode == AppMode.gaming ? kGamingNav : kCleaningNav;
+/// The dest indices the shell shows for [mode]: Home, Library and Settings,
+/// plus the tabs that mode has on.
+List<int> shellNavFor(AppMode mode) {
+  final v = playViewOf(mode).value;
+  return [
+    0,
+    kLibraryDest,
+    if (v.playNext) 2,
+    if (v.cull) 3,
+    if (v.storage) kStorageDest,
+    if (v.logs) 5,
+    kSettingsDest,
+  ];
+}
 
 /// Registered by the live [AppShell]. A route pushed over the shell (e.g. a
 /// FolderView's landscape rail) calls this to pop back to the shell and switch
@@ -306,9 +312,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   // reach the listing they're about. The menu flag only resizes the menu.
   Widget build(BuildContext context) => ValueListenableBuilder<AppMode>(
         valueListenable: appModeListenable,
-        builder: (context, mode, _) => ValueListenableBuilder<PlayView>(
-          valueListenable: playViewListenable,
-          builder: (context, _, _) => ValueListenableBuilder<bool>(
+        builder: (context, mode, _) => ListenableBuilder(
+          listenable: playViewOf(mode),
+          builder: (context, _) => ValueListenableBuilder<bool>(
             valueListenable: sideMenuHiddenListenable,
             builder: (context, menuIconsOnly, _) => _withBack(
               context,

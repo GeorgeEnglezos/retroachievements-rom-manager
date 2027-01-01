@@ -269,7 +269,7 @@ class _StorageHistoryPanelState extends State<StorageHistoryPanel> {
               children: [
                 for (final f in filters)
                   UiButton(
-                    label: '${f.label} ${counts[f]}',
+                    label: StorageStrings.filterCount(f.label, counts[f]!),
                     variant: f == _filter
                         ? UiButtonVariant.primary
                         : UiButtonVariant.secondary,

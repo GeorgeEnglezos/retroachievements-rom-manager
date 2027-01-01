@@ -126,6 +126,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  const gamesDb = 'Download from TheGamesDB';
+  const both = ArtworkStrings.downloadBoth;
+
   /// Presses the card's button [label] and the one in the window it opens.
   Future<void> downloadFrom(WidgetTester tester, String label, int n) async {
     await tester.tap(button(label));
@@ -162,14 +165,13 @@ void main() {
           notFound: 1, left: 2, stops: {TheGamesDb.siteId: LookupStop.limitReached}),
     );
     await settings(tester, d);
-    expect(find.text('Connected. 940 lookups left this month.'), findsOneWidget);
-    expect(find.text('10 games miss artwork or details'), findsOneWidget);
-    expect(find.textContaining('Nintendo Switch, PlayStation 4 and 2 more'),
-        findsOneWidget);
-    expect(find.textContaining('Nothing more found for 1 game last time'),
-        findsOneWidget);
+    expect(find.text('No sign-in needed. 940 lookups left this month.'), findsOneWidget);
+    // Each kind on its own, and nothing for what no game misses.
+    expect(find.text('Covers: 10 games'), findsOneWidget);
+    expect(find.text('Details: 10 games'), findsOneWidget);
+    expect(find.textContaining('Logos:'), findsNothing);
 
-    await downloadFrom(tester, 'Download for 9 games', 9);
+    await downloadFrom(tester, gamesDb, 9);
     expect(d.downloaded, hasLength(9));
     expect(
         find.text('Downloaded 6 covers, details for 1 game and fan art for '
@@ -194,7 +196,7 @@ void main() {
                   notFound: stop == null ? 2 : 0,
                   left: stop == null ? 0 : 2,
                   stops: {TheGamesDb.siteId: ?stop})));
-      await downloadFrom(tester, 'Download for 2 games', 2);
+      await downloadFrom(tester, gamesDb, 2);
       expect(find.text(text), findsOneWidget);
     }
   });
@@ -203,7 +205,7 @@ void main() {
       (tester) async {
     final d = _Downloads(games(12, 2, tried: true), source: _Source());
     await settings(tester, d);
-    await downloadFrom(tester, 'Try again for 2 games', 2);
+    await downloadFrom(tester, gamesDb, 2);
     expect(d.downloaded, hasLength(2));
   });
 
@@ -230,13 +232,13 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await settings(tester, _Downloads(games(12, 2), source: _Source()));
-    expect(enabled(tester, 'Download for 2 games'), isTrue);
+    expect(enabled(tester, gamesDb), isTrue);
     final run = ScanRun()..start(total: 3);
     await tester.pump();
-    expect(enabled(tester, 'Download for 2 games'), isFalse);
+    expect(enabled(tester, gamesDb), isFalse);
     run.stop();
     await tester.pumpAndSettle();
-    expect(enabled(tester, 'Download for 2 games'), isTrue);
+    expect(enabled(tester, gamesDb), isTrue);
   });
 
   testWidgets('a hidden Settings tab asks the site nothing', (tester) async {
@@ -310,13 +312,13 @@ void main() {
       (tester) async {
     final d = _Downloads([...games(12, 2), ...games(-1, 1)], source: _Source());
     await settings(tester, d);
-    await tester.tap(button('Download for 3 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     await tester.tap(button(ArtworkStrings.notNow));
     await tester.pumpAndSettle();
     expect(d.downloaded, isNull);
 
-    await tester.tap(button('Download for 3 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     await chooseGames(tester);
     await tester.tap(find.text('Nintendo Switch').last);
@@ -340,15 +342,18 @@ void main() {
       ...games(-1, 1),
     ], source: _Source());
     await settings(tester, d);
-    await tester.tap(button('Download for 4 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     expect(find.text('5 games miss one'), findsOneWidget);
     expect(find.text('4 games miss them'), findsOneWidget);
     expect(find.text('1 game misses it'), findsOneWidget);
-    // Not offered without ScreenScraper: 3D boxes and cartridges.
+    // TheGamesDB has no 3D boxes or cartridges, so those rows are not there.
     expect(find.text('No game misses one'), findsNWidgets(3));
+    expect(row(ArtworkStrings.media), findsNothing);
+    expect(find.textContaining('The other one had nothing last time.'),
+        findsOneWidget);
     // What was not found last time starts out unticked.
-    expect(find.text('4 of 5 games'), findsOneWidget);
+    expect(find.textContaining('4 of 5 games'), findsOneWidget);
 
     await chooseGames(tester);
     expect(find.text('3 of 4 games'), findsOneWidget);
@@ -370,7 +375,7 @@ void main() {
     // Another kind adds its games, and keeps what was ticked by hand.
     await tester.tap(row(ArtworkStrings.fanArt));
     await tester.pump();
-    expect(find.text('5 of 6 games'), findsOneWidget);
+    expect(find.textContaining('5 of 6 games'), findsOneWidget);
     await chooseGames(tester);
     expect(find.text('No fan art'), findsOneWidget);
     // It has a cover already, which can be changed.
@@ -389,7 +394,7 @@ void main() {
     _Downloads make() => _Downloads(games(12, 2),
         source: _Source(), screenScraper: FakeScreenScraper(user: 'Player'));
     await settings(tester, make());
-    await tester.tap(button('Download for 2 games'));
+    await tester.tap(button(both));
     await tester.pumpAndSettle();
     expect(find.text('ScreenScraper first'), findsNWidgets(6));
     // The other site has none of these.
@@ -411,10 +416,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     final d = make();
     await settings(tester, d);
-    await downloadFrom(tester, 'Download for 2 games', 2);
+    await downloadFrom(tester, both, 2);
     expect(d.choices!.pick(ArtKind.details), (site: TheGamesDb.siteId, only: true));
     expect(d.choices!.pick(ArtKind.covers),
         (site: ScreenScraper.siteId, only: false));
+  });
+
+  testWidgets('a site\'s own button downloads from that site only',
+      (tester) async {
+    await const ArtChoices()
+        .withPick(ArtKind.covers, (site: ScreenScraper.siteId, only: true))
+        .tick(ArtKind.media, true)
+        .save();
+    final d = _Downloads([
+      ...games(12, 2),
+      // Only ScreenScraper has these.
+      ...games(12, 1, lacks: {ArtKind.media}),
+    ], source: _Source(), screenScraper: FakeScreenScraper(user: 'Player'));
+    await settings(tester, d);
+    await downloadFrom(tester, gamesDb, 2);
+    for (final k in [ArtKind.covers, ArtKind.media]) {
+      expect(d.choices!.order(k, [d.screenScraper, d.theGamesDb]).map((s) => s.id),
+          k == ArtKind.covers ? [TheGamesDb.siteId] : isEmpty);
+    }
+    // The pick for both sites is as it was.
+    final saved = await ArtChoices.load();
+    expect(saved.pick(ArtKind.covers).site, ScreenScraper.siteId);
+    expect(saved.from, isNull);
   });
 
   testWidgets('everything fits across a narrow phone', (tester) async {
@@ -424,7 +452,7 @@ void main() {
         _Downloads(games(12, 2),
             source: _Source(),
             screenScraper: FakeScreenScraper(user: 'Player')));
-    await tester.tap(button('Download for 2 games'));
+    await tester.tap(button(both));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final list = button(ArtworkStrings.chooseGames);
@@ -442,14 +470,9 @@ void main() {
     final d = _Downloads(games(12, 2),
         source: _Source(), screenScraper: FakeScreenScraper());
     await settings(tester, d);
-    await tester.tap(button('Download for 2 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
-    expect(find.text('TheGamesDB only'), findsNWidgets(6));
-    expect(find.text(ArtworkStrings.needsScreenScraper), findsNWidgets(2));
-    expect(tester.widget<UiCheckRow>(row(ArtworkStrings.media)).onChanged,
-        isNull);
     expect(find.byType(UiDropdown<SitePick>), findsNothing);
-    expect(find.textContaining(ArtworkStrings.signInHint), findsOneWidget);
     await tester.tap(button('Download for 2 games').last);
     await tester.pumpAndSettle();
     expect(d.downloaded, hasLength(2));
@@ -458,22 +481,14 @@ void main() {
 
   testWidgets('a used up site that is the only one greys Download',
       (tester) async {
-    const only = (site: ScreenScraper.siteId, only: true);
-    await const ArtChoices()
-        .withPick(ArtKind.covers, only)
-        .withPick(ArtKind.details, only)
-        .save();
     await settings(
         tester,
         _Downloads(games(12, 2),
             source: _Source(),
             screenScraper: FakeScreenScraper(user: 'Player', left: 0)));
-    await tester.tap(button('Download for 2 games'));
-    await tester.pumpAndSettle();
-    final download = find.descendant(
-        of: find.byType(UiDialog), matching: button('Download for 2 games'));
-    expect(tester.widget<UiButton>(download).onPressed, isNull);
-    expect(find.text(ArtworkStrings.dayUsedUp), findsOneWidget);
+    expect(enabled(tester, 'Download from ScreenScraper'), isFalse);
+    expect(enabled(tester, gamesDb), isTrue);
+    expect(button(both), findsNothing);
   });
 
   testWidgets('a second lookup per game counts against what is left',
@@ -482,7 +497,7 @@ void main() {
         tester,
         _Downloads(games(12, 2, lacks: {...ArtKind.values}),
             source: _Source(left: 3)));
-    await tester.tap(button('Download for 2 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     expect(find.textContaining(ArtworkStrings.notEnough(3)), findsNothing);
     await tester.tap(row(ArtworkStrings.logos));
@@ -494,7 +509,7 @@ void main() {
       (tester) async {
     final d = _Downloads(games(12, 2, lacks: {ArtKind.covers}), source: _Source());
     await settings(tester, d);
-    await tester.tap(button('Download for 2 games'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     await chooseGames(tester);
     Future<void> change() async {
@@ -511,13 +526,13 @@ void main() {
     expect(find.byType(UiDialog), findsNothing);
     // The card behind it counts again, though nothing was downloaded.
     expect(d.downloaded, isNull);
-    expect(button('Download for 2 games'), findsNothing);
+    expect(button(gamesDb), findsNothing);
   });
 
   testWidgets('a game that still lacks something stays after a cover',
       (tester) async {
     await settings(tester, _Downloads(games(12, 1), source: _Source()));
-    await tester.tap(button('Download for 1 game'));
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     await chooseGames(tester);
     await tester.tap(sets);
@@ -530,13 +545,10 @@ void main() {
 
   testWidgets('nothing ticked greys Download; other kinds stay in reach',
       (tester) async {
-    final source = _Source();
-    await settings(
-        tester, _Downloads(games(12, 2, lacks: {ArtKind.logos}), source: source));
-    // Nothing to download, so no lookup is spent on asking for the limit.
-    expect(source.checks, 0);
-    expect(find.text(ArtworkStrings.allCovered), findsOneWidget);
-    await tester.tap(button(ArtworkStrings.windowTitle));
+    await settings(tester,
+        _Downloads(games(12, 2, lacks: {ArtKind.logos}), source: _Source()));
+    expect(find.text('Logos: 2 games'), findsOneWidget);
+    await tester.tap(button(gamesDb));
     await tester.pumpAndSettle();
     expect(enabled(tester, 'Download'), isFalse);
     expect(tester.widget<UiButton>(button(ArtworkStrings.chooseGames)).onPressed,
@@ -558,8 +570,8 @@ void main() {
             screenScraper: FakeScreenScraper(user: 'Player', left: 0)));
     expect(find.text('Connected. 0 lookups left today.'), findsOneWidget);
     // TheGamesDB does all of it then, so its limit matters again.
-    expect(find.text('Connected. 940 lookups left this month.'), findsOneWidget);
-    expect(enabled(tester, 'Download for 2 games'), isTrue);
+    expect(find.text('No sign-in needed. 940 lookups left this month.'), findsOneWidget);
+    expect(enabled(tester, gamesDb), isTrue);
 
     await tester.pumpWidget(const SizedBox());
     await settings(
@@ -588,11 +600,11 @@ void main() {
           ScreenScraper.siteId: LookupStop.limitReached,
         }));
     await settings(tester, d);
-    expect(source.checks, 0);
     expect(find.text('Connected. 19,950 lookups left today.'), findsOneWidget);
-    expect(find.textContaining(ArtworkStrings.usedForRest), findsOneWidget);
+    expect(find.text('No lookups left. More in 3 days.'), findsOneWidget);
+    expect(enabled(tester, gamesDb), isFalse);
 
-    await downloadFrom(tester, 'Download for 2 games', 2);
+    await downloadFrom(tester, 'Download from ScreenScraper', 2);
     expect(
         find.text('Downloaded 1 cover. '
             "Today's ScreenScraper lookups are used up. 1 game will wait."),

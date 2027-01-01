@@ -2,13 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rarm/services/app_mode.dart';
+import 'package:rarm/services/display_name.dart';
 import 'package:rarm/services/play_view.dart';
+import 'package:rarm/services/rom_tap.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     appModeListenable.value = AppMode.cleaning;
     playViewListenable.value = const PlayView();
+    cleaningViewListenable.value = PlayView.all;
   });
 
   test('round-trips through JSON', () {
@@ -17,6 +20,7 @@ void main() {
       hot: false,
       noAchievements: true,
       fileTags: true,
+      folderDetails: true,
       layout: PlayLayout.grid,
     );
     expect(PlayView.fromJson(v.toJson()).toJson(), v.toJson());
@@ -47,10 +51,53 @@ void main() {
     expect(playViewListenable.value.layout, PlayLayout.list);
   });
 
+  test('an upgrade keeps the shared choices in both modes', () async {
+    SharedPreferences.setMockInitialValues({
+      'name_display_mode': 'folderName',
+      'home_combine_systems': true,
+      'rom_tap_action': 'play',
+      'play_view': '{"hot":false}',
+    });
+    await nameModeListenable.init();
+    await initCombineSystems();
+    await romTapListenable.init();
+    await initPlayView();
+    for (final v in [playViewListenable.value, cleaningViewListenable.value]) {
+      expect((v.fullNames, v.combineSystems, v.tap),
+          (false, true, RomTapAction.play));
+    }
+    expect(playViewListenable.value.hot, isFalse);
+  });
+
+  test('each mode keeps its own click and names', () async {
+    await initPlayView();
+    await savePlayView(
+        const PlayView(tap: RomTapAction.play, fullNames: false));
+    await savePlayView(PlayView.all.copyWith(cull: false), AppMode.cleaning);
+    expect(romTapListenable.value, RomTapAction.detail);
+    expect(playView.cull, isFalse);
+
+    appModeListenable.value = AppMode.gaming;
+    expect(romTapListenable.value, RomTapAction.play);
+    expect(nameModeListenable.value, NameMode.folderName);
+
+    cleaningViewListenable.value = PlayView.all;
+    await initPlayView();
+    expect(cleaningViewListenable.value.cull, isFalse);
+  });
+
   test('a corrupt stored value leaves the defaults in place', () async {
     SharedPreferences.setMockInitialValues({'play_view': 'not json'});
     await initPlayView();
     expect(playViewListenable.value.toJson(), const PlayView().toJson());
+  });
+
+  test('sizes hide in Kiosk only', () {
+    expect(shownSize(3 << 30), '3.0 GB');
+    appModeListenable.value = AppMode.gaming;
+    expect(shownSize(3 << 30), isNull);
+    playViewListenable.value = const PlayView(folderDetails: true);
+    expect(shownSize(3 << 30), '3.0 GB');
   });
 
   test('cleaning mode ignores the play settings', () {

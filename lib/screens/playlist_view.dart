@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import '../models/folder_stats.dart' show formatBytes;
 import '../models/rom_group.dart';
 import '../models/rom_result.dart';
 import '../models/rom_row.dart';
+import '../services/play_view.dart';
 import '../services/console_map.dart';
 import '../services/disc_grouping.dart';
 import '../services/game_lookup.dart';
@@ -241,7 +241,7 @@ class _PlaylistViewState extends State<PlaylistView> {
           );
     if (!wide) {
       final games = gameCount([for (final r in visible) r.filePath]);
-      final size = formatBytes(
+      final size = shownSize(
           visible.fold(0, (sum, r) => sum + (r.fileSize ?? 0)));
       return Scaffold(
         backgroundColor: context.ui.background,
@@ -279,7 +279,7 @@ class _PlaylistViewState extends State<PlaylistView> {
                   : FolderStrings.shownSummary(
                       gameCount([for (final r in visible) r.filePath]),
                       gameCount([for (final r in _roms) r.filePath]),
-                      formatBytes(
+                      shownSize(
                           visible.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
                     ),
               leading: const PageBackCrumb(crumb: FolderStrings.crumbLibrary),

@@ -9,6 +9,7 @@ import 'package:rarm/models/home_index.dart';
 import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/services/library.dart';
 import 'package:rarm/services/library_folders.dart';
+import 'package:rarm/services/play_view.dart';
 import 'package:rarm/strings.dart';
 import 'package:rarm/theme/ui_theme.dart';
 import 'package:rarm/theme/ui_tokens.dart';
@@ -136,30 +137,36 @@ void main() {
     expect(find.text('Remove missing systems'), findsNothing);
   });
 
-  // The listing options only mean something in Kiosk: always on show, but
-  // the switches only move once Kiosk is chosen.
-  testWidgets('kiosk listings are inert until Kiosk mode', (tester) async {
-    addTearDown(() => appModeListenable.save(AppMode.cleaning));
+  testWidgets('each mode has its own choices', (tester) async {
+    await initPlayView();
+    addTearDown(() {
+      appModeListenable.value = AppMode.cleaning;
+      cleaningViewListenable.value = PlayView.all;
+      playViewListenable.value = const PlayView();
+    });
     await pumpWide(tester);
 
-    UiSwitch countSwitch() => tester.widget<UiSwitch>(find.descendant(
+    Finder duplicates() => find.descendant(
           of: find
               .ancestor(
-                  of: find.text(SettingsStrings.achievementCountSwitch),
+                  of: find.text(SettingsStrings.duplicatesSwitch),
                   matching: find.byType(Wrap))
               .first,
           matching: find.byType(UiSwitch),
-        ));
+        );
+    bool on() => tester.widget<UiSwitch>(duplicates()).value;
 
-    expect(
-        find.textContaining(SettingsStrings.kioskListingsTitle,
-            findRichText: true),
-        findsOneWidget);
-    expect(countSwitch().onChanged, isNull);
+    expect(on(), isTrue);
+    await tester.tap(duplicates());
+    await tester.pump();
+    expect(on(), isFalse);
 
     await tester.tap(find.text('Kiosk'));
     await tester.pump();
-    expect(countSwitch().onChanged, isNotNull);
+    await tester.tap(duplicates());
+    await tester.pump();
+    expect(on(), isTrue);
+    expect(cleaningViewListenable.value.duplicates, isFalse);
   });
 
   testWidgets('the header switch flips between General and Systems', (
@@ -223,7 +230,10 @@ void main() {
         final switchRect = tester.getRect(
           find.descendant(of: row.first, matching: find.byType(UiSwitch)),
         );
-        expect(switchRect.right, closeTo(layoutRight, 16), reason: label);
+        // The test font wraps the Layout control under its label at 900.
+        if (width > 900) {
+          expect(switchRect.right, closeTo(layoutRight, 16), reason: label);
+        }
       }
 
       // Below 900 the cards stack and the Data actions take one column.

@@ -6,6 +6,7 @@ import 'package:rarm/services/new_files_notice.dart';
 import 'package:rarm/services/scan_progress.dart';
 import 'package:rarm/services/side_menu.dart';
 import 'package:rarm/services/update_check.dart';
+import 'package:rarm/services/app_mode.dart';
 import 'package:rarm/widgets/app_shell.dart';
 import 'package:rarm/widgets/side_menu.dart';
 
@@ -28,7 +29,7 @@ void main() {
 
   Future<void> pumpMenu(
     WidgetTester tester, {
-    List<int> nav = kCleaningNav,
+    List<int>? nav,
     ReleaseUpdate? update,
     VoidCallback? onDismissUpdate,
     ValueChanged<int>? onSelect,
@@ -46,7 +47,7 @@ void main() {
             children: [
               SideMenu(
                 dests: kShellDests,
-                nav: nav,
+                nav: nav ?? shellNavFor(AppMode.cleaning),
                 active: active,
                 onSelect: onSelect ?? (_) {},
                 version: 'v9.9.9+1',
@@ -81,7 +82,7 @@ void main() {
       expect(find.text(t), findsOneWidget, reason: t);
     }
 
-    await pumpMenu(tester, nav: kGamingNav);
+    await pumpMenu(tester, nav: shellNavFor(AppMode.gaming));
     for (final t in ['Maintenance', 'Cull', 'Storage', 'Logs']) {
       expect(find.text(t), findsNothing, reason: t);
     }
@@ -119,7 +120,7 @@ void main() {
     tester,
   ) async {
     int? picked;
-    for (final nav in [kCleaningNav, kGamingNav]) {
+    for (final nav in AppMode.values.map(shellNavFor)) {
       await pumpMenu(
         tester,
         nav: nav,
@@ -176,7 +177,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('System 3 of 12: Test Console'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
-    await tester.tap(find.text('Fetch'));
+    await tester.tap(find.text('Look up'));
     await tester.tap(find.byTooltip('Skip this version'));
     expect((cancels, fetched, dismissed), (1, 1, 1));
   });
@@ -272,7 +273,7 @@ void main() {
       find.textContaining('37 new files found since the last scan.'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Fetch'));
+    await tester.tap(find.text('Look up'));
     expect(fetched, 1);
   });
 

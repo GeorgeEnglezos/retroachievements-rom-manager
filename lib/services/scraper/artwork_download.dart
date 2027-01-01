@@ -122,7 +122,11 @@ class ArtworkDownloads {
   /// The kinds [choices] would download for [game].
   Iterable<ArtKind> wanted(MissingArt game, ArtChoices choices) =>
       ArtKind.values.where(
-          (k) => choices.kinds.contains(k) && game.lacks.containsKey(k));
+          (k) =>
+              choices.kinds.contains(k) &&
+              game.lacks.containsKey(k) &&
+              (choices.from == null ||
+                  order(k, game.consoleId, choices).isNotEmpty));
 
   /// The sites to ask for [kind], in order.
   List<ArtworkSite> order(ArtKind kind, int consoleId, ArtChoices choices) =>
@@ -144,13 +148,11 @@ class ArtworkDownloads {
       [for (final s in _sites) if (s.ready && s.consoles.containsKey(consoleId)) s];
 
   /// Learns how many lookups are left where that isn't known, or was none.
-  /// TheGamesDB charges one for the answer, so it is only asked when it is all
-  /// there is.
+  /// TheGamesDB charges one for the answer, so ask only when it is shown.
   Future<void> checkLimits() async {
     await screenScraper.load();
     for (final site in _sites) {
       if (site.ready && (site.lookupsLeft ?? 0) == 0) await site.checkLimit();
-      if (site.canAsk) break;
     }
   }
 
@@ -236,13 +238,23 @@ class ArtworkDownloads {
         for (final g in games)
           if (g.matched && g.gameInfo == null) g.filePath,
       };
+      // A scan only brings the icon. The screens come with the rest of the
+      // pictures, when the game is opened.
+      bool screensToCome(RomResult rom) =>
+          rom.status == RomStatus.supported &&
+          rom.thumbArt != null &&
+          rom.boxArt == null &&
+          rom.imageIngame == null &&
+          rom.imageTitle == null;
       Iterable<ArtKind> lacking(RomResult rom) => [
             if (!_hasCover(rom)) ArtKind.covers,
             if (!unopened.contains(rom.filePath)) ...[
               if (!_hasDetails(rom)) ArtKind.details,
-              if (!_hasScreenshot(rom)) ArtKind.screenshots,
-              if (rom.imageTitle == null && !_hasImage(rom, const ['title']))
-                ArtKind.titleScreens,
+              if (!screensToCome(rom)) ...[
+                if (!_hasScreenshot(rom)) ArtKind.screenshots,
+                if (rom.imageTitle == null && !_hasImage(rom, const ['title']))
+                  ArtKind.titleScreens,
+              ],
             ],
             if (!_hasImage(rom, const ['box3d'])) ArtKind.boxes3d,
             if (!_hasImage(rom, const ['media', 'support'])) ArtKind.media,

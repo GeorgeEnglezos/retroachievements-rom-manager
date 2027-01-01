@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rarm/models/folder_stats.dart';
+import 'package:rarm/services/app_mode.dart';
+import 'package:rarm/services/play_view.dart';
 import 'package:rarm/widgets/library_tiles.dart';
 
 void main() {
@@ -49,6 +51,47 @@ void main() {
     expect(find.text('Pocket Advance'), findsOneWidget);
     expect(find.text('gba, 3.0 GB'), findsOneWidget);
     expect(find.text('202/219'), findsOneWidget);
+  });
+
+  testWidgets('Kiosk shows only the name, logo and bar unless told otherwise', (
+    tester,
+  ) async {
+    appModeListenable.value = AppMode.gaming;
+    addTearDown(() {
+      appModeListenable.value = AppMode.cleaning;
+      playViewListenable.value = const PlayView();
+    });
+    for (final row in [false, true]) {
+      for (final details in [false, true]) {
+        playViewListenable.value = PlayView(folderDetails: details);
+        await tester.pumpWidget(
+          host(
+            row
+                ? SystemRow(
+                    key: UniqueKey(),
+                    name: 'gba',
+                    displayName: 'Pocket Advance',
+                    stats: scanned,
+                    consoleId: 5,
+                    onTap: () {},
+                  )
+                : SystemCard(
+                    key: UniqueKey(),
+                    name: 'gba',
+                    displayName: 'Pocket Advance',
+                    stats: scanned,
+                    consoleId: 5,
+                    onTap: () {},
+                  ),
+          ),
+        );
+        final shown = details ? findsOneWidget : findsNothing;
+        expect(find.textContaining('gba'), shown);
+        expect(find.textContaining('3.0 GB'), shown);
+        expect(find.text('Pocket Advance'), findsOneWidget);
+        expect(find.text('202/219'), findsOneWidget);
+      }
+    }
   });
 
   testWidgets('a system RA does not cover says there is nothing to earn', (

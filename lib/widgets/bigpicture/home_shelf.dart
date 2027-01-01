@@ -169,7 +169,7 @@ class HomeTile extends StatelessWidget {
                         child: ColoredBox(
                           color: ui.surfaceAlt,
                           child: RomThumb(
-                              rom: rom, size: null, raArt: rom.thumbArt),
+                              rom: rom, size: null),
                         ),
                       ),
                     ),

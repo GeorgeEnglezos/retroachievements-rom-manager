@@ -23,6 +23,12 @@ import 'ui/ui_focusable.dart';
 TextStyle _muted(BuildContext context) => context.ui.body
     .copyWith(fontSize: 13, height: 18 / 13, color: context.ui.muted);
 
+TextStyle _bold(BuildContext context) =>
+    context.ui.body.copyWith(fontWeight: FontWeight.w600);
+
+int _lacking(List<MissingArt> games, ArtKind kind) =>
+    games.where((g) => g.lacks.containsKey(kind)).length;
+
 /// Console id -> its games, the console with the most first.
 List<MapEntry<int, List<MissingArt>>> _byConsole(Iterable<MissingArt> games) {
   final out = <int, List<MissingArt>>{};
@@ -130,8 +136,8 @@ String? _lookups(TheGamesDb source) => source.key.isEmpty
         ? null
         : ArtworkStrings.lookupsLeft(source.lookupsLeft!, source.renewsIn);
 
-/// Settings, under Artwork import: how many games miss artwork, and the button
-/// that downloads it.
+/// Settings, under Artwork import: how many games miss each kind of artwork, and
+/// the sites to download it from.
 class ArtworkDownloadSection extends StatefulWidget {
   final ArtworkDownloads? downloads;
   final Library? library;
@@ -195,9 +201,7 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     var missing = await _downloads.missing();
     final ready = site.ready;
     // Asking can cost a lookup, so not when there is nothing to download.
-    if (missing.any((g) => _downloads.wanted(g, choices).isNotEmpty)) {
-      await _downloads.checkLimits();
-    }
+    if (missing.isNotEmpty) await _downloads.checkLimits();
     // Without ScreenScraper, other games count as not found before.
     if (site.ready != ready) missing = await _downloads.missing();
     _counting = false;
@@ -209,113 +213,130 @@ class _ArtworkDownloadSectionState extends State<ArtworkDownloadSection> {
     await _count();
   }
 
-  Future<void> _choose(List<MissingArt> games) async {
-    final chosen = await _chooseGames(context, _downloads, games, _choices);
+  /// Opens the window for [games], for one [site] or for all of them.
+  Future<void> _choose(List<MissingArt> games, {ArtworkSite? site}) async {
+    final chosen = await _chooseGames(
+        context, _downloads, games, _choices.onlyFrom(site?.id));
     final choices = await ArtChoices.load();
     if (!mounted) return;
     setState(() => _choices = choices);
     if (chosen != null) await _download(context, _downloads, chosen);
   }
 
+  /// A site, what is left of its lookups, and the button to download from it.
+  Widget _siteRow(ArtworkSite site, String status, {required bool primary}) {
+    final missing = _missing ?? const <MissingArt>[];
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(siteName(site.id), style: _bold(context)),
+        Text(status, style: _muted(context)),
+      ],
+    );
+    final button = site.ready && missing.isNotEmpty
+        ? UiButton(
+            icon: Icons.download_outlined,
+            label: ArtworkStrings.downloadFrom(siteName(site.id)),
+            tooltip: ArtworkStrings.downloadFromHelp,
+            variant:
+                primary ? UiButtonVariant.primary : UiButtonVariant.secondary,
+            onPressed: !site.canAsk || ScanRun.busy
+                ? null
+                : () => _choose(missing, site: site),
+          )
+        : null;
+    return _ruledRow(
+      button == null
+          ? text
+          : context.hasSideMenuLayout
+              ? Row(children: [
+                  Expanded(child: text),
+                  const SizedBox(width: 12),
+                  // As wide as the other site's.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 268),
+                    child: button,
+                  ),
+                ])
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [text, const SizedBox(height: 8), button],
+                ),
+    );
+  }
+
+  Widget _ruledRow(Widget child) => Container(
+        decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: context.ui.hairline))),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) {
-    final ui = context.ui;
     final all = _missing;
-    final missing = all == null
-        ? null
-        : [
-            for (final g in all)
-              if (_downloads.wanted(g, _choices).isNotEmpty) g,
-          ];
-    final fresh = [
-      for (final g in missing ?? const <MissingArt>[])
-        if (_isFresh(_downloads, g, _choices)) g,
-    ];
-    final tried = (missing?.length ?? 0) - fresh.length;
-    // With nothing new to look for, the button asks again for the rest.
-    final again = fresh.isEmpty && tried > 0;
     final theGamesDb = _downloads.theGamesDb;
     final screenScraper = _downloads.screenScraper;
-    // Without lookups the list is still there to set covers by hand.
-    final online = _downloads.canDownload;
-    final rule = BoxDecoration(border: Border(top: BorderSide(color: ui.hairline)));
-    Widget row(String title, String? subtitle) => Container(
-          decoration: rule,
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: ui.body.copyWith(fontWeight: FontWeight.w600)),
-              if (subtitle != null) Text(subtitle, style: _muted(context)),
-            ],
-          ),
-        );
+    final both = screenScraper.canAsk && theGamesDb.canAsk;
+    final byHand = all == null || _downloads.canDownload
+        ? 0
+        : all.where((g) => _downloads.wanted(g, _choices).isNotEmpty).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (all != null)
+          _ruledRow(Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                all.isEmpty
+                    ? ArtworkStrings.allCovered
+                    : ArtworkStrings.stillMissing,
+                style: _bold(context),
+              ),
+              if (all.isNotEmpty) ...[
+                Text(ArtworkStrings.stillMissingHelp, style: _muted(context)),
+                const SizedBox(height: 6),
+                Wrap(spacing: 24, runSpacing: 4, children: [
+                  for (final kind in ArtKind.values)
+                    if (_lacking(all, kind) case final n when n > 0)
+                      Text(ArtworkStrings.missing(_words[kind]!.name, n),
+                          style: context.ui.body),
+                ]),
+              ],
+            ],
+          )),
         if (screenScraper.available)
-          row(
-            ArtworkStrings.screenScraper,
+          _siteRow(
+            screenScraper,
             screenScraper.signInRefused
                 ? ArtworkStrings.refusedHere
                 : screenScraper.ready
                     ? ArtworkStrings.connectedToday(screenScraper.lookupsLeft)
                     : ArtworkStrings.notConnected,
+            primary: !both,
           ),
-        row(
-          ArtworkStrings.theGamesDb,
-          !theGamesDb.canAsk
-              ? _lookups(theGamesDb)
-              : [
-                  // Known once the site has answered with them.
-                  theGamesDb.lookupsLeft == null
-                      ? ArtworkStrings.noSignIn
-                      : ArtworkStrings.connected,
-                  screenScraper.canAsk &&
-                      _choices.kinds.every((k) =>
-                          _choices.pick(k) ==
-                          (site: ScreenScraper.siteId, only: false))
-                      ? ArtworkStrings.usedForRest
-                      : _lookups(theGamesDb),
-                ].nonNulls.join(' '),
+        _siteRow(
+          theGamesDb,
+          [
+            if (theGamesDb.canAsk) ArtworkStrings.noSignIn,
+            ?_lookups(theGamesDb),
+          ].join(' '),
+          primary: !both,
         ),
-        if (missing != null)
-          row(
-            missing.isEmpty
-                ? ArtworkStrings.allCovered
-                : ArtworkStrings.missSomething(missing.length),
-            missing.isEmpty
-                ? null
-                : [
-                    ArtworkStrings.consoles([
-                      for (final e in _byConsole(missing)) _consoleName(e.key),
-                    ]),
-                    if (tried > 0) ArtworkStrings.notFoundBefore(tried),
-                  ].join('\n'),
-          ),
-        // With all of it there, another kind can still be chosen.
-        if (all != null && all.isNotEmpty && (online || missing!.isNotEmpty)) ...[
+        if (all != null && all.isNotEmpty && (both || byHand > 0)) ...[
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,
             child: UiButton(
-              icon: !online
-                  ? Icons.list
-                  : missing!.isEmpty
-                      ? Icons.tune
-                      : again
-                      ? Icons.refresh
-                      : Icons.download_outlined,
-              label: !online
-                  ? ArtworkStrings.showMissing(missing!.length)
-                  : missing!.isEmpty
-                      ? ArtworkStrings.windowTitle
-                      : again
-                      ? ArtworkStrings.tryAgain(missing.length)
-                      : ArtworkStrings.downloadFor(fresh.length),
-              variant: again || !online || missing.isEmpty
-                  ? UiButtonVariant.secondary
-                  : UiButtonVariant.primary,
+              icon: both ? Icons.download_outlined : Icons.list,
+              // Without lookups the list is still there to set covers by hand.
+              label: both
+                  ? ArtworkStrings.downloadBoth
+                  : ArtworkStrings.showMissing(byHand),
+              tooltip: both ? ArtworkStrings.downloadBothHelp : null,
+              variant:
+                  both ? UiButtonVariant.primary : UiButtonVariant.secondary,
               onPressed: ScanRun.busy ? null : () => _choose(all),
             ),
           ),
@@ -381,8 +402,16 @@ class _DownloadDialog extends StatefulWidget {
 }
 
 class _DownloadDialogState extends State<_DownloadDialog> {
-  late var _games = [...widget.games];
   late var _choices = widget.choices;
+  late var _games = [
+    for (final g in widget.games)
+      if (_site?.consoles.containsKey(g.consoleId) ?? true) g,
+  ];
+
+  /// The only site to download from this time, or null for all.
+  late final _site = [_downloads.screenScraper, _downloads.theGamesDb]
+      .where((s) => s.id == widget.choices.from)
+      .firstOrNull;
 
   /// Without lookups there are only covers to set by hand.
   late final _offline = !widget.downloads.canDownload;
@@ -474,8 +503,16 @@ class _DownloadDialogState extends State<_DownloadDialog> {
         .wanted(g, _choices)
         .any((k) => _downloads.order(k, g.consoleId, _choices).any((s) => s.canAsk)));
     final note = _note(chosen);
+    final leftOut = listed
+        .where((g) =>
+            !ticked.contains(g) &&
+            !_byHand.containsKey(g.romPaths.first) &&
+            !_isFresh(_downloads, g, _choices))
+        .length;
     return UiDialog(
-      title: ArtworkStrings.windowTitle,
+      title: _site == null
+          ? ArtworkStrings.windowTitle
+          : ArtworkStrings.downloadFrom(siteName(_site.id)),
       width: 560,
       actions: [
         UiButton(
@@ -493,7 +530,8 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final kind in ArtKind.values) _kindRow(kind),
+          for (final kind in ArtKind.values)
+            if (_site?.offers(kind) ?? true) _kindRow(kind),
           _ruled(
             vertical: 9, // As high as the rows above.
             child: Row(
@@ -504,7 +542,11 @@ class _DownloadDialogState extends State<_DownloadDialog> {
                     children: [
                       Text(ArtworkStrings.gamesRow, style: context.ui.body),
                       Text(
-                          ArtworkStrings.chosenOf(chosen.length, listed.length),
+                          [
+                            ArtworkStrings.chosenOf(
+                                chosen.length, listed.length),
+                            if (leftOut > 0) ArtworkStrings.leftOut(leftOut),
+                          ].join('\n'),
                           style: _muted(context)),
                     ],
                   ),
@@ -513,6 +555,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
                 UiButton(
                   icon: Icons.checklist,
                   label: ArtworkStrings.chooseGames,
+                  tooltip: ArtworkStrings.chooseGamesHelp,
                   variant: UiButtonVariant.secondary,
                   onPressed: listed.isEmpty
                       ? null
@@ -552,7 +595,9 @@ class _DownloadDialogState extends State<_DownloadDialog> {
     }
     final left = theGamesDb.lookupsLeft;
     return [
-      if (screenScraper.available && !screenScraper.ready)
+      if (_site == theGamesDb)
+        ...const <String>[]
+      else if (screenScraper.available && !screenScraper.ready)
         ArtworkStrings.signInHint
       else if (screenScraper.ready && !screenScraper.canAsk)
         ArtworkStrings.dayUsedUp,
@@ -566,13 +611,14 @@ class _DownloadDialogState extends State<_DownloadDialog> {
 
   Widget _kindRow(ArtKind kind) {
     final words = _words[kind]!;
-    final lacking = _games.where((g) => g.lacks.containsKey(kind)).length;
+    final lacking = _lacking(_games, kind);
     final signedIn = _downloads.screenScraper.ready;
     final atBoth = _downloads.theGamesDb.offers(kind);
     final usable = signedIn || atBoth;
+    final named = _site == null;
     const first = ScreenScraper.siteId, second = TheGamesDb.siteId;
     // Without a choice the site is only named. The pick is kept for later.
-    final both = signedIn && atBoth;
+    final both = named && signedIn && atBoth;
     final only = ArtworkStrings.siteOnly(siteName(atBoth ? second : first));
     final wide = context.hasSideMenuLayout;
     final row = UiCheckRow(
@@ -581,7 +627,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       subtitle: usable
           ? [
               ArtworkStrings.miss(lacking, words.it),
-              if (!both && !wide) only,
+              if (!both && !wide && named) only,
             ].join('\n')
           : ArtworkStrings.needsScreenScraper,
       onChanged: usable ? (on) => _choose(_choices.tick(kind, on)) : null,
@@ -590,7 +636,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       return _ruled(
         child: Row(children: [
           Expanded(child: row),
-          if (wide && usable) ...[
+          if (wide && usable && named) ...[
             const SizedBox(width: 12),
             // In line with the words in the dropdowns.
             Container(

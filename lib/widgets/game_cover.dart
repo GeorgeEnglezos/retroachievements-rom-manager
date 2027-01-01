@@ -113,7 +113,7 @@ class GameCover extends StatelessWidget {
     final inProgress = total > 0 && earned > 0 && !mastered;
     final frac = achievementFraction(earned, total);
 
-    final thumb = RomThumb(rom: rom, size: null, raArt: rom.thumbArt ?? rom.boxArt);
+    final thumb = RomThumb(rom: rom, size: null);
     final stack = Stack(
       fit: StackFit.expand,
       children: [

@@ -19,6 +19,10 @@ class ScrapedGame {
   /// name of a Skraper media folder. Only files that exist.
   final Map<String, String> images;
 
+  /// The tool that wrote this down, where many share one kind of file and the
+  /// file says which. Only for showing what was found: it isn't saved.
+  final String? tool;
+
   static const chosen = 'chosen';
 
   /// The cover the user picked, which beats even RetroAchievements' own.
@@ -62,13 +66,15 @@ class ScrapedGame {
     this.players,
     this.rating,
     this.images = const {},
+    this.tool,
   });
 
   /// A game an app has pictures of and no details.
   const ScrapedGame.untitled(String romPath, {Map<String, String> images = const {}})
       : this(romPath: romPath, title: '', images: images);
 
-  ScrapedGame copyWith({String? romPath, Map<String, String>? images}) =>
+  ScrapedGame copyWith(
+          {String? romPath, Map<String, String>? images, String? tool}) =>
       ScrapedGame(
         romPath: romPath ?? this.romPath,
         title: title,
@@ -80,6 +86,7 @@ class ScrapedGame {
         players: players,
         rating: rating,
         images: images ?? this.images,
+        tool: tool ?? this.tool,
       );
 
   /// This game with whatever it is missing taken from [other]: each detail and
@@ -95,6 +102,7 @@ class ScrapedGame {
         players: players ?? other.players,
         rating: rating ?? other.rating,
         images: {...other.images, ...images},
+        tool: tool ?? other.tool,
       );
 
   factory ScrapedGame.fromJson(Map<String, dynamic> j) => ScrapedGame(

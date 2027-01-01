@@ -88,13 +88,13 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    expect(ticked(tester, 'Cull verdicts'), isFalse);
-    expect(locked(tester, 'Cull verdicts'), isFalse);
+    expect(ticked(tester, 'Cull choices'), isFalse);
+    expect(locked(tester, 'Cull choices'), isFalse);
 
     await tapTile(tester, 'Playlists and favorite systems');
 
-    expect(ticked(tester, 'Cull verdicts'), isTrue);
-    expect(locked(tester, 'Cull verdicts'), isTrue);
+    expect(ticked(tester, 'Cull choices'), isTrue);
+    expect(locked(tester, 'Cull choices'), isTrue);
 
     await tapAction(tester, 'Delete');
 
@@ -109,7 +109,7 @@ void main() {
   testWidgets('cull verdicts can be cleared on their own', (tester) async {
     await open(tester);
 
-    await tapTile(tester, 'Cull verdicts');
+    await tapTile(tester, 'Cull choices');
     await tapAction(tester, 'Delete');
 
     expect(result, {ClearTarget.cullVerdicts});

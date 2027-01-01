@@ -45,6 +45,15 @@ void main() {
     expect(g.images.containsKey('screenshot'), isFalse);
   });
 
+  test('a real box picture wins over the images folder', () {
+    write('media/box2dfront/Racer.png', 'x');
+    write('media/images/Racer.png', 'x');
+    final dat = write('Sys.dat',
+        '<datafile><game name="Racer"><rom name="Racer.7z"/></game></datafile>');
+    expect(parseDat(dat).single.images['boxart'],
+        p.join(dir.path, 'media', 'box2dfront', 'Racer.png'));
+  });
+
   test('non-datafile xml returns empty', () {
     final f = write('x.dat', '<gameList><game><path>./a</path></game></gameList>');
     expect(parseDat(f), isEmpty);

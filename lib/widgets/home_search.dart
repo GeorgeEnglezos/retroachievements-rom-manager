@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/home_index.dart';
 import '../models/rom_group.dart';
 import '../models/rom_row.dart';
-import '../services/app_mode.dart';
+import '../services/play_view.dart';
 import '../services/display_name.dart';
 import '../services/game_lookup.dart';
 import '../services/library.dart';
@@ -17,7 +17,6 @@ import '../services/disc_grouping.dart';
 import '../services/scraper/scraped_store.dart';
 import '../services/search_service.dart';
 import '../theme/ui_tokens.dart';
-import '../models/folder_stats.dart' show formatBytes;
 import 'app_shell.dart' show kLibraryDest, shellTabBack;
 import 'folder_card.dart' show ConsoleLogoPlate;
 import 'game_detail_dialog.dart';
@@ -540,7 +539,7 @@ class _HomeSearchState extends State<HomeSearch> {
       onRowsExcluded: _onRowsExcluded,
       onRowExcluded: (r) => _removeFromSearch(r.paths),
       onPlaylistChanged: widget.onPlaylistChanged,
-      clearFab: !gamingMode,
+      clearFab: playView.scan,
     );
     // Desktop: the results card keeps the page's 29px side margins (board
     // Y-05) instead of running into the menu and the window edge.
@@ -693,10 +692,12 @@ class _HomeSearchState extends State<HomeSearch> {
                               ),
                             ),
                             Text(
-                              LibraryStrings.searchSystemSubtitle(
-                                withPlace(s.name, s.systemPath),
-                                s.totalGames,
-                              ),
+                              playView.folderDetails
+                                  ? LibraryStrings.searchSystemSubtitle(
+                                      withPlace(s.name, s.systemPath),
+                                      s.totalGames,
+                                    )
+                                  : LibraryStrings.gameCount(s.totalGames),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: small,
@@ -704,7 +705,8 @@ class _HomeSearchState extends State<HomeSearch> {
                           ],
                         ),
                       ),
-                      Text(formatBytes(s.totalSizeBytes), style: small),
+                      if (shownSize(s.totalSizeBytes) case final size?)
+                        Text(size, style: small),
                       const SizedBox(width: 12),
                       SizedBox(
                         width: 190,

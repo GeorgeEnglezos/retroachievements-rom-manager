@@ -19,6 +19,10 @@ class UiButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final UiButtonVariant variant;
 
+  /// What the button does, for a label that can't say it all: on hover, or a
+  /// long press on a phone.
+  final String? tooltip;
+
   /// Overrides the layout's control height.
   final double? height;
 
@@ -32,6 +36,7 @@ class UiButton extends StatefulWidget {
     this.leading,
     this.onPressed,
     this.variant = UiButtonVariant.primary,
+    this.tooltip,
     this.height,
     this.padding = 14,
   });
@@ -56,7 +61,7 @@ class _ButtonState extends State<UiButton> {
           };
     final pressed = _pressed && enabled;
 
-    return UiFocusable(
+    final button = UiFocusable(
       onPressed: widget.onPressed,
       borderRadius: ui.roundMd,
       flourish: FocusFlourish.none,
@@ -113,5 +118,7 @@ class _ButtonState extends State<UiButton> {
         ),
       ),
     );
+    final tooltip = widget.tooltip;
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 }

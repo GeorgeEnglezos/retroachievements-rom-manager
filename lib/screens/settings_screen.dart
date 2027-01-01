@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PathMetric;
 
 import '../widgets/artwork_import_section.dart';
 import '../widgets/save_file_as.dart';
@@ -11,7 +10,6 @@ import '../services/app_theme.dart';
 import '../services/play_view.dart';
 import '../services/backup_service.dart';
 import '../services/data_wipe.dart';
-import '../services/display_name.dart';
 import '../services/library.dart';
 import '../services/log_service.dart';
 import '../services/library_folders.dart';
@@ -27,7 +25,7 @@ import '../widgets/screenscraper_account.dart';
 import '../widgets/theme_picker.dart';
 import '../services/scan_settings.dart';
 import '../services/rom_tap.dart';
-import '../widgets/shortcut_art_list.dart';
+import '../widgets/game_art_list.dart';
 import '../widgets/space_dialogs.dart' show mustWait;
 import '../widgets/system_settings_section.dart';
 import '../widgets/ui/ui_card.dart';
@@ -302,34 +300,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: SettingsStrings.displayTitle,
       child: Column(
         children: [
-          ValueListenableBuilder<NameMode>(
-            valueListenable: nameModeListenable,
-            builder: (context, mode, _) => _SettingRow(
-              title: SettingsStrings.fullSystemNamesSwitch,
-              subtitle: _phone
-                  ? SettingsStrings.displayHelpPhone
-                  : SettingsStrings.displayHelp,
-              first: true,
-              trailing: UiSwitch(
-                value: mode == NameMode.systemName,
-                onChanged: (on) => nameModeListenable.save(
-                  on ? NameMode.systemName : NameMode.folderName,
-                ),
-              ),
-            ),
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: combineSystemsListenable,
-            builder: (context, on, _) => _SettingRow(
-              title: SettingsStrings.combineSystemsSwitch,
-              subtitle: _phone
-                  ? SettingsStrings.combineSystemsHelpPhone
-                  : SettingsStrings.combineSystemsHelp,
-              trailing: UiSwitch(value: on, onChanged: saveCombineSystems),
-            ),
-          ),
           _SettingRow(
             title: SettingsStrings.uiScaleTitle,
+            first: true,
             subtitle: _phone
                 ? SettingsStrings.uiScaleHelpPhone
                 : SettingsStrings.uiScaleHelp,
@@ -340,99 +313,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  // Each mode keeps its own choices; the card shows those of the mode in use.
   Widget _modeSection() {
     return _Section(
       title: SettingsStrings.modeTitle,
-      child: ValueListenableBuilder<AppMode>(
-        valueListenable: appModeListenable,
-        builder: (context, mode, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          appModeListenable,
+          playViewListenable,
+          cleaningViewListenable,
+        ]),
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppModeToggle(expand: _phone),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppModeToggle(expand: _phone),
+            ),
             _Help(
               _phone
                   ? AppearanceStrings.modeHelpPhone
                   : AppearanceStrings.modeHelp,
               top: 8,
             ),
-            SizedBox(height: _phone ? 12 : 14),
-            // Always on show, so Cleaning users know the options exist; the
-            // switches only take effect, and only move, in Kiosk.
-            SizedBox(
-              width: double.infinity,
-              child: _kioskListings(enabled: mode == AppMode.gaming),
-            ),
+            ..._modeChoices(appModeListenable.value),
           ],
         ),
       ),
     );
   }
 
-  Widget _romTapSection() {
-    return _Section(
-      title: _phone
-          ? SettingsStrings.romTapTitlePhone
-          : SettingsStrings.romTapTitle,
-      child: ValueListenableBuilder<RomTapAction>(
-        valueListenable: romTapListenable,
-        builder: (context, action, _) => _Beside(
-          children: [
-            UiSegmented<RomTapAction>(
-              value: action,
-              expand: _phone,
-              segments: const [
-                (
-                  value: RomTapAction.detail,
-                  label: SettingsStrings.romTapDetail,
-                  icon: null,
-                ),
-                (
-                  value: RomTapAction.play,
-                  label: SettingsStrings.romTapPlay,
-                  icon: null,
-                ),
-              ],
-              onChanged: romTapListenable.save,
-            ),
-            _Help(
-              _phone
-                  ? SettingsStrings.romTapHelpPhone
-                  : SettingsStrings.romTapHelp,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _kioskListings({required bool enabled}) {
+  List<Widget> _modeChoices(AppMode mode) {
     final ui = context.ui;
-    final phone = _phone;
-    return ValueListenableBuilder<PlayView>(
-      valueListenable: playViewListenable,
-      builder: (context, v, _) {
-        // One switch bound to a single PlayView flag.
-        Widget toggle(
-          String title,
-          bool value,
-          PlayView Function(bool) update, {
-          String? help,
-        }) => _KioskRow(
-          title: title,
-          help: help,
-          trailing: UiSwitch(
-            value: value,
-            onChanged: enabled ? (on) => savePlayView(update(on)) : null,
-          ),
-        );
-        final layout = UiSegmented<PlayLayout>(
+    final v = playView;
+    void save(PlayView next) => savePlayView(next, mode);
+
+    Widget group(String title) => Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 2),
+      child: Text(
+        title,
+        style: ui.body.copyWith(fontSize: 13, color: ui.muted),
+      ),
+    );
+    Widget toggle(
+      String title,
+      bool value,
+      PlayView Function(bool) update, {
+      String? help,
+    }) => _ModeRow(
+      title: title,
+      help: help,
+      trailing: UiSwitch(value: value, onChanged: (on) => save(update(on))),
+    );
+    // A phone puts the choice under its label, full width.
+    Widget choice(String title, Widget control, {String? help}) => _phone
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 6),
+                child: Text(title, style: ui.body),
+              ),
+              control,
+            ],
+          )
+        : _ModeRow(title: title, help: help, trailing: control);
+
+    return [
+      const SizedBox(height: 8),
+      choice(
+        _phone ? SettingsStrings.romTapTitlePhone : SettingsStrings.romTapTitle,
+        UiSegmented<RomTapAction>(
+          value: v.tap,
+          expand: _phone,
+          segments: const [
+            (
+              value: RomTapAction.detail,
+              label: SettingsStrings.romTapDetail,
+              icon: null,
+            ),
+            (
+              value: RomTapAction.play,
+              label: SettingsStrings.romTapPlay,
+              icon: null,
+            ),
+          ],
+          onChanged: (t) => save(v.copyWith(tap: t)),
+        ),
+        help: SettingsStrings.romTapHelp,
+      ),
+      group(SettingsStrings.listsGroup),
+      choice(
+        SettingsStrings.layoutLabel,
+        UiSegmented<PlayLayout>(
           value: v.layout,
-          enabled: enabled,
-          expand: phone,
+          expand: _phone,
           segments: [
             (
               value: PlayLayout.follow,
-              label: phone
+              label: _phone
                   ? SettingsStrings.layoutFollowPhone
                   : SettingsStrings.layoutFollow,
               icon: null,
@@ -448,76 +427,101 @@ class _SettingsScreenState extends State<SettingsScreen> {
               icon: null,
             ),
           ],
-          onChanged: (l) => savePlayView(v.copyWith(layout: l)),
-        );
-        // Full width, rows stretched, so every switch lines up at the right.
-        return CustomPaint(
-          painter: _DashedBorder(color: ui.border, radius: ui.radius),
-          child: Padding(
-            padding: phone
-                ? const EdgeInsets.all(12)
-                : const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      const TextSpan(
-                        text: SettingsStrings.kioskListingsTitle,
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const TextSpan(text: '   '),
-                      TextSpan(
-                        text: phone
-                            ? SettingsStrings.kioskListingsHelpPhone
-                            : SettingsStrings.kioskListingsHelp,
-                        style: TextStyle(color: ui.muted),
-                      ),
-                    ],
-                  ),
-                  style: ui.body.copyWith(fontSize: 13, height: 18 / 13),
-                ),
-                const SizedBox(height: 4),
-                toggle(
-                  SettingsStrings.achievementCountSwitch,
-                  v.achievementCount,
-                  (on) => v.copyWith(achievementCount: on),
-                  help: SettingsStrings.achievementCountHelp,
-                ),
-                toggle(
-                  SettingsStrings.hotBadgeSwitch,
-                  v.hot,
-                  (on) => v.copyWith(hot: on),
-                ),
-                toggle(
-                  SettingsStrings.noAchievementsBadgeSwitch,
-                  v.noAchievements,
-                  (on) => v.copyWith(noAchievements: on),
-                ),
-                toggle(
-                  SettingsStrings.fileTagsSwitch,
-                  v.fileTags,
-                  (on) => v.copyWith(fileTags: on),
-                  help: SettingsStrings.fileTagsHelp,
-                ),
-                if (phone) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 6),
-                    child: Text(SettingsStrings.layoutLabel, style: ui.body),
-                  ),
-                  layout,
-                ] else
-                  _KioskRow(
-                    title: SettingsStrings.layoutLabel,
-                    trailing: layout,
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+          onChanged: (l) => save(v.copyWith(layout: l)),
+        ),
+      ),
+      toggle(
+        SettingsStrings.achievementCountSwitch,
+        v.achievementCount,
+        (on) => v.copyWith(achievementCount: on),
+        help: SettingsStrings.achievementCountHelp,
+      ),
+      toggle(
+        SettingsStrings.hotBadgeSwitch,
+        v.hot,
+        (on) => v.copyWith(hot: on),
+      ),
+      toggle(
+        SettingsStrings.noAchievementsBadgeSwitch,
+        v.noAchievements,
+        (on) => v.copyWith(noAchievements: on),
+      ),
+      toggle(
+        SettingsStrings.fileTagsSwitch,
+        v.fileTags,
+        (on) => v.copyWith(fileTags: on),
+        help: SettingsStrings.fileTagsHelp,
+      ),
+      toggle(
+        SettingsStrings.duplicatesSwitch,
+        v.duplicates,
+        (on) => v.copyWith(duplicates: on),
+        help: SettingsStrings.duplicatesHelp,
+      ),
+      toggle(
+        SettingsStrings.folderDetailsSwitch,
+        v.folderDetails,
+        (on) => v.copyWith(folderDetails: on),
+        help: SettingsStrings.folderDetailsHelp,
+      ),
+      group(SettingsStrings.systemsGroup),
+      toggle(
+        SettingsStrings.fullSystemNamesSwitch,
+        v.fullNames,
+        (on) => v.copyWith(fullNames: on),
+        help: SettingsStrings.displayHelp,
+      ),
+      toggle(
+        SettingsStrings.combineSystemsSwitch,
+        v.combineSystems,
+        (on) => v.copyWith(combineSystems: on),
+        help: SettingsStrings.combineSystemsHelp,
+      ),
+      group(SettingsStrings.tabsGroup),
+      toggle(
+        ShellStrings.navPlayNext,
+        v.playNext,
+        (on) => v.copyWith(playNext: on),
+        help: ShellStrings.playNextHelp,
+      ),
+      toggle(
+        ShellStrings.navCull,
+        v.cull,
+        (on) => v.copyWith(cull: on),
+        help: ShellStrings.cullHelp,
+      ),
+      toggle(
+        ShellStrings.navStorage,
+        v.storage,
+        (on) => v.copyWith(storage: on),
+        help: ShellStrings.storageHelp,
+      ),
+      toggle(
+        ShellStrings.navLogs,
+        v.logs,
+        (on) => v.copyWith(logs: on),
+        help: ShellStrings.logsHelp,
+      ),
+      group(SettingsStrings.toolsGroup),
+      toggle(
+        SettingsStrings.scanSwitch,
+        v.scan,
+        (on) => v.copyWith(scan: on),
+        help: SettingsStrings.scanSwitchHelp,
+      ),
+      toggle(
+        SettingsStrings.selectSwitch,
+        v.select,
+        (on) => v.copyWith(select: on),
+        help: SettingsStrings.selectSwitchHelp,
+      ),
+      toggle(
+        SettingsStrings.deleteSwitch,
+        v.delete,
+        (on) => v.copyWith(delete: on),
+        help: SettingsStrings.deleteSwitchHelp,
+      ),
+    ];
   }
 
   Widget _themeSection() {
@@ -654,10 +658,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final right = [
           _displaySection(),
           _modeSection(),
-          _romTapSection(),
           const _Section(
-            title: SettingsStrings.shortcutIconsTitle,
-            child: ShortcutArtList(),
+            title: SettingsStrings.gameArtTitle,
+            child: GameArtList(),
           ),
         ];
         final below = [
@@ -877,12 +880,12 @@ class _SettingRow extends StatelessWidget {
 }
 
 /// A row inside the Kiosk listings box; its [help] shows as a tooltip.
-class _KioskRow extends StatelessWidget {
+class _ModeRow extends StatelessWidget {
   final String title;
   final String? help;
   final Widget trailing;
 
-  const _KioskRow({required this.title, required this.trailing, this.help});
+  const _ModeRow({required this.title, required this.trailing, this.help});
 
   @override
   Widget build(BuildContext context) {
@@ -1012,36 +1015,4 @@ class _Beside extends StatelessWidget {
             ],
           ),
   );
-}
-
-/// The dashed outline of the Kiosk listings box.
-class _DashedBorder extends CustomPainter {
-  final Color color;
-  final double radius;
-
-  const _DashedBorder({required this.color, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    final outline = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(0.5),
-          Radius.circular(radius),
-        ),
-      );
-    for (final PathMetric m in outline.computeMetrics()) {
-      for (double d = 0; d < m.length; d += 7) {
-        canvas.drawPath(m.extractPath(d, d + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) =>
-      old.color != color || old.radius != radius;
 }

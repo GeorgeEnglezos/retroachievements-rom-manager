@@ -59,15 +59,23 @@ Future<List<FrontendImport>> findFrontendImports(
 List<FrontendImport> _perApp(List<FrontendImport> imports) => [
       for (final f in frontends)
         if (imports.where((i) => i.frontendId == f.id).toList()
-            case final same && [final first, ...])
+            case final same && [_, ...])
           FrontendImport(
             frontendId: f.id,
-            name: first.name,
+            name: _nameOf(f, [for (final i in same) ...i.games]),
             folders: {for (final i in same) ...i.folders}.toList(),
             games: [for (final i in same) ...i.games],
             systems: {for (final i in same) ...i.systems},
           ),
     ];
+
+/// What to call [games] from [f]: the tools that wrote them, where they say.
+String _nameOf(Frontend f, Iterable<ScrapedGame> games) {
+  final tools = {for (final g in games) g.tool};
+  final named = tools.nonNulls.toList()..sort();
+  if (named.isEmpty) return f.name;
+  return '${named.join(', ')}${tools.contains(null) ? ' and others' : ''}';
+}
 
 /// The synchronous part of [findFrontendImports]. Apps with nothing for the
 /// library are left out.
@@ -99,7 +107,7 @@ List<FrontendImport> readFrontends(
     if (games.isEmpty) continue;
     out.add(FrontendImport(
       frontendId: frontend.id,
-      name: frontend.name,
+      name: _nameOf(frontend, games.values),
       folders: folders,
       games: games.values.toList(),
       systems: {for (final path in games.keys) ?roms.at(path)?.system},

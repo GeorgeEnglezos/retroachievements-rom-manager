@@ -36,7 +36,6 @@ import '../services/disc_grouping.dart';
 import '../models/folder_sort.dart';
 import '../models/rom_row.dart';
 import '../models/rom_group.dart';
-import '../models/folder_stats.dart' show formatBytes;
 import '../services/filter_panel_pref.dart';
 import '../widgets/android_disc_hashing_dialog.dart';
 import '../widgets/hide_while_typing.dart';
@@ -123,7 +122,14 @@ class _FolderViewState extends State<FolderView> {
 
   List<String> get _availableGenres => availableGenres(_roms);
   List<String> get _availableTags => availableTags(_roms);
-  List<RomResult> get _visibleRoms => visibleRoms(_roms, _filter, _membership);
+  List<RomResult> get _visibleRoms =>
+      _oneOfEach(visibleRoms(_roms, _filter, _membership));
+
+  // One copy of each game while the mode hides duplicates.
+  List<RomResult> _oneOfEach(List<RomResult> roms) =>
+      playView.duplicates || _filter.onlyDuplicates
+          ? roms
+          : withoutDuplicates(roms);
 
   List<RomResult> get _sortedRoms => sortRoms(
     _visibleRoms,
@@ -132,7 +138,7 @@ class _FolderViewState extends State<FolderView> {
     hot: _hot,
   );
 
-  bool get _anyDuplicates => _roms.any((r) => r.duplicateGroupId != null);
+  bool get _anyDuplicates => playView.duplicates && _roms.any((r) => r.duplicateGroupId != null);
   bool get _anyProgress => _roms.any((r) => r.earnedAchievements != null);
 
   // Applies the dismissed-duplicate pairs stored in each system's file.
@@ -857,22 +863,22 @@ class _FolderViewState extends State<FolderView> {
                   },
                 );
 
-  bool get _showFetch => widget.showActions && _raSupported && !gamingMode;
+  bool get _showFetch => widget.showActions && _raSupported && playView.scan;
 
   /// "202 of 219 games shown, 3.2 GB": the filtered list against the whole.
   String _shownSummary(List<RomResult> shown) => FolderStrings.shownSummary(
         gameCount([for (final r in shown) r.filePath]),
-        gameCount([for (final r in _roms) r.filePath]),
-        formatBytes(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
+        gameCount([for (final r in _oneOfEach(_roms)) r.filePath]),
+        shownSize(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
       );
 
   /// The phone header's small line: "96 games, 35.8 GB", or how many of them
   /// the filter leaves.
-  String _phoneSummary(List<RomResult> shown) => shown.length < _roms.length
+  String _phoneSummary(List<RomResult> shown) => shown.length < _oneOfEach(_roms).length
       ? _shownSummary(shown)
       : FolderStrings.groupSummary(
           gameCount([for (final r in shown) r.filePath]),
-          formatBytes(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
+          shownSize(shown.fold(0, (sum, r) => sum + (r.fileSize ?? 0))),
         );
 
   @override
@@ -905,7 +911,7 @@ class _FolderViewState extends State<FolderView> {
               FolderToolbar(
                   key: _toolbarKey,
                   shown: gameCount([for (final r in _visibleRoms) r.filePath]),
-                  total: gameCount([for (final r in _roms) r.filePath]),
+                  total: gameCount([for (final r in _oneOfEach(_roms)) r.filePath]),
                   filter: _filter,
                   sort: _folderSort,
                   sortAscending: _sortAscending,

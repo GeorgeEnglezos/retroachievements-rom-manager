@@ -438,9 +438,9 @@ void main() {
     expect(seenPaths, contains(rom.path));
     expect(stored, isEmpty);
 
-    await tester.ensureVisible(find.text(ArtworkStrings.importFrom(1)));
+    await tester.ensureVisible(find.text(ArtworkStrings.importFrom(const ['ES-DE'])));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(ArtworkStrings.importFrom(1)));
+    await tester.tap(find.text(ArtworkStrings.importFrom(const ['ES-DE'])));
     await tester.pumpAndSettle();
     expect(stored, ['es-de']);
     expect(find.text(ArtworkStrings.imported(1)), findsOneWidget);

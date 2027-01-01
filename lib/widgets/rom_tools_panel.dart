@@ -549,12 +549,14 @@ class _RomToolsPanelState extends State<RomToolsPanel> {
             label: _keys == null
                 ? StorageStrings.chooseFile
                 : StorageStrings.change,
+            tooltip: StorageStrings.keysHelp,
             variant: UiButtonVariant.secondary,
             onPressed: _worker.running ? null : _chooseKeys,
           ),
           if (_keys != null)
             UiButton(
               label: StorageStrings.forget,
+              tooltip: StorageStrings.forgetHelp,
               variant: UiButtonVariant.secondary,
               onPressed: _worker.running ? null : _forgetKeys,
             ),
