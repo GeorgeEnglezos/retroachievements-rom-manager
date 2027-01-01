@@ -50,17 +50,22 @@ class GameArtOrder extends ValueNotifier<List<GameArt>> {
   }
 }
 
-/// Every picture that can stand for [rom], the best first: the cover the user
-/// picked, then [order], then whatever else was imported.
+/// Every picture that can stand for [rom], the best first: the icon and the
+/// cover the user picked, then [order], then whatever else was imported.
 List<ArtSource> gameArt(
     RomResult rom, ScrapedGame? scraped, List<GameArt> order) {
   final images = scraped?.images ?? const <String, String>{};
   // One file can be there under two names.
   return {
+    if (images[ScrapedGame.icon] case final icon?)
+      icon.startsWith(ScrapedGame.raPrefix)
+          ? (file: null, raPath: icon.substring(ScrapedGame.raPrefix.length))
+          : (file: icon, raPath: null),
     if (scraped?.chosenCover case final chosen?) (file: chosen, raPath: null),
     for (final art in order) ..._picturesOf(art, rom, images),
     for (final e in images.entries)
-      if (e.key != 'video') (file: e.value, raPath: null),
+      if (e.key != 'video' && e.key != ScrapedGame.icon)
+        (file: e.value, raPath: null),
   }.toList();
 }
 

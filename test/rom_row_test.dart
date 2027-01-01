@@ -50,7 +50,8 @@ void main() {
     expect(row.filePath, r'C:\ROMs\GBA\Game.gba');
     expect(row.sizeBytes, 1000);
     expect(row.sizeFraction, 0.5);
-    expect(row.showChevron, isFalse);
+    // It opens the page of its game.
+    expect(row.showChevron, isTrue);
     expect(row.rom, isNull);
   });
 

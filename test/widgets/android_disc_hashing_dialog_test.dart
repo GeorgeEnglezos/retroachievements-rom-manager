@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rarm/strings.dart';
 import 'package:rarm/widgets/android_disc_hashing_dialog.dart';
 
 void main() {
-  testWidgets('shows the under-development alert once, dismisses on OK',
+  testWidgets('says once what Android can not do, dismisses on OK',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -21,7 +22,7 @@ void main() {
     await tester.tap(find.text('go'));
     await tester.pumpAndSettle();
     expect(find.text('GameCube & Wii on Android'), findsOneWidget);
-    expect(find.textContaining('under development'), findsOneWidget);
+    expect(find.text(FetchStrings.androidDiscBody), findsOneWidget);
 
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();

@@ -10,6 +10,7 @@ import '../../models/scraped_game.dart';
 import '../../strings.dart';
 import '../atomic_write.dart';
 import '../disc_grouping.dart';
+import '../game_art.dart';
 import '../game_lookup.dart';
 import '../library.dart';
 import '../log_service.dart';
@@ -412,9 +413,10 @@ class ArtworkDownloads {
   bool _hasCover(RomResult rom) =>
       (rom.status == RomStatus.supported &&
           (rom.thumbArt ?? rom.boxArt) != null) ||
-      (_store.get(rom.filePath)?.images.keys.any((k) => !_notCovers.contains(k)) ??
+      (_store.get(rom.filePath)?.images.keys.any((k) => 
+              !_notCovers.contains(k) && !k.startsWith(ScrapedGame.added)) ??
           false);
-  static const _notCovers = {'screenshot', 'title', 'fanart', 'marquee', 'wheel', 'media', 'support', 'video'};
+  static const _notCovers = {'screenshot', 'title', 'fanart', 'marquee', 'wheel', 'media', 'support', 'video', ScrapedGame.icon};
 
   /// Remembers that the user was asked about [games], so the next scan only
   /// asks about new ones.
@@ -501,6 +503,52 @@ class ArtworkDownloads {
     final before = _chosen(romPaths);
     await _store.remove(ScrapedStore.chosenId, romPaths);
     await _deleteUnused(before);
+  }
+
+  /// Makes [picture], one the game has, the icon of the game made up of
+  /// [romPaths]: lists, Home and new shortcuts show it before any other.
+  Future<void> setIcon(List<String> romPaths, ArtSource picture) =>
+      _store.putAll({
+        ScrapedStore.iconId: [
+          for (final path in romPaths)
+            ScrapedGame.untitled(path, images: {
+              ScrapedGame.icon:
+                  picture.file ?? '${ScrapedGame.raPrefix}${picture.raPath}',
+            }),
+        ],
+      });
+
+  /// Goes back to the icon the order in Settings gives.
+  Future<void> resetIcon(List<String> romPaths) =>
+      _store.remove(ScrapedStore.iconId, romPaths);
+
+  /// Copies [picture] next to the other pictures of the game and makes it its
+  /// icon. [extension] is ".png" or alike.
+  Future<void> addPicture(
+      List<String> romPaths, List<int> picture, String extension) async {
+    final name =
+        '${ScrapedGame.added}${DateTime.now().microsecondsSinceEpoch}';
+    final file = await _file('$name$extension');
+    await file.writeAsBytes(picture, flush: true);
+    // Each is an app of its own, so one can go without the others.
+    await _store.putAll({
+      name: [
+        for (final path in romPaths)
+          ScrapedGame.untitled(path, images: {name: file.path}),
+      ],
+    });
+    await setIcon(romPaths, (file: file.path, raPath: null));
+  }
+
+  /// Takes back what [addPicture] added at [file].
+  Future<void> removePicture(List<String> romPaths, String file) async {
+    await _store.load();
+    await _store.remove(p.basenameWithoutExtension(file), romPaths);
+    await resetIcon([
+      for (final path in romPaths)
+        if (_store.get(path)?.images[ScrapedGame.icon] == file) path,
+    ]);
+    await _deleteUnused({file});
   }
 
   Set<String> _chosen(List<String> romPaths) =>

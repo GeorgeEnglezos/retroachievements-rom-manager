@@ -7,6 +7,7 @@ import 'package:rarm/services/fetch_engine.dart';
 import 'package:rarm/services/fetch_pipeline.dart';
 import 'package:rarm/services/ra_cache.dart';
 import 'package:rarm/services/ra_service.dart';
+import 'package:rarm/strings.dart';
 
 GameInfo _info(int gameId) => GameInfo(
       gameId: gameId,
@@ -189,14 +190,14 @@ void main() {
     test('network failure returns null map and a message', () async {
       final sweep = await fetchCompletionSweep(_FakeRa(), 'test');
       expect(sweep.byGameId, isNull);
-      expect(sweep.userMessage, contains('failed'));
+      expect(sweep.userMessage, RomStatusStrings.syncFailed);
     });
 
     test('empty sweep is treated as failure (never zero progress)', () async {
       final ra = _FakeRa()..sweepResult = [];
       final sweep = await fetchCompletionSweep(ra, 'test');
       expect(sweep.byGameId, isNull);
-      expect(sweep.userMessage, contains('No progress data'));
+      expect(sweep.userMessage, RomStatusStrings.syncEmpty);
     });
   });
 }

@@ -636,7 +636,8 @@ class _CullCardView extends StatelessWidget {
         scraped?.chosenCover ?? (rom.boxArt == null ? scraped?.thumbPath : null);
     final keys = scraped == null
         ? const <String>[]
-        : (scraped.images.keys.where((k) => k != 'video').toList()..sort());
+        : (scraped.images.keys
+            .where((k) => k != 'video' && k != ScrapedGame.icon).toList()..sort());
     return [
       if (rom.imageTitle != null) (rom.imageTitle!, false),
       if (rom.imageIngame != null) (rom.imageIngame!, false),

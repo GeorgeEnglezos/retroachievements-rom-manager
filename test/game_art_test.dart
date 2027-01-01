@@ -34,6 +34,19 @@ void main() {
     expect(art(null, const [GameArt.logo, GameArt.cover]), ['/box']);
   });
 
+  test('the picked icon comes first, a file or one of RetroAchievements', () {
+    final game = scraped({
+      'chosen': 'mine.png',
+      'fanart': 'fan.png',
+      'icon': 'fan.png',
+    });
+    // Shown once, though it is there under two names.
+    expect(art(game, GameArt.values),
+        ['fan.png', 'mine.png', '/icon', '/box', '/game']);
+    expect(art(scraped({'icon': 'ra:/game'}), GameArt.values),
+        ['/game', '/icon', '/box']);
+  });
+
   test('a banner takes a screenshot or fan art, the first in the order', () {
     List<String> wide(List<GameArt> order) => [
           for (final a in wideArt(rom, scraped({'fanart': 'fan.png'}), order))

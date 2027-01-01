@@ -709,6 +709,28 @@ abstract final class CoverStrings {
       };
 }
 
+/// The icon on a game's page and the pictures it is picked from.
+abstract final class IconStrings {
+  static const icon = 'Icon';
+  static const others = 'Other pictures';
+  static String picture(int n, int of) => 'Picture $n of $of';
+  static const help = 'Drag a picture onto the icon to use it, or click it.';
+  static const helpTouch =
+      'Hold a picture and drag it onto the icon, or tap it.';
+  static const shortHelp = 'Drag onto the icon';
+  static const shortHelpTouch = 'Tap to use as icon';
+  static const usedIn = 'Used in lists, on Home and for new shortcuts.';
+  static const drop = 'Drop to use as icon';
+  static const add = 'Add picture';
+  static const addHelp = 'Use a picture from this device as the icon';
+  static const fileDialog = 'Select a picture for the icon';
+  static const use = 'Use as icon';
+  static const view = 'See it large';
+  static const automatic = 'Back to the automatic icon';
+  static const remove = 'Remove this picture';
+  static const notSaved = "The icon couldn't be saved.";
+}
+
 /// Fetch FAB, fetch tasks dialog, Android disc hashing dialog.
 abstract final class FetchStrings {
   // -- Fetch FAB

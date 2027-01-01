@@ -25,7 +25,7 @@ Future<bool> showChangeCover(
   required int? consoleId,
   required List<String> romPaths,
   ArtworkDownloads? downloads,
-  Future<String?> Function() pick = _pickPicture,
+  Future<String?> Function() pick = _pickCover,
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final changed = await showDialog<bool>(
@@ -43,10 +43,21 @@ Future<bool> showChangeCover(
   return true;
 }
 
-Future<String?> _pickPicture() async => (await FilePicker.pickFile(
-  type: FileType.image,
-  dialogTitle: CoverStrings.fileDialog,
-))?.path;
+Future<String?> _pickCover() => pickPicture(CoverStrings.fileDialog);
+
+/// Asks for a picture on this device, under [title].
+Future<String?> pickPicture(String title) async =>
+    (await FilePicker.pickFile(type: FileType.image, dialogTitle: title))?.path;
+
+/// Whether [picture] is one this app can show.
+Future<bool> canShowPicture(Uint8List picture) async {
+  try {
+    (await ui.instantiateImageCodec(picture, targetWidth: 8)).dispose();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 class _ChangeCoverDialog extends StatefulWidget {
   final String title;
@@ -160,7 +171,7 @@ class _ChangeCoverDialogState extends State<_ChangeCoverDialog> {
     }
     await _change(() async {
       final picture = await File(path).readAsBytes();
-      if (!await _canShow(picture)) return false;
+      if (!await canShowPicture(picture)) return false;
       await widget.downloads.setCover(
         widget.romPaths,
         picture,
@@ -171,7 +182,7 @@ class _ChangeCoverDialogState extends State<_ChangeCoverDialog> {
   }
 
   Future<void> _use(_Offer offer) => _change(() async {
-    if (!await _canShow(offer.picture!)) return false;
+    if (!await canShowPicture(offer.picture!)) return false;
     await widget.downloads.setCover(
       widget.romPaths,
       offer.picture!,
@@ -203,15 +214,6 @@ class _ChangeCoverDialogState extends State<_ChangeCoverDialog> {
         _busy = false;
         _error = error;
       });
-    }
-  }
-
-  static Future<bool> _canShow(Uint8List picture) async {
-    try {
-      (await ui.instantiateImageCodec(picture, targetWidth: 8)).dispose();
-      return true;
-    } catch (_) {
-      return false;
     }
   }
 

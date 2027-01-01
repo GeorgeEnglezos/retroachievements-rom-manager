@@ -15,7 +15,8 @@ class ScrapedGame {
 
   /// image type -> absolute local file path. Keys: boxart, screenshot,
   /// marquee, title, fanart, miximage, box3d, media, support, video, [chosen]
-  /// (the cover the user picked by hand, shown before any other), or the
+  /// (the cover the user picked by hand, shown before any other), [icon],
+  /// [added] ones, or the
   /// name of a Skraper media folder. Only files that exist.
   final Map<String, String> images;
 
@@ -24,6 +25,14 @@ class ScrapedGame {
   final String? tool;
 
   static const chosen = 'chosen';
+
+  /// What the user made the game's icon: one of its other pictures, or with
+  /// [raPrefix] one of RetroAchievements' own.
+  static const icon = 'icon';
+  static const raPrefix = 'ra:';
+
+  /// A picture the user added by hand is called this and a number.
+  static const added = 'added_';
 
   /// The cover the user picked, which beats even RetroAchievements' own.
   String? get chosenCover => images[chosen];
@@ -34,7 +43,7 @@ class ScrapedGame {
   /// The pictures besides the cover, by name.
   List<String> get otherImages => [
         for (final k in images.keys)
-          if (k != chosen && k != 'boxart' && k != 'video') k,
+          if (k != chosen && k != icon && k != 'boxart' && k != 'video') k,
       ]..sort();
 
   /// Whether it says anything about the game, not only shows it.
@@ -46,7 +55,7 @@ class ScrapedGame {
   /// other image exists. Video is not an image.
   String? get thumbPath {
     final other = images.entries
-        .where((e) => e.key != 'video')
+        .where((e) => e.key != 'video' && e.key != icon)
         .map((e) => e.value)
         .toList();
     return chosenCover ??

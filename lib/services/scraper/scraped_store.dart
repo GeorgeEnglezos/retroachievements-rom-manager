@@ -30,6 +30,10 @@ class ScrapedStore extends ChangeNotifier {
   /// The covers the user picked by hand, kept like one more app's.
   static const chosenId = 'chosen';
 
+  /// The icons the user picked by hand, apart from the covers: taking one back
+  /// leaves the other.
+  static const iconId = 'icon';
+
   /// What a file has from another one of the same game, its update say. Comes
   /// after everything else.
   static const sharedId = 'shared';
@@ -90,6 +94,7 @@ class ScrapedStore extends ChangeNotifier {
     // Downloads come last: they only fill what the user's own apps lack.
     final order = [
       chosenId,
+      iconId,
       for (final f in frontends) f.id,
       ScreenScraper.siteId,
       TheGamesDb.siteId,

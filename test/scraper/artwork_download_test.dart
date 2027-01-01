@@ -384,6 +384,42 @@ void main() {
     expect((await d.uncovered()).single.title, 'Lone');
   });
 
+  test('an icon is kept apart from the cover, and added pictures can go',
+      () async {
+    final dir = await system('ps1', 12, ['Racer (Disc 1).chd', 'Racer (Disc 2).chd']);
+    final discs = [
+      for (final n in [1, 2]) p.join(dir, 'Racer (Disc $n).chd')
+    ];
+    String? icon(String rom) => store.get(rom)?.images['icon'];
+    final d = downloads();
+    await d.setCover(discs, [1], '.png');
+    await d.setIcon(discs, (file: null, raPath: '/Images/1.png'));
+    await d.resetCover(discs);
+    expect(icon(discs.last), 'ra:/Images/1.png');
+    // An icon is no cover: the game still wants one.
+    expect(await d.uncovered(), isNotEmpty);
+
+    await d.addPicture(discs, [7], '.png');
+    await d.addPicture(discs, [8], '.png');
+    final second = icon(discs.first)!;
+    expect(File(second).readAsBytesSync(), [8]);
+    final again = ScrapedStore(baseDir: tmp);
+    await again.load();
+    expect(again.get(discs.last)!.otherImages, hasLength(2));
+    expect(again.get(discs.last)!.images['icon'], second);
+
+    await d.removePicture(discs, second);
+    expect(File(second).existsSync(), isFalse);
+    expect(icon(discs.first), isNull);
+    expect(store.get(discs.first)!.otherImages, hasLength(1));
+
+    final first = store.get(discs.first)!.images.values.single;
+    await d.setIcon(discs, (file: first, raPath: null));
+    await d.resetIcon(discs);
+    expect(icon(discs.first), isNull);
+    expect(File(first).existsSync(), isTrue);
+  });
+
   test('near matches and games with no cover are remembered as tried',
       () async {
     // "Rac" finds both racers, and is neither.

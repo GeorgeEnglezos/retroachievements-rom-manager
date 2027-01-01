@@ -301,7 +301,7 @@ void main() {
     expect(find.text('0.85'), findsOneWidget); // rating row rendered
   });
 
-  testWidgets('tapping an imported image opens the fullscreen viewer', (
+  testWidgets('See it large opens an imported image in the fullscreen viewer', (
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('dialog_zoom');
@@ -326,6 +326,8 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byType(Image).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(IconStrings.view));
     await tester.pump(); // start the dialog route
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(InteractiveViewer), findsOneWidget);
@@ -670,7 +672,7 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      // Box art plus the others beside it, none a thin strip.
+      // The icon plus the others, none a thin strip.
       final pictures = find.byType(Image);
       expect(pictures, findsNWidgets(8));
       for (var i = 0; i < 8; i++) {

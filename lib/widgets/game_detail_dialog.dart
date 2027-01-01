@@ -35,6 +35,7 @@ import '../theme/ui_tokens.dart';
 import 'achievement_panel.dart';
 import 'change_cover_dialog.dart';
 import 'confirm_recycle_dialog.dart';
+import 'game_icon_slot.dart';
 import 'image_viewer.dart';
 import 'phone_header.dart';
 import 'switch_files_section.dart';
@@ -505,7 +506,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _phoneArt(),
+                    gamingMode ? _phoneArt() : _iconSlot(),
                     const SizedBox(height: 16),
                     ..._titleBlock(),
                     if (rom.status == RomStatus.supported) ...[
@@ -648,8 +649,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildBoxArt(),
-                  _buildThumbnails(),
+                  if (gamingMode) ...[
+                    _buildBoxArt(),
+                    _buildThumbnails(),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                      child: _iconSlot(),
+                    ),
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(
@@ -706,7 +713,13 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _artRow(),
+                  if (gamingMode)
+                    _artRow()
+                  else
+                    Padding(
+                      padding: EdgeInsets.only(bottom: _gap(22)),
+                      child: _iconSlot(compact: _short),
+                    ),
                   ..._gameColumn(withFetch: false),
                   if (playView.delete && !pinDelete) _deleteAction(),
                 ],
@@ -1307,15 +1320,14 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     );
   }
 
-  // [withFetch] adds Fetch/Sync and [withCover] Change cover, which the two
+  // [withFetch] adds Fetch/Sync, which the two
   // column layout keeps in the progress header and on the art instead.
   List<(String, IconData, String)> _actions({
     required bool withFetch,
-    bool withCover = true,
   }) {
     final canOpenRa = rom.status == RomStatus.supported && rom.gameId != null;
     return [
-      if (withCover && !gamingMode)
+      if (!gamingMode)
         ('cover', Icons.image_outlined, CoverStrings.title),
       ('google', Icons.search, GameActionStrings.searchGoogle),
       if (canOpenRa) ('ra', Icons.open_in_new, GameActionStrings.openRaPage),
@@ -1352,7 +1364,7 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
   // The actions, two to a row.
   Widget _actionGrid({required bool withFetch}) {
     // The two columns are the layout without Fetch here.
-    final items = _actions(withFetch: withFetch, withCover: withFetch);
+    final items = _actions(withFetch: withFetch);
     return LayoutBuilder(
       builder: (context, c) {
         final half = (c.maxWidth - 8) / 2;
@@ -1386,7 +1398,23 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     onTap: () => _handle('delete'),
   );
 
-  // The box art in a 212px square with Change cover and a zoom button on it,
+  // The icon and the pictures it can be picked from. Kiosk keeps the large
+  // cover: it is for playing, not for changing things.
+  Widget _iconSlot({bool compact = false}) => GameIconSlot(
+    rom: rom,
+    scraped: _scraped,
+    romPaths: [for (final d in _discs) d.filePath],
+    side: context.isLandscapePhone
+        ? 112
+        : compact
+        ? 136
+        : 160,
+    compact: compact,
+    fallback: _noArt(160),
+    onChanged: () => setState(() => _coverChanged = true),
+  );
+
+  // Kiosk: the box art in a 212px square with a zoom button on it,
   // and the title and in-game screens and any imported images stacked beside
   // it.
   Widget _artRow() {
@@ -1408,29 +1436,10 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
           Positioned.fill(
             child: Center(child: _buildBoxArt(height: side)),
           ),
-          if (!gamingMode)
-            Positioned(
-              left: 6,
-              bottom: 6,
-              child: Tooltip(
-                message: CoverStrings.title,
-                child: UiButton(
-                  // The narrow art of a phone on its side has no room for it.
-                  label: side < 150 ? '' : CoverStrings.title,
-                  icon: Icons.image_outlined,
-                  variant: UiButtonVariant.secondary,
-                  height: 30,
-                  padding: side < 150 ? 7 : 9,
-                  onPressed: () => _handle('cover'),
-                ),
-              ),
-            ),
           if (zoom != null)
             Positioned(
               right: 6,
-              // Smaller art has no room beside Change cover.
-              top: side < 190 && !gamingMode ? 6 : null,
-              bottom: side < 190 && !gamingMode ? null : 6,
+              bottom: 6,
               child: Tooltip(
                 message: GameStrings.zoomBoxArt,
                 child: UiButton(
@@ -1514,27 +1523,8 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
     if (_scraped?.chosenCover case final chosen?) {
       return _localImage(chosen, height: height);
     }
-    if (rom.isLocalOnly) {
-      return _scrapedBoxArt(height) ??
-          Container(
-            height: height,
-            color: ui.trough,
-            padding: const EdgeInsets.all(24),
-            child: Image.asset(
-              ConsoleImage.assetOrGeneric(rom.consoleId),
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  Icon(Icons.videogame_asset, size: 64, color: ui.muted),
-            ),
-          );
-    }
-    if (rom.boxArt == null) {
-      return _scrapedBoxArt(height) ??
-          Container(
-            height: height,
-            color: ui.trough,
-            child: Icon(Icons.videogame_asset, size: 64, color: ui.muted),
-          );
+    if (rom.isLocalOnly || rom.boxArt == null) {
+      return _scrapedBoxArt(height) ?? _noArt(height);
     }
     return RaImage(
       url: raImageUrl(rom.boxArt!),
@@ -1546,6 +1536,24 @@ class _GameDetailDialogState extends State<GameDetailDialog> {
         color: ui.trough,
         child: Icon(Icons.broken_image, size: 64, color: ui.muted),
       ),
+    );
+  }
+
+  // No picture of the game: its console, or a plain icon for a matched one.
+  Widget _noArt(double height) {
+    final ui = context.ui;
+    final plain = Icon(Icons.videogame_asset, size: 64, color: ui.muted);
+    return Container(
+      height: height,
+      color: ui.trough,
+      padding: const EdgeInsets.all(24),
+      child: rom.isLocalOnly
+          ? Image.asset(
+              ConsoleImage.assetOrGeneric(rom.consoleId),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => plain,
+            )
+          : plain,
     );
   }
 
