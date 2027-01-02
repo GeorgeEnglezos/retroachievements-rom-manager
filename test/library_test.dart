@@ -343,4 +343,100 @@ void main() {
     expect(loaded.systemId, stem);
     expect(await home.exists(), isFalse);
   });
+
+  group('the day a game was added', () {
+    late String system;
+    Future<File> file(String name, DateTime modified) async {
+      final f = File(p.join(system, name));
+      await f.create(recursive: true);
+      await f.setLastModified(modified);
+      return f;
+    }
+
+    SystemData data(List<GameEntry> games) => SystemData(
+        systemId: '',
+        systemPath: system,
+        games: games,
+        dismissedDuplicatePairs: <String>{},
+        consoleId: null);
+    Future<Map<String, DateTime?>> added() async => {
+          for (final g in (await lib.load(system)).games) g.fileName: g.added,
+        };
+
+    setUp(() => system = p.join(tmp.path, 'snes'));
+
+    test('a first scan dates its files by the disk, a later one by today',
+        () async {
+      final old = await file('Moss.sfc', DateTime(2020, 5, 1));
+      final before = DateTime.now();
+      await lib.save(data([GameEntry.unscanned(old.path, fileSize: 0)]));
+      final first = (await added())['Moss.sfc']!;
+      // Not today: what the disk says (its creation on Windows, else its
+      // last change).
+      expect(first, await fileDate(old.path));
+      if (!Platform.isWindows) expect(first, DateTime(2020, 5, 1));
+
+      final fresh = await file('Fern.sfc', DateTime(2019, 1, 1));
+      await lib.save(data([
+        ...(await lib.load(system)).games,
+        GameEntry.unscanned(fresh.path, fileSize: 0),
+      ]));
+      final both = await added();
+      expect(both['Moss.sfc'], first);
+      expect(both['Fern.sfc']!.isBefore(before), isFalse);
+    });
+
+    test('a game stored before the date existed gets the disk\'s, once',
+        () async {
+      final old = await file('Moss.sfc', DateTime(2020, 5, 1));
+      final saved =
+          await lib.save(data([GameEntry.unscanned(old.path, fileSize: 0)]));
+      // As an older version wrote it: without the date.
+      final json = File(p.join(tmp.path, 'data', 'systems', '${saved.systemId}.json'));
+      final raw = jsonDecode(await json.readAsString()) as Map<String, dynamic>;
+      for (final g in raw['games'] as List) {
+        (g as Map).remove('added');
+      }
+      await json.writeAsString(jsonEncode(raw));
+      final again = Library(baseDir: tmp);
+      expect((await again.load(system)).games.single.added, isNull);
+
+      // The next scan lists it again, beside a new file.
+      final fresh = await file('Fern.sfc', DateTime(2019, 1, 1));
+      await again.save(data([
+        ...(await again.load(system)).games,
+        GameEntry.unscanned(fresh.path, fileSize: 0),
+      ]));
+      final games = {
+        for (final g in (await again.load(system)).games) g.fileName: g.added,
+      };
+      expect(games['Moss.sfc'], await fileDate(old.path));
+      expect(games['Fern.sfc']!.difference(DateTime.now()).inMinutes, 0);
+    });
+
+    test('a moved, converted or forgotten file keeps it, a lost one waits',
+        () async {
+      final old = await file('Moss.sfc', DateTime(2020, 5, 1));
+      await lib.save(data([
+        GameEntry.unscanned(old.path, fileSize: 0),
+        GameEntry.unscanned(p.join(system, 'Gone.sfc'), fileSize: 0),
+      ]));
+      final first = await added();
+      expect(first['Gone.sfc'], isNull);
+
+      final to = p.join(system, 'Moss.chd');
+      await lib.replaceFile(old.path, to, 1);
+      expect((await added())['Moss.chd'], first['Moss.sfc']);
+      await lib.replaceFile(to, to, 2, forget: true);
+      expect((await added())['Moss.chd'], first['Moss.sfc']);
+
+      await lib.moveFolder(tmp.path, (path) => path.replaceFirst('snes', 'sfc'));
+      final moved = await lib.load(p.join(tmp.path, 'sfc'));
+      expect(moved.games.firstWhere((g) => g.fileName == 'Moss.chd').added,
+          first['Moss.sfc']);
+      // It survives the file too.
+      expect(GameEntry.fromJson(moved.games.first.toJson()).added,
+          moved.games.first.added);
+    });
+  });
 }

@@ -243,6 +243,7 @@ Future<FolderRunResult> runFolderFetch({
         matched: res.matched,
         noMatch: res.noMatch,
         lastScanned: DateTime.now(),
+        added: entryByPath[res.filePath]?.added,
         gameInfo: info,
         // Sweep first, then whatever the rare fallback call returned, then
         // what was already stored: never null out progress we already have.

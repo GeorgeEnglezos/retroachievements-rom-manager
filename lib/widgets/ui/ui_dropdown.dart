@@ -13,6 +13,9 @@ class UiDropdown<T> extends StatelessWidget {
   final bool enabled;
   final bool expand;
 
+  /// Values that are listed but can't be picked. Their label says why.
+  final Set<T> disabled;
+
   const UiDropdown({
     super.key,
     required this.value,
@@ -20,6 +23,7 @@ class UiDropdown<T> extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.expand = false,
+    this.disabled = const <Never>{},
   });
 
   String get _currentLabel =>
@@ -38,17 +42,23 @@ class UiDropdown<T> extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1 : 0.4,
       child: UiFocusZoom(
-        child: PopupMenuButton<T>(
+        // By place, since a menu takes a null value for closing it.
+        child: PopupMenuButton<int>(
           enabled: enabled,
           position: PopupMenuPosition.under,
           constraints: list,
-          onSelected: onChanged,
+          onSelected: (i) => onChanged(items[i].value),
           itemBuilder: (_) => [
-            for (final i in items)
-              PopupMenuItem<T>(
-                value: i.value,
+            for (final (at, i) in items.indexed)
+              PopupMenuItem<int>(
+                value: at,
+                enabled: !disabled.contains(i.value),
                 height: context.controlHeight,
-                child: UiFocusZoom(child: Text(i.label, style: ui.body)),
+                child: UiFocusZoom(
+                    child: Text(i.label,
+                        style: disabled.contains(i.value)
+                            ? ui.body.copyWith(color: ui.muted)
+                            : ui.body)),
               ),
           ],
           child: Container(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/ui_tokens.dart';
@@ -34,20 +36,38 @@ class PageHeader extends StatelessWidget {
       ),
       // Actions take their own size; the title and subtitle get all that is
       // left.
-      child: Row(
-        children: [
-          leading == null
-              ? const SizedBox(width: 29)
-              : Padding(
-                  padding: const EdgeInsets.only(left: 16, right: 8),
-                  child: leading,
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            leading == null
+                ? const SizedBox(width: 29)
+                : Padding(
+                    padding: const EdgeInsets.only(left: 16, right: 8),
+                    child: leading,
+                  ),
+            Expanded(child: _heading(ui)),
+            // In a narrow window with large text they shrink before they
+            // are cut off, and leave the title some room.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxWidth: math.max(0, box.maxWidth - 49 - 120)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final a in actions)
+                      Padding(
+                          padding: const EdgeInsets.only(left: 8), child: a),
+                  ],
                 ),
-          Expanded(child: _heading(ui)),
-          for (final a in actions)
-            Padding(padding: const EdgeInsets.only(left: 8), child: a),
-          // Lines the last action up with the cards under the header.
-          const SizedBox(width: 20),
-        ],
+              ),
+            ),
+            // Lines the last action up with the cards under the header.
+            const SizedBox(width: 20),
+          ],
+        ),
       ),
     );
   }

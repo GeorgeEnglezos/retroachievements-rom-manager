@@ -406,7 +406,13 @@ class _HomeScreenState extends State<HomeScreen> {
         addedHere++;
         games.add(GameEntry.unscanned(f.path, fileSize: f.size));
       }
-      if (addedHere == 0 && removedHere == 0) continue;
+      // Saved too when a game has no day it was added yet (stored before the
+      // app kept one): the save gives it its date on the disk.
+      if (addedHere == 0 &&
+          removedHere == 0 &&
+          games.every((g) => g.added != null)) {
+        continue;
+      }
       added += addedHere;
       removed += removedHere;
       // Only RA-supported folders have anything to fetch; don't prompt for the rest.

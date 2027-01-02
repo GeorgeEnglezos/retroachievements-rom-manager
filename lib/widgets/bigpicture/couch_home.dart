@@ -30,9 +30,14 @@ class CouchHome extends StatelessWidget {
   // Dismiss a featured game so the next candidate takes its place there.
   final void Function(RomResult rom) onIgnore;
 
+  /// The Jump back in row where it is more than the dashboard's: with the
+  /// games started from the app.
+  final List<RomResult>? jumpBackIn;
+
   const CouchHome({
     super.key,
     required this.dashboard,
+    this.jumpBackIn,
     required this.store,
     required this.onOpen,
     required this.onPlay,
@@ -169,7 +174,10 @@ class CouchHome extends StatelessWidget {
   /// The non-empty rows, in display order. Empty buckets are dropped so a
   /// sparse library doesn't leave labelled blanks.
   List<({String title, List<RomResult> games})> _rows() => [
-        (title: HomeStrings.rowJumpBackIn, games: dashboard.continuePlaying),
+        (
+          title: HomeStrings.rowJumpBackIn,
+          games: jumpBackIn ?? dashboard.continuePlaying
+        ),
         (
           title: HomeStrings.rowClosestToMastery,
           games: dashboard.closestToMastery

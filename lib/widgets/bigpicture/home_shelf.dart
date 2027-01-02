@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/rom_result.dart';
+import '../../services/game_art.dart' show GamePicture;
 import '../../services/play_view.dart' show listingTitle;
 import '../../services/playlist_store.dart';
 import '../../theme/ui_tokens.dart';
@@ -16,7 +17,9 @@ import '../../strings.dart';
 /// many as fit the width, and the rest of the bucket simply isn't shown;
 /// [scrolls] (phones) slides them sideways instead, out to the screen edge. Renders nothing when [games] is empty.
 class HomeShelf extends StatelessWidget {
-  final String title;
+
+  /// Null where the page draws it.
+  final String? title;
   final List<RomResult> games;
   final PlaylistStore store;
   final void Function(RomResult rom) onOpen;
@@ -57,8 +60,10 @@ class HomeShelf extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        UiSectionTitle(title),
-        const SizedBox(height: 10),
+        if (title case final title?) ...[
+          UiSectionTitle(title),
+          const SizedBox(height: 10),
+        ],
         LayoutBuilder(
           builder: (context, c) {
             final columns =
@@ -89,16 +94,15 @@ class HomeShelf extends StatelessWidget {
   Widget _scrolling(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: UiSectionTitle(title),
-      ),
-      const SizedBox(height: 10),
+      if (title case final title?) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: UiSectionTitle(title),
+        ),
+        const SizedBox(height: 10),
+      ],
       SizedBox(
-        // The art, the tile's fixed gaps and bar, and its two lines of text.
-        height: HomeTile.naturalSize +
-            28 +
-            MediaQuery.textScalerOf(context).scale(33),
+        height: HomeTile.naturalSize + HomeTile.under(context),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -124,15 +128,30 @@ class HomeTile extends StatelessWidget {
   final VoidCallback onOpen;
   final double size;
 
+  /// The type of picture to show where the game has one.
+  final GamePicture? picture;
+
+  /// Stands under the name instead of the system.
+  final String? line;
+
   const HomeTile({
     super.key,
     required this.rom,
     required this.store,
     required this.onOpen,
     this.size = HomeTile.naturalSize,
+    this.picture,
+    this.line,
   });
 
   static const double naturalSize = 104;
+
+  /// How tall what stands under the art is: the fixed gaps and the bar, and
+  /// the two lines of text, each a whole number of pixels tall.
+  static double under(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context);
+    return 28 + text.scale(17).ceilToDouble() + text.scale(16).ceilToDouble();
+  }
 
   void _menu(BuildContext context, Offset at) =>
       RomActions(rom: rom, store: store).showContextMenu(context, at);
@@ -169,7 +188,7 @@ class HomeTile extends StatelessWidget {
                         child: ColoredBox(
                           color: ui.surfaceAlt,
                           child: RomThumb(
-                              rom: rom, size: null),
+                              rom: rom, size: null, picture: picture),
                         ),
                       ),
                     ),
@@ -211,7 +230,7 @@ class HomeTile extends StatelessWidget {
                   style: ui.body.copyWith(
                       fontSize: 13, height: 17 / 13, fontWeight: FontWeight.w500)),
               const SizedBox(height: 1),
-              Text(rom.consoleName ?? '',
+              Text(line ?? rom.consoleName ?? '',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: ui.body.copyWith(
@@ -224,7 +243,11 @@ class HomeTile extends StatelessWidget {
                     child: UiProgressBar.count(
                       earned: earned,
                       total: total,
-                      count: CommonStrings.fraction(earned, total),
+                      // A small icon on Home has room for the bar only.
+                      count: size < naturalSize &&
+                              size < MediaQuery.textScalerOf(context).scale(64)
+                          ? null
+                          : CommonStrings.fraction(earned, total),
                     ),
                   ),
                 ),

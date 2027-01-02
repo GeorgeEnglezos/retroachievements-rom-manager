@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'flatpak_host.dart';
 import 'log_service.dart';
+import 'launch_history.dart';
 
 /// File-system and shell actions for a single ROM, plus pure URL builders.
 /// Side-effecting methods work on Windows, macOS, and Linux, never throw to
@@ -140,7 +141,10 @@ class FileActions {
   }
 
   /// Opens [path] with the OS default handler for its file type.
-  static Future<bool> launchWithDefaultApp(String path) async {
+  static Future<bool> launchWithDefaultApp(String path) =>
+      LaunchHistory.instance.tracking(path, _openWithDefaultApp(path));
+
+  static Future<bool> _openWithDefaultApp(String path) async {
     try {
       if (Platform.isWindows) {
         // Not `cmd /c start`: cmd re-parses the line, so a `&` in a name
@@ -204,7 +208,12 @@ class FileActions {
   /// tokenizes, and launches detached so the emulator survives this app closing.
   // Literal " in a path breaks tokenizing (illegal on Windows, not handled).
   // macOS .app bundles are dirs Process.start can't exec; revisit if supported.
-  static Future<bool> launchWithTemplate(String template, String romPath) async {
+  static Future<bool> launchWithTemplate(String template, String romPath) =>
+      LaunchHistory.instance
+          .tracking(romPath, _startWithTemplate(template, romPath));
+
+  static Future<bool> _startWithTemplate(
+      String template, String romPath) async {
     try {
       final filled = template
           .replaceAll('{file.path}', romPath)

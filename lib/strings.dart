@@ -289,9 +289,13 @@ abstract final class HomeStrings {
       'here.';
   static const recentUnlocks = 'Recent unlocks';
   static String unlockLine(String game, DateTime? date) {
-    if (date == null) return game;
+    return date == null ? game : '$game, ${dayTime(date)}';
+  }
+
+  /// The day and the time, as the lists of Home say when something was.
+  static String dayTime(DateTime date) {
     final d = date.toLocal(); // RA dates parse as UTC
-    return '$game, ${_months[d.month - 1]} ${d.day}, '
+    return '${_months[d.month - 1]} ${d.day}, '
         '${d.hour.toString().padLeft(2, '0')}:'
         '${d.minute.toString().padLeft(2, '0')}';
   }
@@ -302,6 +306,309 @@ abstract final class HomeStrings {
   static const statAchievements = 'Achievements earned';
   static const statLibrarySize = 'Library size';
   static const statSystems = 'Systems';
+}
+
+/// Arranging Home.
+abstract final class HomeEditStrings {
+  static const edit = 'Edit Home';
+  static const editing = 'Editing Home';
+  static const hint =
+      'Drag a section to move it. Pull an edge or a corner to resize it.';
+  static const phoneHint = 'Drag to move. Tap the dots to change one.';
+  static const startOver = 'Presets';
+  static const addSection = 'Add section';
+  static const done = 'Done';
+  static const undo = 'Undo';
+  static String removed(String title) => 'Removed "$title"';
+  static const replaced = 'Your Home was replaced';
+  static const export = 'Export';
+  static const exportTip = 'Save this Home as a file, to share it or keep it';
+  static const import = 'Import';
+  static const importTip = 'Use a Home that was saved as a file';
+  static const importHome = 'Import a Home';
+  static const exportDialog = 'Save this Home';
+  static const exportFile = 'rarm-home.json';
+  static const importDialog = 'Choose a Home file';
+  static String exported(String where) => 'Your Home was saved: $where';
+  static const exportFailed = 'Your Home could not be saved';
+  static const importBad = 'This file is not a Home from RARM';
+  static const importFailed = 'This file could not be opened';
+  static String imported(int missing) => switch (missing) {
+        0 => replaced,
+        1 => '$replaced. 1 of its games is not in your library.',
+        _ => '$replaced. $missing of its games are not in your library.',
+      };
+
+  // -- Sections
+  static const pinned = 'Pinned game';
+  static const playlist = 'Playlist';
+  static const systems = 'My systems';
+  static const randomPicks = 'Random picks';
+  static const numbers = 'My numbers';
+  static const pinnedAbout = 'One game you choose';
+  static const playlistAbout = 'The games in this playlist';
+  static const systemsAbout =
+      'Your favorite systems, then the ones with the most games';
+  static const jumpBackInAbout = 'Games you started, the latest first';
+  static const closestToBeatAbout = 'Started games you have not beaten yet';
+  static const closestToMasteryAbout =
+      'Started games, the fewest achievements left first';
+  static const popularAbout =
+      'Games many people play on RetroAchievements and you have not started';
+  static const randomAbout = 'Other games from your library every day';
+  static const unlocksAbout = 'Your latest achievements';
+  static const numbersAbout = 'Achievements, mastered and beaten games';
+  static const ownRow = 'Your own row of games';
+  static const ownRowAbout = 'Games that match rules you set';
+  static const gameGrid = 'Grid of games';
+  static const gameGridAbout = 'Games you choose, from any system';
+  static const mostPlayed = 'Most played';
+  static const mostPlayedAbout = 'The games you started most often from RARM';
+  static const sessions = 'Recent sessions';
+  static const sessionsAbout = 'The games you started from RARM, the latest first';
+  static const startFirst = 'Start a game from RARM and it shows up here';
+  static String started(int n) => n == 1 ? 'Started once' : 'Started $n times';
+  static const groupOne = 'One game';
+  static const groupSeveral = 'Several games';
+  static const groupMore = 'More';
+  static const lastPlayedGame = 'Last played';
+  static const lastPlayedAbout = 'The game you played last';
+  static const oneBeatAbout = 'The started game nearest to beaten';
+  static const oneMasteryAbout = 'The started game with the fewest achievements left';
+  static const popularGame = 'Popular and unplayed game';
+  static const onePopularAbout =
+      'One game many people play on RetroAchievements and you have not started';
+  static const surprise = 'Surprise me';
+  static const surpriseAbout = 'A random game, and another one when you ask';
+  static const pickAnother = 'Pick another';
+  static const surpriseSystems = 'Systems';
+  static const skipFinished = 'Leave out finished games';
+  static const includeFinished = 'Include finished games';
+  static const recentlyAdded = 'Recently added';
+  static const recentlyAddedAbout = 'The newest games in your library';
+  static const scanFirst = 'Scan your library and new games show up here';
+  static String addedWhen(String when, {required bool on}) =>
+      on ? 'Added on $when' : 'Added $when';
+  static const ownPictureAbout = 'A picture of your own';
+  static const changePicture = 'Change picture';
+  static const pictureDialog = 'Choose a picture';
+  static const pictureBad = 'This file is not a picture that can be shown';
+  static const pictureGone = 'This picture cannot be shown. Choose another one.';
+  static const fillSpace = 'Fill the space';
+  static const showWhole = 'Show it whole';
+  static const text = 'Text';
+  static const textAbout = 'A heading and a few lines you write';
+  static const changeText = 'Change text';
+  static const textHeading = 'Heading';
+  static const textSize = 'Text size';
+  static const textSmall = 'Small';
+  static const textMedium = 'Medium';
+  static const textLarge = 'Large';
+  static const textLeft = 'Left';
+  static const textCentre = 'Centre';
+  static const showCard = 'Show card';
+  static const gridEmpty = 'No games in this grid yet';
+  static const needsAccount = 'Needs a RetroAchievements account.';
+  static String about(String about, String needs) => '$about. $needs';
+  static const emptyNow = 'Nothing to show right now, so Home leaves it out.';
+  static String gone(String title) => '$title is not in your library right now';
+  static const nothing = 'Your Home has nothing to show';
+  static const nothingBody =
+      'Add sections with Edit Home, or pick one of the presets there.';
+
+  // -- Designs
+  static const designBanner = 'One game';
+  static const designGrid = 'Grid';
+  static const picture = 'Picture';
+  static const pictureAuto = 'Automatic';
+  static const pictureSame = 'Same as the grid';
+  static const pictureBoxArt = 'Box art';
+  static const pictureBox3d = '3D box';
+  static const pictureMedia = 'Cartridge or disc';
+  static const pictureScreenshot = 'Screenshot';
+  static const pictureTitleScreen = 'Title screen';
+  static const pictureLogo = 'Logo';
+  static const pictureFanArt = 'Fan art';
+  static const pictureIcon = 'RetroAchievements';
+  static const noneForGame = 'none for this game';
+  static const noneForGames = 'none for these games';
+  static const noneInLibrary = 'none in your library';
+  static String missing(String kind, String why) => '$kind ($why)';
+  static const showProgress = 'Show progress';
+  static const hideProgress = 'Hide progress';
+  static const showButtons = 'Show buttons';
+  static const hideButtons = 'Hide buttons';
+  static const includeAll = 'Include games without achievements';
+  static const leaveOutOthers = 'Leave out games without achievements';
+  static const columns = 'Columns';
+  static const rows = 'Rows';
+  static const fewerColumns = 'Fewer columns';
+  static const moreColumns = 'More columns';
+  static const fewerRows = 'Fewer rows';
+  static const moreRows = 'More rows';
+  static const designCovers = 'Covers';
+  static const designNamedCovers = 'Covers with names';
+  static const designIcons = 'Progress';
+  static const designStack = 'Stack';
+  static const designList = 'List';
+  static const designBadges = 'Badges';
+  static const designPictures = 'Pictures';
+  static const designTiles = 'Numbers';
+  static const changeDesign = 'Change design';
+  static const width = 'Width';
+  static const height = 'Height';
+  static const showTitle = 'Show title';
+  static const hideTitle = 'Hide title';
+  static const narrower = 'Narrower';
+  static const wider = 'Wider';
+  static const shorter = 'Shorter';
+  static const taller = 'Taller';
+  static String size(int w, int h) => '$w wide, $h tall';
+  static const resizeTooltip = 'Pull to resize';
+  static const fullWidth = 'Full width';
+  static const rename = 'Rename';
+  static const remove = 'Remove';
+  static const removeFromHome = 'Remove from Home';
+  static const options = 'Change this section';
+  static const moveUp = 'Move up';
+  static const moveDown = 'Move down';
+  static const chooseGame = 'Choose game';
+  static const changeGames = 'Change games';
+  static const dragTooltip =
+      'Drag to move, or press Alt and an arrow key. '
+      'Alt, Shift and an arrow key resize it.';
+
+  // -- Header
+  static const header = 'Header';
+  static const headerPicture = 'Picture';
+  static const headerPlain = 'Plain';
+  static const headerNone = 'Hidden';
+  static const showHeader = 'Show header';
+  static const choosePicture = 'Choose picture';
+  static const lineUnder = 'Under the title';
+  static const lineLibrary = 'Games';
+  static const lineMastered = 'Mastered';
+  static String mastered(int n) => '$n ${n == 1 ? 'game' : 'games'} mastered';
+  static String library(String games, int systems) =>
+      '$games games in $systems ${systems == 1 ? 'system' : 'systems'}';
+  static String lastAchievement(String console, String when) =>
+      '$console, last achievement $when';
+  static String lastPlayed(String console, String when) =>
+      '$console, last played $when';
+  static const today = 'today';
+  static const yesterday = 'yesterday';
+  static String on(DateTime d, {required bool year}) =>
+      '${_months[d.month - 1]} ${d.day}${year ? ', ${d.year}' : ''}';
+
+  // -- Windows
+  static const titleHint = 'Title';
+  static const save = 'Save';
+  static const cancel = 'Cancel';
+  static const gamePictureTitle = 'Choose a game for its picture';
+  static const searchGames = 'Search your games';
+  static const noGames = 'No game with that name';
+  static const addTitle = 'Add a section';
+
+  // -- Your own row
+  static const ownRowShort = 'Your own row';
+  static const rowName = 'Name';
+  static const rowDefaultName = 'My games';
+  static const ruleSystem = 'System';
+  static const addRule = 'Add a rule';
+  static const removeRule = 'Remove this rule';
+  static const chooseValues = 'Choose';
+  static const order = 'Order';
+  static const orderName = 'Name';
+  static const orderPlayers = 'Most players first';
+  static const orderLastPlayed = 'Last played first';
+  static const orderProgress = 'Closest to done first';
+  static const orderAchievements = 'Most achievements first';
+  static const orderRandom = 'Random, new every day';
+  static const orderMostPlayed = 'Most played first';
+  static const orderAdded = 'Recently added first';
+
+  // -- Grid of games
+  static const gridShort = 'Grid of games';
+  static const addGame = 'Add a game';
+  static const chooseGames = 'Choose games';
+  static String cellsFree(int n) =>
+      n == 1 ? '1 cell is free' : '$n cells are free';
+  static String addGames(int n) => switch (n) {
+        0 => 'Add games',
+        1 => 'Add 1 game',
+        _ => 'Add $n games',
+      };
+  static String dontFit(int n) => n == 1
+      ? "1 game doesn't fit. Add rows or columns to show it."
+      : "$n games don't fit. Add rows or columns to show them.";
+  static const gridHint =
+      'Click a cell to choose a game. Drag a game onto another cell to swap them.';
+  static const gridTouchHint =
+      'Tap a cell to choose a game. Hold a game and drag it onto another cell to swap them.';
+  static String cellEmpty(int n) => 'Cell $n, empty';
+  static String cellGame(int n, String name) => 'Cell $n, $name';
+  static const cellChange = 'Change game';
+  static const cellRemove = 'Remove from the grid';
+  static const cellLeft = 'Move left';
+  static const cellRight = 'Move right';
+  static const notInLibrary = 'Not in your library right now';
+  static const howMany = 'How many';
+  static const asManyAsFit = 'As many as fit';
+  static String matches(String n) =>
+      n == '1' ? '1 game matches' : '$n games match';
+  static const previewHint = 'This is how the row looks on Home';
+  static const noMatch = 'No games match these rules';
+  static const addToHome = 'Add to Home';
+  static const add = 'Add';
+
+  // -- Ready-made Homes
+  static const chooserTitle = 'Choose a preset';
+  static const chooserBody =
+      'Shown with your own games. You can change every part later.';
+  static const keep = 'Keep my Home';
+  static const standard = 'Use the standard Home';
+  static String use(String name) => 'Use $name';
+  static const shelf = 'My shelf';
+  static const shelfAbout =
+      'Systems, playlists and a pinned game. Works without an account.';
+  static const nowPlaying = 'Now playing';
+  static const nowPlayingAbout = 'One big game and the ones you played last.';
+  static const trophies = 'Trophy hunter';
+  static const trophiesAbout =
+      'Achievements first, close to the standard Home.';
+  static const icons = 'Icon wall';
+  static const iconsAbout = 'A wall of your games, your favorites first.';
+  static const consoles = 'Console shelves';
+  static const consolesAbout = 'One row for each of your main systems.';
+  static const oneConsole = 'One console';
+  static const oneConsoleAbout =
+      'All about your first favorite system, or your biggest one.';
+  static const surprisePreset = 'Pick for me';
+  static const surprisePresetAbout =
+      'A random game, and more ideas next to it.';
+  static const diary = 'Play diary';
+  static const diaryAbout =
+      'What you play most, your last sessions and your newest games.';
+  static const collectionTitle = 'My collection';
+  static const newestTitle = 'Newest';
+  static const alphabetTitle = 'From A to Z';
+  static const shelfTitle = 'My shelf';
+  static const trophiesTitle = 'Trophy cabinet';
+  static const nextGame = 'My next game';
+  static const almostThere = 'Almost there';
+  static const latestBadges = 'Latest badges';
+
+  // -- Numbers and lists
+  static const numAchievements = 'Achievements earned';
+  static const numMastered = 'Games mastered';
+  static const numBeaten = 'Games beaten';
+  static const numPoints = 'Points';
+  static const numAchievementsShort = 'Achievements';
+  static const numMasteredShort = 'Mastered';
+  static const numBeatenShort = 'Beaten';
+  static String games(int n) => '$n ${n == 1 ? 'game' : 'games'}';
+  static String points(int n) => '$n ${n == 1 ? 'point' : 'points'}';
+  static const seeAll = 'See all';
 }
 
 /// Play Next tab.

@@ -27,10 +27,14 @@ class RomThumb extends StatelessWidget {
   /// (the grid tile's full-bleed art slot), which then owns the clipping.
   final double? size;
 
+  /// The type of picture to show where the game has one.
+  final GamePicture? picture;
+
   const RomThumb({
     super.key,
     required this.rom,
     required this.size,
+    this.picture,
   });
 
   @override
@@ -40,13 +44,21 @@ class RomThumb extends StatelessWidget {
       );
 
   Widget _picture(BuildContext context) {
-    final images = ScrapedStore.instance.get(rom.filePath)?.images;
+    final scraped = ScrapedStore.instance.get(rom.filePath);
+    final images = scraped?.images;
     final logos = {?images?['marquee'], ?images?['wheel']};
+    final typed = switch (picture) {
+      null => const <ArtSource>[],
+      final type => artOfType(type, rom, scraped),
+    };
     return ArtImage(
-      sources: picturesOf(rom),
+      sources: [...typed, ...picturesOf(rom)],
       size: size,
-      // Filling the square would cut the ends off a logo.
-      fitOf: (art) => logos.contains(art.file) ? BoxFit.contain : BoxFit.cover,
+      // Filling the square would cut the ends off a logo or a cartridge.
+      fitOf: (art) =>
+          logos.contains(art.file) || (typed.contains(art) && picture!.whole)
+              ? BoxFit.contain
+              : BoxFit.cover,
       fallback: _fallback(context),
     );
   }

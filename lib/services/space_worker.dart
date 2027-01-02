@@ -14,6 +14,7 @@ import 'file_actions.dart';
 import 'free_space.dart';
 import 'hash_service.dart';
 import 'history_undo.dart';
+import 'home_layout.dart';
 import 'ignored_candidates.dart';
 import 'library.dart';
 import 'log_service.dart';
@@ -28,6 +29,7 @@ import 'scraper/rom_path_key.dart';
 import 'space_finder.dart';
 import 'storage_history.dart';
 import 'switch_files.dart';
+import 'launch_history.dart';
 
 /// How one game went. Everything but the first two left it as it was.
 enum SpaceOutcome {
@@ -848,6 +850,8 @@ class SpaceWorker extends ChangeNotifier {
     );
     await PlaylistStore().renameMember(a, b);
     await CullStore().rename(a, b);
+    await HomeLayoutStore.instance.renameAll((key) => key == a ? b : key);
+    await LaunchHistory.instance.renameAll((key) => key == a ? b : key);
     final ignored = IgnoredCandidates.instance;
     if ((await ignored.load()).contains(a)) {
       await ignored.ignore(b);

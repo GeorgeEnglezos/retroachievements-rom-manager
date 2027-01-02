@@ -117,6 +117,7 @@ RomResult romFromEntry(GameEntry entry, {int? consoleId, String? consoleName}) {
     ..hashConsoleId = entry.hashConsoleId
     ..gameId = entry.gameId
     ..version = entry.version
+    ..added = entry.added
     ..consoleId = consoleId;
   if (entry.matched && entry.gameInfo != null) {
     applyGameInfo(rom, entry.gameInfo);

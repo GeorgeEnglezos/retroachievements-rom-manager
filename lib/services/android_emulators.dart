@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'emulator_catalog.dart';
 import 'log_service.dart';
 import 'retroarch_cores.dart';
+import 'launch_history.dart';
 
 /// A ROM launch parked because the app was opened by tapping a home-screen
 /// shortcut. Drained once by [AndroidEmulators.takePendingShortcut].
@@ -157,6 +158,7 @@ class AndroidEmulators {
           logContext, 'Launch failed for $subject (pkg=$package): $err');
     } else {
       LogService.info(logContext, 'Launch OK: $subject');
+      await LaunchHistory.instance.record(romPath);
     }
     return err;
   }

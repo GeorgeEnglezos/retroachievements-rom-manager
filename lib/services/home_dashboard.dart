@@ -5,7 +5,6 @@ import 'credentials.dart';
 import 'display_name.dart';
 import 'game_lookup.dart'
     show applyGameInfo, applyProgress, romFromEntry, saveGameDetail;
-import 'ignored_candidates.dart';
 import 'library.dart';
 import 'log_service.dart';
 import 'member_key.dart';
@@ -18,6 +17,7 @@ class DashboardStats {
   final int totalGames; // every game across every system (matched or not)
   final int systems;
   final int mastered; // sets fully earned on casual
+  final int beaten; // games with any RA award
   final int achievementsEarned;
   final int totalSizeBytes;
 
@@ -25,6 +25,7 @@ class DashboardStats {
     required this.totalGames,
     required this.systems,
     required this.mastered,
+    this.beaten = 0,
     required this.achievementsEarned,
     required this.totalSizeBytes,
   });
@@ -54,6 +55,9 @@ class HomeDashboard {
   /// In-progress games, highest completion first (fastest masteries).
   final List<RomResult> closestToMastery;
 
+  /// Started games RA hasn't counted as beaten yet, highest completion first.
+  final List<RomResult> closestToBeat;
+
   /// Never-played games with the biggest communities.
   final List<RomResult> popularUnplayed;
 
@@ -64,6 +68,7 @@ class HomeDashboard {
     required this.beatSpotlight,
     required this.continuePlaying,
     required this.closestToMastery,
+    this.closestToBeat = const [],
     required this.popularUnplayed,
     required this.stats,
   });
@@ -95,9 +100,18 @@ final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
 /// big-picture content tabs derive from this.
 Future<(List<RomResult>, List<SystemSummary>)> loadMatchedGames(
     {Library? library}) async {
+  final (_, matched, summaries) = await loadGames(library: library);
+  return (matched, summaries);
+}
+
+/// Every game of the library, the matched ones among them (the same objects)
+/// and the system summaries.
+Future<(List<RomResult>, List<RomResult>, List<SystemSummary>)> loadGames(
+    {Library? library}) async {
   final lib = library ?? Library.instance;
   final summaries = await lib.summaries();
   final games = <RomResult>[];
+  final matched = <RomResult>[];
   for (final s in summaries) {
     final data = await lib.load(s.systemPath);
     final name = displayNameFor(
@@ -106,21 +120,14 @@ Future<(List<RomResult>, List<SystemSummary>)> loadMatchedGames(
       folderPaths: [s.systemPath],
     );
     for (final e in data.games) {
+      final rom = romFromEntry(e, consoleId: s.consoleId, consoleName: name);
+      rom.consoleName ??= name;
+      games.add(rom);
       // Nothing to suggest for a file no achievement can be earned with.
-      if (e.earnable && e.gameInfo != null) {
-        games.add(romFromEntry(e, consoleName: name));
-      }
+      if (e.earnable && e.gameInfo != null) matched.add(rom);
     }
   }
-  return (games, summaries);
-}
-
-/// Walks the library and assembles its [HomeDashboard].
-Future<HomeDashboard> loadHomeDashboard({Library? library, int limit = 12}) async {
-  final (games, summaries) = await loadMatchedGames(library: library);
-  final ignored = await IgnoredCandidates.instance.load();
-  return buildHomeDashboard(games,
-      systems: summaries, limit: limit, ignoredKeys: ignored);
+  return (games, matched, summaries);
 }
 
 /// Games whose banner art was already fetched this session, so a game RA has
@@ -129,24 +136,27 @@ Future<HomeDashboard> loadHomeDashboard({Library? library, int limit = 12}) asyn
 /// loop on such a game.
 /// ponytail: in-memory only, so it re-tries once per app run; persist a
 /// "detail fetched" flag on the entry if that ever costs a visible request.
-final _spotlightArtFetched = <int>{};
+final _homeArtFetched = <int>{};
 
-/// Fills in the two featured banners' artwork. A scan deliberately skips the
-/// per-game detail call, so a spotlight game the user has never opened carries
-/// only its icon and the banners fall back to a flat gradient. This fetches the
-/// detail for those two games alone (at most two requests) and persists it, so
-/// the next Home load is free. Silent on failure: banners keep the gradient.
-Future<void> fetchSpotlightArt(
-  HomeDashboard dash, {
+/// Fills in the artwork of the [games] Home shows, the first ones first. A
+/// scan deliberately skips the per-game detail call, so a game the user has
+/// never opened carries only its icon: no box for a cover, no screenshot for a
+/// banner. This fetches the detail for those alone (at most one request each)
+/// and persists it, so the next Home load is free. Silent on failure: they
+/// keep what they showed.
+Future<void> fetchHomeArt(
+  Iterable<RomResult> games, {
   required Library library,
   RaService? service,
 }) async {
-  final targets = [dash.spotlight, dash.beatSpotlight]
-      .whereType<RomResult>()
+  final seen = <int>{};
+  final targets = games
       .where((r) =>
+          r.status == RomStatus.supported &&
           r.heroArt == null &&
           r.gameId != null &&
-          !_spotlightArtFetched.contains(r.gameId))
+          !_homeArtFetched.contains(r.gameId) &&
+          seen.add(r.gameId!))
       .toList();
   if (targets.isEmpty) return;
 
@@ -157,22 +167,41 @@ Future<void> fetchSpotlightArt(
     ra = RaService(username: creds.$1, apiKey: creds.$2);
   }
 
-  for (final rom in targets) {
-    _spotlightArtFetched.add(rom.gameId!);
+  // All at once: Home reloads, and asks again, while these are on their way.
+  _homeArtFetched.addAll(seen);
+  // Each save reloads Home, so a few games are saved together.
+  final ready = <Future<void> Function()>[];
+  Future<void> save() async {
+    for (final f in ready) {
+      await f();
+    }
+    ready.clear();
+  }
+
+  var failed = 0;
+  for (final (i, rom) in targets.indexed) {
     try {
       final (info, progress) = await ra.getGameInfoAndUserProgress(rom.gameId!);
+      failed = 0;
       // The library's own display name for the system beats RA's, which is what
       // every other row on Home shows.
       final systemName = rom.consoleName;
       applyGameInfo(rom, info);
       applyProgress(rom, progress);
       if (systemName != null) rom.consoleName = systemName;
-      await saveGameDetail(rom.filePath,
-          info: info, progress: progress, library: library);
+      ready.add(() => saveGameDetail(rom.filePath,
+          info: info, progress: progress, library: library));
     } catch (e) {
-      LogService.error('Home/spotlightArt', 'game ${rom.gameId}: $e');
+      LogService.error('Home/art', 'game ${rom.gameId}: $e');
+      // No connection, most likely: the rest can wait for the next load.
+      if (++failed == 3) {
+        _homeArtFetched.removeAll([for (final r in targets.skip(i + 1)) r.gameId]);
+        break;
+      }
     }
+    if (ready.length == 8) await save();
   }
+  await save();
 }
 
 /// The first game in [games] not in [ignoredKeys], or null when every
@@ -243,26 +272,25 @@ HomeDashboard buildHomeDashboard(
   // win-condition achievements, which we don't fetch in the bulk sweep. Upgrade
   // to rank on those once achievement Type is swept. Excludes the mastery
   // spotlight so the two heroes never feature the same game.
-  final beatCandidates = withSet
-      .where((r) =>
-          _earned(r) > 0 &&
-          !_mastered(r) &&
-          !_beaten(r) &&
-          r.filePath != spotlight?.filePath)
+  final unbeaten = withSet
+      .where((r) => _earned(r) > 0 && !_mastered(r) && !_beaten(r))
       .toList()
     ..sort((a, b) => _ratio(b).compareTo(_ratio(a)));
-  final beatSpotlight = _firstEligible(beatCandidates, ignoredKeys);
+  final beatSpotlight = _firstEligible(
+      unbeaten.where((r) => r.filePath != spotlight?.filePath), ignoredKeys);
 
   return HomeDashboard(
     spotlight: spotlight,
     beatSpotlight: beatSpotlight,
     continuePlaying: continuePlaying.take(limit).toList(),
     closestToMastery: closest,
+    closestToBeat: unbeaten.take(limit).toList(),
     popularUnplayed: popular,
     stats: DashboardStats(
       totalGames: systems.fold(0, (s, e) => s + e.titles),
       systems: systems.length,
       mastered: withSet.where(_mastered).length,
+      beaten: withSet.where(_beaten).length,
       achievementsEarned: withSet.fold(0, (s, r) => s + _earned(r)),
       totalSizeBytes: systems.fold(0, (s, e) => s + e.totalSizeBytes),
     ),

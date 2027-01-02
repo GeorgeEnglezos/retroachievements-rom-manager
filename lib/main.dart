@@ -7,6 +7,7 @@ import 'services/app_mode.dart';
 import 'services/play_view.dart';
 import 'services/rom_tap.dart';
 import 'services/game_art.dart';
+import 'services/home_layout.dart';
 import 'services/app_theme.dart';
 import 'services/display_name.dart';
 import 'services/library.dart';
@@ -41,6 +42,7 @@ void main() {
     await romTapListenable.init();
     await initPlayView();
     await gameArtListenable.init();
+    await HomeLayoutStore.instance.init();
     await initLibraryFolders();
     await initSideMenu();
     await Library.instance.init();

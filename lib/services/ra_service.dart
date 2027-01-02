@@ -405,6 +405,21 @@ class RaService {
   /// host is case-sensitive, so this authoritative path, not one built from the
   /// typed username, is what the avatar URL must use.
   Future<String> getUserPicPath() async {
+    final pic = (await _profile())['UserPic'];
+    if (pic is! String || pic.isEmpty) {
+      throw const RaHttpException(404); // no such user
+    }
+    return pic;
+  }
+
+  /// Every point this user earned: RA keeps hardcore and softcore ones apart.
+  Future<int> getPoints() async {
+    final profile = await _profile();
+    int read(String key) => (profile[key] as num?)?.toInt() ?? 0;
+    return read('TotalPoints') + read('TotalSoftcorePoints');
+  }
+
+  Future<Map<String, dynamic>> _profile() async {
     // 'y' is the API key, and it is in the URI of every request below. Never
     // log a request URI from here or from http_throttle.dart without redacting
     // it first; error paths deliberately log response bodies instead.
@@ -418,11 +433,7 @@ class RaService {
       throw RaHttpException(response.statusCode);
     }
     final data = jsonDecode(response.body);
-    final pic = data is Map ? data['UserPic'] : null;
-    if (pic is! String || pic.isEmpty) {
-      throw const RaHttpException(404); // no such user
-    }
-    return pic;
+    return data is Map<String, dynamic> ? data : const {};
   }
 
   /// Every achievement-having game for [consoleId], with its hashes, in one

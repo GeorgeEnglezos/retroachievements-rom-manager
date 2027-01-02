@@ -25,4 +25,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, 1);
   });
+
+  testWidgets('null can be picked and a disabled value cannot', (tester) async {
+    final picked = <int?>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: UiDropdown<int?>(
+          value: 1,
+          disabled: const {2},
+          items: const [
+            (value: null, label: 'Automatic'),
+            (value: 1, label: 'One'),
+            (value: 2, label: 'Two'),
+          ],
+          onChanged: picked.add,
+        ),
+      ),
+    ));
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Two'));
+    await tester.pumpAndSettle();
+    expect(picked, isEmpty);
+    await tester.tap(find.text('Automatic'));
+    await tester.pumpAndSettle();
+    expect(picked, [null]);
+  });
 }

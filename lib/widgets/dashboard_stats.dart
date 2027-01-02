@@ -101,12 +101,16 @@ class DashboardStatTile extends StatelessWidget {
   final Color? color;
   final double? width;
 
+  /// A larger number, for Home's own section.
+  final bool large;
+
   const DashboardStatTile({
     super.key,
     required this.value,
     required this.label,
     this.color,
     this.width,
+    this.large = false,
   });
 
   @override
@@ -134,7 +138,7 @@ class DashboardStatTile extends StatelessWidget {
           Text(value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: ui.display.copyWith(fontSize: 26, color: color ?? ui.text)),
+              style: ui.display.copyWith(fontSize: large ? 34 : 26, color: color ?? ui.text)),
           const SizedBox(height: 2),
           Text(label,
               maxLines: 1,

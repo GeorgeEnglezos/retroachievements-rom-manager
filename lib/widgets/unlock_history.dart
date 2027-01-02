@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/ra_service.dart' show RecentUnlock;
@@ -20,10 +22,26 @@ class UnlockHistory extends StatefulWidget {
   /// Off (phones): every unlock, scrolling with the page.
   final bool fillHeight;
 
+  /// Off where the page draws the title itself.
+  final bool showTitle;
+
+  /// The most to list; null lists all that loaded.
+  final int? limit;
+
+  /// The badges with their points instead of a list.
+  final bool badges;
+
   /// Test seam: skips the network and renders these directly.
   final List<RecentUnlock>? preview;
 
-  const UnlockHistory({super.key, this.fillHeight = false, this.preview});
+  const UnlockHistory({
+    super.key,
+    this.fillHeight = false,
+    this.showTitle = true,
+    this.limit,
+    this.badges = false,
+    this.preview,
+  });
 
   @override
   State<UnlockHistory> createState() => _UnlockHistoryState();
@@ -56,7 +74,8 @@ class _UnlockHistoryState extends State<UnlockHistory> {
             ),
           );
         } else {
-          final unlocks = snap.data ?? const <RecentUnlock>[];
+          var unlocks = snap.data ?? const <RecentUnlock>[];
+          if (widget.limit case final n?) unlocks = unlocks.take(n).toList();
           if (unlocks.isEmpty) {
             body = Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -67,6 +86,9 @@ class _UnlockHistoryState extends State<UnlockHistory> {
                 style: ui.body.copyWith(fontSize: 13, color: ui.muted),
               ),
             );
+          } else if (widget.badges) {
+            final wall = _BadgeWall(unlocks: unlocks);
+            body = widget.fillHeight ? Expanded(child: wall) : wall;
           } else {
             final list = ListView.separated(
               shrinkWrap: !widget.fillHeight,
@@ -107,10 +129,88 @@ class _UnlockHistoryState extends State<UnlockHistory> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: widget.fillHeight ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            const UiSectionTitle(HomeStrings.recentUnlocks),
-            const SizedBox(height: 10),
+            if (widget.showTitle) ...[
+              const UiSectionTitle(HomeStrings.recentUnlocks),
+              const SizedBox(height: 10),
+            ],
             widget.fillHeight ? Expanded(child: card) : card,
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Badges with their points, as many as fit the width: two lines of them, or
+/// as many lines as fit when it is given a height.
+class _BadgeWall extends StatelessWidget {
+  final List<RecentUnlock> unlocks;
+  const _BadgeWall({required this.unlocks});
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    return LayoutBuilder(
+      builder: (context, c) {
+        // Four across, fewer only where four badges have no room.
+        final columns = (c.maxWidth / 130)
+            .floor()
+            .clamp((c.maxWidth / 52).floor().clamp(1, 4), 10);
+        final width = c.maxWidth / columns;
+        // The points under a badge, with the gap over them.
+        final label = 6 + MediaQuery.textScalerOf(context).scale(18);
+        var side = (width - 12).clamp(40.0, 72.0);
+        var lines = 2;
+        if (c.hasBoundedHeight) {
+          // As many lines as fit with badges a little smaller, then badges as
+          // large as those lines allow. One line always fits.
+          final room = c.maxHeight - 29 + 14;
+          lines = (room / (math.min(side, 56) + label + 14))
+              .floor()
+              .clamp(1, 1 << 20);
+          side = side.clamp(24.0, math.max(24.0, room / lines - 14 - label));
+        }
+        return Padding(
+          // As tall as the list of four games it is often next to.
+          padding: const EdgeInsets.only(top: 14, bottom: 15),
+          child: Wrap(
+            runSpacing: 14,
+            children: [
+              for (final u in unlocks.take(columns * lines))
+                SizedBox(
+                  width: width,
+                  child: Tooltip(
+                    message: CommonStrings.withHint(u.title, u.gameTitle),
+                    child: Column(
+                      children: [
+                        RaImage(
+                          url: u.badgeUrl,
+                          width: side,
+                          height: side,
+                          fit: BoxFit.cover,
+                          borderRadius: ui.roundMd,
+                          placeholder: ColoredBox(color: ui.surfaceAlt),
+                          error: ColoredBox(
+                            color: ui.surfaceAlt,
+                            child: Icon(Icons.emoji_events, color: ui.muted),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          HomeEditStrings.points(u.points),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ui.body.copyWith(
+                              fontSize: 13,
+                              height: 18 / 13,
+                              fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );

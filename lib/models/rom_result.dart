@@ -46,6 +46,9 @@ String gameDisplayName(String? title, String fileName) {
 class RomResult {
   final String filePath;
   final String fileName;
+
+  /// When the file came into the library (see GameEntry.added).
+  DateTime? added;
   RomStatus status;
   String? md5Hash;
   // RA console id [md5Hash] was computed under (disc hashes are console-specific;

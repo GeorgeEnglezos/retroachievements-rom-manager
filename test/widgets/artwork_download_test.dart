@@ -404,7 +404,7 @@ void main() {
     await tester.tap(sites);
     await tester.pumpAndSettle();
     // The list is as wide as its button and right under it.
-    final list = tester.getRect(find.byType(PopupMenuItem<SitePick>).first);
+    final list = tester.getRect(find.byType(PopupMenuItem<int>).first);
     final under = tester.getRect(sites);
     expect((list.left, list.right), (under.left, under.right));
     await tester.tap(find.text('TheGamesDB only').last);

@@ -19,7 +19,7 @@ void main() {
   ScrapedGame scraped(Map<String, String> images) =>
       ScrapedGame(romPath: 'a.gb', title: 'A', images: images);
 
-  test('follows the order, a downloaded picture before RetroAchievements', () {
+  test('follows the order, RetroAchievements first only for the cover', () {
     final game = scraped({
       'miximage': 'mix.png',
       'video': 'v.mp4',
@@ -27,10 +27,10 @@ void main() {
       'boxart': 'box.png',
     });
     expect(art(game, GameArt.values),
-        ['/icon', 'disc.png', 'box.png', '/box', '/game', 'mix.png']);
+        ['/icon', 'disc.png', '/box', 'box.png', '/game', 'mix.png']);
     expect(
         art(game, const [GameArt.screenshot, GameArt.cover]).take(3),
-        ['/game', 'box.png', '/box']);
+        ['/game', '/box', 'box.png']);
     expect(art(null, const [GameArt.logo, GameArt.cover]), ['/box']);
   });
 
@@ -71,5 +71,71 @@ void main() {
     await again.init();
     expect(again.value, order.value);
     expect(again.value[2], GameArt.logo);
+  });
+
+  group('a type of picture chosen for a section of Home', () {
+    List<String> of(GamePicture type, ScrapedGame? scraped,
+            [RomResult? game]) =>
+        [
+          for (final a in artOfType(type, game ?? rom, scraped))
+            a.file ?? a.raPath!,
+        ];
+    final bare = RomResult(filePath: 'b.gb', fileName: 'b.gb');
+
+    test('gives that type only, the best first', () {
+      final game = scraped({
+        'chosen': 'mine.png',
+        'boxart': 'box.png',
+        'box3d': '3d.png',
+        'support': 'cart.png',
+        'media': 'disc.png',
+        'screenshot': 'shot.png',
+        'title': 'title.png',
+        'marquee': 'logo.png',
+        'fanart': 'fan.png',
+      });
+      // The cover the user picked still comes first among box art.
+      expect(of(GamePicture.boxArt, game), ['mine.png', '/box', 'box.png']);
+      expect(of(GamePicture.box3d, game), ['3d.png']);
+      expect(of(GamePicture.media, game), ['cart.png', 'disc.png']);
+      expect(of(GamePicture.screenshot, game), ['shot.png', '/game']);
+      expect(of(GamePicture.titleScreen, game), ['title.png']);
+      expect(of(GamePicture.logo, game), ['logo.png']);
+      expect(of(GamePicture.fanArt, game), ['fan.png']);
+      expect(of(GamePicture.icon, game), ['/icon']);
+      expect(of(GamePicture.icon, scraped({'icon': 'pick.png'})),
+          ['pick.png', '/icon']);
+    });
+
+    test('is empty for a game without it, which then shows as before', () {
+      expect(of(GamePicture.logo, null), isEmpty);
+      expect(of(GamePicture.box3d, scraped({'boxart': 'box.png'})), isEmpty);
+      // A game RetroAchievements does not know has only what was downloaded.
+      for (final type in GamePicture.values) {
+        expect(of(type, null, bare), isEmpty, reason: type.name);
+      }
+      expect(of(GamePicture.media, scraped({'media': 'disc.png'}), bare),
+          ['disc.png']);
+      expect(
+          GamePicture.values.where((t) => t.whole),
+          [GamePicture.box3d, GamePicture.media, GamePicture.logo]);
+    });
+
+    test('only the types some game has a picture of are offered', () {
+      final store = {
+        'b.gb': scraped({'support': 'cart.png'}),
+      };
+      expect(availablePictures([bare], (path) => store[path]),
+          {GamePicture.media});
+      expect(
+          availablePictures([bare, rom], (path) => store[path]),
+          {
+            GamePicture.media,
+            GamePicture.boxArt,
+            GamePicture.screenshot,
+            GamePicture.icon,
+          });
+      expect(availablePictures(const [], (_) => null), isEmpty);
+    });
   });
 }

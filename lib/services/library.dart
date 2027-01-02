@@ -144,6 +144,7 @@ class Library extends ChangeNotifier {
                 _idForPath(d.systemPath));
       }
       final before = _byId[d.systemId];
+      d = await _dated(d, before);
       _byId[d.systemId] = d;
       final file =
           File(p.join((await _systemsDir()).path, '${d.systemId}.json'));
@@ -152,6 +153,34 @@ class Library extends ChangeNotifier {
       notifyListeners();
       return d;
     });
+  }
+
+  /// [d] with the day each of its games was added, where it has none yet. A
+  /// file that is new to a system that was scanned before was added now. One
+  /// that was already listed (before the app kept this date), and every file
+  /// of a system's first scan, gets its date on the disk instead, so that a
+  /// whole library is not added today. A file that can't be read stays
+  /// without one until a later scan.
+  Future<SystemData> _dated(SystemData d, SystemData? before) async {
+    if (d.games.every((g) => g.added != null)) return d;
+    // An unplugged drive: nothing to read, and no use asking file by file.
+    if (!await Directory(d.systemPath).exists()) return d;
+    final known = {
+      for (final g in before?.games ?? const <GameEntry>[])
+        romPathKey(g.filePath): g,
+    };
+    final first = known.isEmpty;
+    final now = DateTime.now();
+    final games = <GameEntry>[];
+    for (final g in d.games) {
+      final was = known[romPathKey(g.filePath)];
+      games.add(g.added != null
+          ? g
+          : g.copyWith(
+              added: was?.added ??
+                  (first || was != null ? await fileDate(g.filePath) : now)));
+    }
+    return d.copyWith(games: games);
   }
 
   /// Notes the files that came and went between two scans.
@@ -223,7 +252,8 @@ class Library extends ChangeNotifier {
         ...d.games,
         for (final f in files.entries)
           if (!known.contains(romPathKey(f.key)))
-            GameEntry.unscanned(f.key, fileSize: f.value),
+            GameEntry.unscanned(f.key,
+                fileSize: f.value, added: DateTime.now()),
       ]);
       _byId[nd.systemId] = nd;
       await writeAtomic(
@@ -318,7 +348,7 @@ class Library extends ChangeNotifier {
             romPathKey(g.filePath) != norm
                 ? g
                 : forget
-                    ? GameEntry.unscanned(to, fileSize: size)
+                    ? GameEntry.unscanned(to, fileSize: size, added: g.added)
                     : GameEntry.fromJson({
                         ...g.toJson(),
                         'filePath': to,
@@ -327,7 +357,7 @@ class Library extends ChangeNotifier {
                       }),
           for (final MapEntry(key: path, value: size) in beside.entries)
             if (!d.games.any((g) => romPathKey(g.filePath) == romPathKey(path)))
-              GameEntry.unscanned(path, fileSize: size),
+              GameEntry.unscanned(path, fileSize: size, added: DateTime.now()),
         ]);
         _byId[nd.systemId] = nd;
         final file =
@@ -653,4 +683,20 @@ class _ScanFilters {
   bool Function(GameEntry g) keepFor(String systemPath) => (g) =>
       !ScanSettings.isFileExcluded(g.filePath, excluded) &&
       !ScanSettings.isUnderIgnoredFolder(g.filePath, systemPath, ignored);
+}
+
+/// The best date the disk has for when the file at [path] arrived: on Windows
+/// when it was created in its folder, elsewhere when its contents last
+/// changed (those systems keep no creation time that can be read here).
+/// Never in the future. Null for a file that can't be read.
+Future<DateTime?> fileDate(String path) async {
+  try {
+    final stat = await File(path).stat();
+    if (stat.type == FileSystemEntityType.notFound) return null;
+    final date = Platform.isWindows ? stat.changed : stat.modified;
+    final now = DateTime.now();
+    return date.isAfter(now) ? now : date;
+  } on FileSystemException {
+    return null;
+  }
 }

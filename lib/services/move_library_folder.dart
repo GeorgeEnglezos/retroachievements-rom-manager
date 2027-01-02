@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import 'cull_store.dart';
+import 'home_layout.dart';
 import 'ignored_candidates.dart';
 import 'library.dart';
 import 'library_folders.dart';
@@ -8,6 +9,7 @@ import 'member_key.dart';
 import 'playlist_store.dart';
 import 'scan_settings.dart';
 import 'scraper/scraped_store.dart';
+import 'launch_history.dart';
 
 /// How many of the systems known in [from] are also in [to]; null when none are
 /// known, so there is nothing to compare.
@@ -39,6 +41,8 @@ Future<void> moveLibraryFolder(String from, String to,
   await PlaylistStore().renameMembers(renamed);
   await CullStore().renameAll(renamed);
   await IgnoredCandidates.instance.renameAll(renamed);
+  await HomeLayoutStore.instance.renameAll(renamed);
+  await LaunchHistory.instance.renameAll(renamed);
   await ScanSettings.setExcludedFiles(
       (await ScanSettings.excludedFiles()).map(moved).toList());
   await (scraped ?? ScrapedStore.instance).moveAll(moved);

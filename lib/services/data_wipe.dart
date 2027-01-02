@@ -14,6 +14,7 @@ import 'ra_image_cache.dart';
 import 'scraper/artwork_download.dart';
 import 'scraper/scraped_store.dart';
 import 'want_to_play_store.dart';
+import 'launch_history.dart';
 
 /// One thing the user can choose to delete. Settings and the API key are not
 /// on this list: nothing here ever touches configuration.
@@ -77,6 +78,8 @@ class DataWipe {
       await (library ?? Library.instance).clear();
       await prefs.remove(PrefKeys.homeIgnoredSpotlights);
       IgnoredCandidates.instance.clear();
+      await prefs.remove(PrefKeys.launchHistory);
+      LaunchHistory.instance.clear();
     }
     if (chosen.contains(ClearTarget.scrapedData)) {
       ScrapedStore.instance.clear();

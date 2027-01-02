@@ -37,6 +37,7 @@ GameEntry entryFromRom(RomResult r, GameEntry? stored) {
     matched: r.status == RomStatus.supported,
     noMatch: r.status == RomStatus.unsupported,
     lastScanned: stored?.lastScanned ?? DateTime.now(),
+    added: stored?.added ?? r.added,
     hashConsoleId: r.hashConsoleId,
     version: r.version,
     gameInfo: _gameInfo(r),

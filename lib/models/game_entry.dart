@@ -25,6 +25,11 @@ class GameEntry {
   /// Whether RetroAchievements accepts this file for [gameId].
   final RomVersion version;
 
+  /// When the file came into the library: when a scan first saw it, or for a
+  /// file that was already there, its date on the disk (see Library). Null
+  /// until a scan has stored it.
+  final DateTime? added;
+
   GameEntry({
     required this.filePath,
     required this.fileName,
@@ -38,11 +43,12 @@ class GameEntry {
     required this.progress,
     this.hashConsoleId,
     this.version = RomVersion.supported,
+    this.added,
   });
 
   /// A file that was listed but never hashed/matched.
   factory GameEntry.unscanned(String filePath,
-          {int? fileSize, DateTime? lastScanned}) =>
+          {int? fileSize, DateTime? lastScanned, DateTime? added}) =>
       GameEntry(
         filePath: filePath,
         fileName: p.basename(filePath),
@@ -54,6 +60,7 @@ class GameEntry {
         lastScanned: lastScanned ?? DateTime.now(),
         gameInfo: null,
         progress: null,
+        added: added,
       );
 
   /// Achievements can be earned with this file.
@@ -74,6 +81,7 @@ class GameEntry {
     UserProgress? progress,
     int? hashConsoleId,
     RomVersion? version,
+    DateTime? added,
   }) =>
       GameEntry(
         filePath: filePath,
@@ -90,6 +98,7 @@ class GameEntry {
                 this.progress,
         hashConsoleId: hashConsoleId ?? this.hashConsoleId,
         version: version ?? this.version,
+        added: added ?? this.added,
       );
 
   factory GameEntry.fromJson(Map<String, dynamic> j) {
@@ -114,6 +123,7 @@ class GameEntry {
             : UserProgress.fromJson(j['progress'] as Map<String, dynamic>),
         hashConsoleId: (j['hashConsoleId'] as num?)?.toInt(),
         version: RomVersion.values.asNameMap()[j['version']] ?? version,
+        added: DateTime.tryParse(j['added'] as String? ?? ''),
       );
   }
 
@@ -130,5 +140,6 @@ class GameEntry {
         'progress': progress?.toJson(),
         'hashConsoleId': hashConsoleId,
         if (version != RomVersion.supported) 'version': version.name,
+        'added': ?added?.toIso8601String(),
       };
 }

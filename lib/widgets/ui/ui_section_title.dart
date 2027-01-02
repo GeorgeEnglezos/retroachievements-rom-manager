@@ -35,7 +35,8 @@ class UiSectionTitle extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            // Less where the column is only a few pixels wide.
+            SizedBox(width: c.maxWidth < 34 ? c.maxWidth * 0.3 : 10),
             Expanded(
               child: Container(key: ruleKey, height: 2, color: ui.hairline),
             ),

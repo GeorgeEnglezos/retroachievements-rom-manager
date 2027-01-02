@@ -81,18 +81,93 @@ List<ArtSource> wideArt(
         ..._picturesOf(art, rom, scraped?.images ?? const {}),
     ];
 
+/// Only the box of [rom], the best first: the one the user picked, then
+/// RetroAchievements' own, then an imported one.
+List<ArtSource> boxArtOf(RomResult rom, ScrapedGame? scraped) => [
+      if (scraped?.chosenCover case final chosen?) (file: chosen, raPath: null),
+      ..._picturesOf(GameArt.cover, rom, scraped?.images ?? const {}),
+    ];
+
 Iterable<ArtSource> _picturesOf(
     GameArt art, RomResult rom, Map<String, String> images) sync* {
+  final ra = rom.status == RomStatus.supported;
+  // Imported "covers" are often screenshots, so the real box goes first.
+  if (art == GameArt.cover && ra && rom.boxArt != null) {
+    yield (file: null, raPath: rom.boxArt);
+  }
   for (final key in art.images) {
     if (images[key] case final file?) yield (file: file, raPath: null);
   }
-  if (rom.status != RomStatus.supported) return;
+  if (!ra) return;
   for (final path in switch (art) {
     GameArt.retroAchievements => [rom.thumbArt],
-    GameArt.cover => [rom.boxArt],
     GameArt.screenshot => [rom.imageIngame, rom.imageTitle],
     _ => const <String?>[],
   }) {
     if (path != null) yield (file: null, raPath: path);
   }
+}
+
+/// One type of picture a section of Home can be told to show for its games.
+/// The names are saved: never change them.
+enum GamePicture {
+  boxArt,
+  box3d,
+  media,
+  screenshot,
+  titleScreen,
+  logo,
+  fanArt,
+  icon;
+
+  /// Cut-out shapes: shown whole, never cropped or put on a backdrop.
+  bool get whole => this == box3d || this == media || this == logo;
+}
+
+/// The pictures of [rom] that are of [type], the best first. Empty when it
+/// has none, and the caller shows what it would without a type.
+List<ArtSource> artOfType(
+    GamePicture type, RomResult rom, ScrapedGame? scraped) {
+  final images = scraped?.images ?? const <String, String>{};
+  final ra = rom.status == RomStatus.supported;
+  List<ArtSource> of(String key, [String? raPath]) => [
+        if (images[key] case final file?) (file: file, raPath: null),
+        if (ra && raPath != null) (file: null, raPath: raPath),
+      ];
+  return switch (type) {
+    GamePicture.boxArt => boxArtOf(rom, scraped),
+    GamePicture.box3d => of('box3d'),
+    GamePicture.media => _picturesOf(GameArt.media, rom, images).toList(),
+    GamePicture.screenshot => of('screenshot', rom.imageIngame),
+    GamePicture.titleScreen => of('title', rom.imageTitle),
+    GamePicture.logo => _picturesOf(GameArt.logo, rom, images).toList(),
+    GamePicture.fanArt => _picturesOf(GameArt.fanArt, rom, images).toList(),
+    // The icon the user picked, else RetroAchievements' own.
+    GamePicture.icon => [
+        if (images[ScrapedGame.icon] case final icon?)
+          icon.startsWith(ScrapedGame.raPrefix)
+              ? (
+                  file: null,
+                  raPath: icon.substring(ScrapedGame.raPrefix.length)
+                )
+              : (file: icon, raPath: null),
+        ..._picturesOf(GameArt.retroAchievements, rom, images),
+      ],
+  };
+}
+
+/// The types at least one of [games] has a picture of.
+Set<GamePicture> availablePictures(
+        Iterable<RomResult> games, ScrapedGame? Function(String path) scraped) {
+  final found = <GamePicture>{};
+  for (final rom in games) {
+    final s = scraped(rom.filePath);
+    for (final type in GamePicture.values) {
+      if (!found.contains(type) && artOfType(type, rom, s).isNotEmpty) {
+        found.add(type);
+      }
+    }
+    if (found.length == GamePicture.values.length) break;
+  }
+  return found;
 }

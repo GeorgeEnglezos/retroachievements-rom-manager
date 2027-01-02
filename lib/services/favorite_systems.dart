@@ -27,7 +27,7 @@ class FavoriteSystems {
 
   /// Adds or removes [folderPath]'s folder name; returns the new set.
   static Future<Set<String>> toggle(String folderPath) async {
-    final name = _name(folderPath);
+    final name = nameOf(folderPath);
     final current = await all();
     if (!current.remove(name)) current.add(name);
     final prefs = await SharedPreferences.getInstance();
@@ -36,8 +36,8 @@ class FavoriteSystems {
   }
 
   static bool isFavorite(Set<String> favorites, Iterable<String> folderPaths) =>
-      folderPaths.any((path) => favorites.contains(_name(path)));
+      folderPaths.any((path) => favorites.contains(nameOf(path)));
 
-  static String _name(String folderPath) =>
+  static String nameOf(String folderPath) =>
       p.basename(folderPath).toLowerCase();
 }

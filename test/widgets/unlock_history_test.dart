@@ -84,4 +84,50 @@ void main() {
       });
     });
   }
+
+  testWidgets('the badges take the room they are given', (tester) async {
+    final many = [for (var i = 0; i < 60; i++) _u('Badge $i', '')];
+    Future<int> shown(Size box) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox.fromSize(
+              size: box,
+              child: UnlockHistory(
+                  preview: many,
+                  badges: true,
+                  showTitle: false,
+                  fillHeight: true),
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull, reason: '$box');
+      return find.byType(Tooltip).evaluate().length;
+    }
+
+    // Two lines next to a list of four games.
+    expect(await shown(const Size(590, 250)), 8);
+    final low = await shown(const Size(600, 160));
+    final tall = await shown(const Size(600, 420));
+    expect(low, inInclusiveRange(1, many.length - 1));
+    expect(tall, greaterThan(low * 2));
+
+    // Every badge is inside the card, also where it is narrow or low: fewer
+    // across and smaller ones before any is cut off.
+    for (final box in const [
+      Size(150, 300),
+      Size(227, 110),
+      Size(380, 110),
+      Size(110, 102),
+    ]) {
+      expect(await shown(box), greaterThan(0));
+      final card = tester.getRect(find.byType(UnlockHistory));
+      for (final badge in find.byType(Tooltip).evaluate()) {
+        final at = tester.getRect(find.byWidget(badge.widget));
+        expect(card.expandToInclude(at), card, reason: '$at in $box');
+      }
+    }
+  });
 }

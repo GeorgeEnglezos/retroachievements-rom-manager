@@ -80,6 +80,13 @@ abstract final class PrefKeys {
   // ignored_candidates.dart), a list of member keys.
   static const homeIgnoredSpotlights = 'home_ignored_spotlights';
 
+  // The Home the user arranged, JSON (owned by home_layout.dart). Unset = the
+  // standard one.
+  static const homeLayout = 'home_layout';
+
+  // When each game was last started from the app (launch_history.dart).
+  static const launchHistory = 'launch_history';
+
   // Games the elimination game has judged (owned by cull_store.dart).
   static const cullDecided = 'cull_decided';
 

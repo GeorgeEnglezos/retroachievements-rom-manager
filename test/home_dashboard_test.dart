@@ -209,7 +209,7 @@ void main() {
     expect(d.stats.totalSizeBytes, 1000);
   });
 
-  group('fetchSpotlightArt', () {
+  group('fetchHomeArt', () {
     late Directory dataDir;
     late Directory sysDir;
     late Library lib;
@@ -270,7 +270,7 @@ void main() {
       expect(dash.beatSpotlight!.gameId, 102);
       final ra = _FakeRa();
 
-      await fetchSpotlightArt(dash, library: lib, service: ra);
+      await fetchHomeArt([?dash.spotlight, ?dash.beatSpotlight], library: lib, service: ra);
 
       expect(ra.fetched, [101, 102]);
       // Applied in memory so the banners can draw without a reload...
@@ -301,7 +301,7 @@ void main() {
         ..imageIngame = '/Images/have.png';
       final ra = _FakeRa();
 
-      await fetchSpotlightArt(buildHomeDashboard([rom]), library: lib, service: ra);
+      await fetchHomeArt([rom], library: lib, service: ra);
 
       expect(ra.fetched, isEmpty);
     });
@@ -313,10 +313,43 @@ void main() {
           buildHomeDashboard([_game(path, total: 10, earned: 9, gameId: 104)]);
       final ra = _FakeRa();
 
-      await fetchSpotlightArt(dash, library: lib, service: ra);
-      await fetchSpotlightArt(dash, library: lib, service: ra);
+      await fetchHomeArt([?dash.spotlight, ?dash.beatSpotlight], library: lib, service: ra);
+      await fetchHomeArt([?dash.spotlight, ?dash.beatSpotlight], library: lib, service: ra);
 
       expect(ra.fetched, [104]);
+    });
+
+    test('many games are each fetched once and all saved, also when Home asks '
+        'again meanwhile', () async {
+      final roms = [
+        for (var i = 0; i < 10; i++)
+          _game(await seedDeferred(200 + i, 'm$i.md'),
+              total: 10, earned: 1, gameId: 200 + i),
+      ];
+      final ra = _FakeRa();
+
+      await Future.wait([
+        fetchHomeArt(roms, library: lib, service: ra),
+        fetchHomeArt(roms, library: lib, service: ra),
+      ]);
+
+      expect(ra.fetched, [for (var i = 0; i < 10; i++) 200 + i]);
+      final stored = (await Library(baseDir: dataDir).load(sysDir.path)).games;
+      expect(stored.every((g) => g.gameInfo!.imageIngame != null), isTrue);
+    });
+
+    test('with no connection it stops, and the next load tries the rest',
+        () async {
+      final roms = [
+        for (var i = 0; i < 6; i++)
+          _game(await seedDeferred(300 + i, 'n$i.md'),
+              total: 10, earned: 1, gameId: 300 + i),
+      ];
+      await fetchHomeArt(roms,
+          library: lib, service: _FakeRa()..throwDetail = true);
+      final ra = _FakeRa();
+      await fetchHomeArt(roms, library: lib, service: ra);
+      expect(ra.fetched, [303, 304, 305]);
     });
 
     test('a failed fetch leaves the stored entry alone', () async {
@@ -325,7 +358,7 @@ void main() {
           buildHomeDashboard([_game(path, total: 10, earned: 9, gameId: 105)]);
       final ra = _FakeRa()..throwDetail = true;
 
-      await fetchSpotlightArt(dash, library: lib, service: ra);
+      await fetchHomeArt([?dash.spotlight, ?dash.beatSpotlight], library: lib, service: ra);
 
       expect(dash.spotlight!.heroArt, isNull);
       expect((await lib.load(sysDir.path)).games.single.gameInfo!.imageIngame,

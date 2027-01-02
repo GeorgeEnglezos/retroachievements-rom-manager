@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui show PathMetric;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -20,6 +19,7 @@ import 'change_cover_dialog.dart';
 import 'image_viewer.dart';
 import 'ra_image.dart';
 import 'rom_thumb.dart';
+import 'ui/dashed_outline.dart';
 import 'ui/ui_focusable.dart';
 
 enum _Pick { use, view, automatic, remove }
@@ -505,7 +505,7 @@ class _AddTile extends StatelessWidget {
         label: IconStrings.add,
         onTap: (_) => onTap(),
         child: CustomPaint(
-          painter: _Dashes(ui.border, ui.roundMd),
+          painter: DashedOutline(ui.border, ui.roundMd),
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: FittedBox(
@@ -535,27 +535,3 @@ class _AddTile extends StatelessWidget {
   }
 }
 
-/// A dashed outline: an empty place to fill.
-class _Dashes extends CustomPainter {
-  final Color color;
-  final BorderRadius radius;
-  const _Dashes(this.color, this.radius);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = color;
-    final outline = Path()
-      ..addRRect(radius.toRRect((Offset.zero & size).deflate(0.5)));
-    for (final ui.PathMetric line in outline.computeMetrics()) {
-      for (var at = 0.0; at < line.length; at += 7) {
-        canvas.drawPath(line.extractPath(at, at + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Dashes old) =>
-      old.color != color || old.radius != radius;
-}
