@@ -25,7 +25,7 @@ class ConsoleImage {
   /// theme's ink color instead.
   static const Set<int> tintedLogos = {
     13, 19, 27, //
-    23, 29, 37, 38, 47, 63, 69, 71, 72, 73, 74, 75, 80, -8, -9,
+    23, 29, 37, 38, 47, 63, 69, 71, 72, 73, 74, 75, 80,
   };
 
   /// Asset path for [consoleId], or null when the id is null/unknown.

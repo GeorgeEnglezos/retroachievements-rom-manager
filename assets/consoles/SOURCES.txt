@@ -61,9 +61,11 @@ or validates them. Same Wikimedia Commons pipeline as above.
 file                    console            Wikimedia Commons file
 ----------------------  -----------------  ---------------------------------
 switch.png              Nintendo Switch    File:Nintendo Switch Logo.svg
+switch2.png             Nintendo Switch 2  File:Nintendo Switch 2 logo transparent black.svg
 wiiu.png                Nintendo Wii U     File:WiiU.svg
 ps3.png                 PlayStation 3      File:PlayStation 3 logo.svg
 ps4.png                 PlayStation 4      File:PlayStation 4 logo and wordmark.svg
+ps5.png                 PlayStation 5      File:PlayStation 5 logo and wordmark.svg
 vita.png                PlayStation Vita   File:PlayStation Vita logo.svg
 xbox.png                Xbox               File:Xbox Logo 2001.svg
 xbox360.png             Xbox 360           File:Xbox 360 wordmark.svg
