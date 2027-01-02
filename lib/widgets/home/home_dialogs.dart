@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/rom_result.dart';
+import '../../services/game_art.dart';
 import '../../services/home_content.dart';
 import '../../services/home_layout.dart';
 import '../../services/play_view.dart' show listingTitle;
 import '../../services/playlist_store.dart';
+import '../../services/scraper/scraped_store.dart';
 import '../../strings.dart';
 import '../../theme/ui_tokens.dart';
 import '../rom_thumb.dart';
@@ -202,7 +204,6 @@ class _PickRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
-  final int lines;
 
   /// Draws a tick box at the end, ticked or not. Null draws none.
   final bool? ticked;
@@ -212,7 +213,6 @@ class _PickRow extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.lines = 1,
     this.ticked,
   });
 
@@ -245,7 +245,7 @@ class _PickRow extends StatelessWidget {
                           style: ui.body.copyWith(
                               height: 20 / 14, fontWeight: FontWeight.w600)),
                       Text(subtitle,
-                          maxLines: lines,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: ui.body.copyWith(
                               fontSize: 13, height: 18 / 13, color: ui.muted)),
@@ -348,6 +348,84 @@ const _more = [
   HomeKind.text,
 ];
 
+/// The games that stand in for the ones the user will choose, those with a
+/// picture for a large card first.
+List<RomResult> _samples(HomeContent content) {
+  bool wide(RomResult r) => wideArt(r, ScrapedStore.instance.get(r.filePath),
+      gameArtListenable.value).isNotEmpty;
+  return [
+    ...content.randomPicks.where(wide),
+    ...content.randomPicks.where((r) => !wide(r)),
+  ];
+}
+
+/// [s] as it looks on Home, filled with the user's own games where it starts
+/// out empty.
+HomeSection _sampleOf(HomeSection s, HomeContent content) {
+  HomeGame game(RomResult r) =>
+      HomeGame.of(r, listingTitle(r.gameTitle, r.fileName));
+  // As wide as its card, so that it is laid out for that.
+  final sized = s.copyWith(rect: const HomeRect(0, 0, 11, 12));
+  return switch (s.kind) {
+    HomeKind.game => switch (_samples(content).firstOrNull) {
+        null => sized,
+        final rom => sized.copyWith(game: game(rom)),
+      },
+    HomeKind.gameGrid => sized.copyWith(
+        grid: const HomeGameGrid(columns: 6, rows: 2)
+            .filling([for (final r in _samples(content).take(12)) game(r)])),
+    // The best known ones, which have covers.
+    HomeKind.ownRow =>
+      sized.copyWith(rules: const HomeRules(order: HomeRowOrder.players)),
+    HomeKind.text => sized.copyWith(
+        text: const HomeText(
+            body: HomeEditStrings.textSample, size: HomeTextSize.large)),
+    _ => sized,
+  };
+}
+
+/// Stands for the user's own picture: one of a game.
+class _SamplePicture extends StatelessWidget {
+  final HomeContent content;
+  const _SamplePicture(this.content);
+
+  @override
+  Widget build(BuildContext context) {
+    // Another one than the pinned game above shows.
+    final rom = _samples(content).skip(1).firstOrNull;
+    const icon = _KindIcon(HomeKind.picture);
+    if (rom == null) return icon;
+    return ClipRRect(
+      borderRadius: context.ui.roundLg,
+      child: ArtImage(
+        sources: wideArt(rom, ScrapedStore.instance.get(rom.filePath),
+            gameArtListenable.value),
+        size: null,
+        decodeWidth: 600,
+        fitOf: (_) => BoxFit.cover,
+        fallback: icon,
+      ),
+    );
+  }
+}
+
+/// Stands in for a section that has nothing to show yet.
+class _KindIcon extends StatelessWidget {
+  final HomeKind kind;
+  final bool single;
+  const _KindIcon(this.kind, {this.single = false});
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Icon(
+            single && kind == HomeKind.randomPicks
+                ? Icons.casino_outlined
+                : _icons[kind],
+            size: 72,
+            color: context.ui.muted),
+      );
+}
+
 /// Asks which section to add; it gets [id]. Null on cancel.
 Future<HomeSection?> chooseHomeSection(BuildContext context,
     HomeContent content, HomeActions actions, int id) async {
@@ -355,50 +433,72 @@ Future<HomeSection?> chooseHomeSection(BuildContext context,
     context: context,
     builder: (context) {
       final ui = context.ui;
-      Widget row(HomeKind kind, {Playlist? playlist, bool single = false}) {
+      final wide = context.hasSideMenuLayout;
+      Widget card(HomeKind kind, {Playlist? playlist, bool single = false}) {
+        final section = HomeSection(
+          id: id,
+          kind: kind,
+          design: single ? HomeDesign.banner : kind.designs.first,
+          playlistId: playlist?.id,
+          rules: kind == HomeKind.ownRow ? const HomeRules() : null,
+          grid: kind == HomeKind.gameGrid ? const HomeGameGrid() : null,
+        );
         final needs = !content.dashboard.hasContent && kind.needsAchievements;
         final about = single ? homeSingleAbout(kind) : homeKindAbout(kind);
-        return _PickRow(
-          leading: Icon(
-              single && kind == HomeKind.randomPicks
-                  ? Icons.casino_outlined
-                  : _icons[kind],
-              size: 22,
-              color: ui.muted),
-          title: playlist?.name ??
+        var sample = _sampleOf(section, content);
+        final empty = content.isEmpty(sample) && kind != HomeKind.picture;
+        // No games of its own yet: others in the same design. Achievements and
+        // points have no such stand-in.
+        if ((empty || needs) &&
+            kind != HomeKind.unlocks &&
+            kind != HomeKind.numbers) {
+          sample = _sampleOf(
+              HomeSection(
+                id: id,
+                kind: single ? HomeKind.game : HomeKind.ownRow,
+                design: section.design,
+              ),
+              content);
+        }
+        return _PreviewCard(
+          name: playlist?.name ??
               (single ? homeSingleName(kind) : homeKindName(kind)),
-          subtitle: needs
+          about: needs
               ? HomeEditStrings.about(about, HomeEditStrings.needsAccount)
-              : about,
-          lines: 2,
-          onTap: needs
-              ? null
-              : () => Navigator.pop(
-                    context,
-                    HomeSection(
-                      id: id,
-                      kind: kind,
-                      design:
-                          single ? HomeDesign.banner : kind.designs.first,
-                      playlistId: playlist?.id,
-                      rules: kind == HomeKind.ownRow ? const HomeRules() : null,
-                      grid: kind == HomeKind.gameGrid
-                          ? const HomeGameGrid()
-                          : null,
-                    ),
-                  ),
+              : empty
+                  ? HomeEditStrings.about(about, HomeEditStrings.emptyNow)
+                  : about,
+          view: const Size(596, 236),
+          window: const Size(1500, 900),
+          onTap: needs ? null : () => Navigator.pop(context, section),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: content.isEmpty(sample) && kind != HomeKind.picture
+                ? _KindIcon(kind, single: single)
+                : kind == HomeKind.picture
+                    ? _SamplePicture(content)
+                    : HomeSectionBody(
+                        section: sample,
+                        content: content,
+                        layout: const HomeLayout(sections: []),
+                        actions: actions,
+                      ),
+          ),
         );
       }
 
-      Widget heading(String text) => Padding(
-            padding: const EdgeInsets.fromLTRB(6, 12, 6, 4),
-            child: Semantics(
-                header: true, child: Text(text, style: ui.labelCaps)),
-          );
+      List<Widget> group(String title, List<Widget> cards) => [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 12, 0, 8),
+              child: Semantics(
+                  header: true, child: Text(title, style: ui.labelCaps)),
+            ),
+            ..._cardLines(cards, wide),
+          ];
 
       return UiDialog(
         title: HomeEditStrings.addTitle,
-        width: 520,
+        width: wide ? 1168 : 520,
         actions: [
           UiButton(
             label: HomeEditStrings.cancel,
@@ -409,16 +509,18 @@ Future<HomeSection?> chooseHomeSection(BuildContext context,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            heading(HomeEditStrings.groupOne),
-            for (final kind in _oneGame) row(kind, single: true),
-            heading(HomeEditStrings.groupSeveral),
-            row(HomeKind.ownRow),
-            row(HomeKind.gameGrid),
-            for (final pl in content.playlists)
-              row(HomeKind.playlist, playlist: pl),
-            for (final kind in _rows) row(kind),
-            heading(HomeEditStrings.groupMore),
-            for (final kind in _more) row(kind),
+            ...group(HomeEditStrings.groupOne,
+                [for (final kind in _oneGame) card(kind, single: true)]),
+            ...group(HomeEditStrings.groupSeveral, [
+              card(HomeKind.ownRow),
+              card(HomeKind.gameGrid),
+              for (final pl in content.playlists)
+                card(HomeKind.playlist, playlist: pl),
+              for (final kind in _rows) card(kind),
+            ]),
+            ...group(HomeEditStrings.groupMore,
+                [for (final kind in _more) card(kind)]),
+            const SizedBox(height: 4),
           ],
         ),
       );
@@ -701,29 +803,7 @@ class _StartDialogState extends State<_StartDialog> {
             ],
           ),
           const SizedBox(height: 18),
-          if (wide)
-            for (var at = 0; at < cards.length; at += 3) ...[
-              if (at > 0) const SizedBox(height: 18),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final (i, card) in cards.skip(at).take(3).indexed) ...[
-                    if (i > 0) const SizedBox(width: 18),
-                    Expanded(child: card),
-                  ],
-                  // The last line's cards are as wide as the others.
-                  for (var i = cards.length - at; i < 3; i++) ...[
-                    const SizedBox(width: 18),
-                    const Spacer(),
-                  ],
-                ],
-              ),
-            ]
-          else
-            for (final (i, card) in cards.indexed) ...[
-              if (i > 0) const SizedBox(height: 12),
-              card,
-            ],
+          ..._cardLines(cards, wide),
           const SizedBox(height: 4),
         ],
       ),
@@ -732,27 +812,96 @@ class _StartDialogState extends State<_StartDialog> {
 
   Widget _card(
       BuildContext context, HomePreset preset, HomeLayout layout, bool wide) {
-    final ui = context.ui;
     final (name, about) = _words(preset);
-    final picked = preset == _picked;
     // Without an account there is nothing to put in it.
     final empty = layout.sections.isEmpty;
-    final pick = empty ? null : () => setState(() => _picked = preset);
-    // The page as it would look, shrunk.
-    final view = wide ? const Size(1254, 750) : const Size(390, 240);
+    return _PreviewCard(
+      name: name,
+      about: empty
+          ? HomeEditStrings.about(about.replaceFirst(RegExp(r'\.$'), ''),
+              HomeEditStrings.needsAccount)
+          : about,
+      view: wide ? const Size(1254, 750) : const Size(390, 240),
+      window: wide ? const Size(1500, 900) : const Size(390, 800),
+      picked: preset == _picked,
+      onTap: empty ? null : () => setState(() => _picked = preset),
+      child: HomePage(
+        layout: layout,
+        content: widget.content,
+        actions: widget.actions,
+      ),
+    );
+  }
+}
+
+/// [cards] three to a line in a wide window, else one under the other.
+List<Widget> _cardLines(List<Widget> cards, bool wide) => wide
+    ? [
+        for (var at = 0; at < cards.length; at += 3) ...[
+          if (at > 0) const SizedBox(height: 18),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (i, card) in cards.skip(at).take(3).indexed) ...[
+                if (i > 0) const SizedBox(width: 18),
+                Expanded(child: card),
+              ],
+              // The last line's cards are as wide as the others.
+              for (var i = cards.length - at; i < 3; i++) ...[
+                const SizedBox(width: 18),
+                const Spacer(),
+              ],
+            ],
+          ),
+        ],
+      ]
+    : [
+        for (final (i, card) in cards.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          card,
+        ],
+      ];
+
+/// Something of Home as it would look, shrunk, over its name and a line about
+/// it. Dimmed without [onTap].
+class _PreviewCard extends StatelessWidget {
+  final String name;
+  final String about;
+
+  /// The size [child] is laid out at, and the window it believes to be in.
+  final Size view;
+  final Size window;
+  final bool picked;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const _PreviewCard({
+    required this.name,
+    required this.about,
+    required this.view,
+    required this.window,
+    required this.onTap,
+    required this.child,
+    this.picked = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ui = context.ui;
+    final wide = context.hasSideMenuLayout;
     return Semantics(
       button: true,
       selected: picked,
       child: Opacity(
-        opacity: empty ? 0.6 : 1,
+        opacity: onTap == null ? 0.6 : 1,
         child: UiFocusable(
-          onPressed: pick,
+          onPressed: onTap,
           borderRadius: ui.roundLg,
           flourish: FocusFlourish.none,
           focusScale: 1.01,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: pick,
+            onTap: onTap,
             child: Container(
               clipBehavior: Clip.antiAlias,
               foregroundDecoration: BoxDecoration(
@@ -776,20 +925,12 @@ class _StartDialogState extends State<_StartDialog> {
                               size: view,
                               child: MediaQuery(
                                 data: MediaQuery.of(context).copyWith(
-                                  size: wide
-                                      ? const Size(1500, 900)
-                                      : const Size(390, 800),
+                                  size: window,
                                   textScaler: TextScaler.noScaling,
                                   padding: EdgeInsets.zero,
                                 ),
                                 child: ColoredBox(
-                                  color: ui.background,
-                                  child: HomePage(
-                                    layout: layout,
-                                    content: widget.content,
-                                    actions: widget.actions,
-                                  ),
-                                ),
+                                    color: ui.background, child: child),
                               ),
                             ),
                           ),
@@ -812,11 +953,7 @@ class _StartDialogState extends State<_StartDialog> {
                                 height: 22 / 16,
                                 fontWeight: FontWeight.w600)),
                         Text(
-                          empty
-                              ? HomeEditStrings.about(
-                                  about.replaceFirst(RegExp(r'\.$'), ''),
-                                  HomeEditStrings.needsAccount)
-                              : about,
+                          about,
                           style: ui.body.copyWith(
                               fontSize: 13, height: 18 / 13, color: ui.muted),
                         ),

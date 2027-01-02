@@ -845,12 +845,28 @@ void main() {
 
   testWidgets('Add a section keeps one game and several games apart',
       (tester) async {
+    // Not until all is still: the loading badges keep turning.
+    Future<void> openAdd() async {
+      await tester.tap(find.text('Add section'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await pump(tester, phone, content: _full);
+    await tester.ensureVisible(find.text('Add section'));
+    await openAdd();
+    expect(tester.takeException(), isNull);
+
     await pump(tester, desktop, content: _full);
-    await tester.tap(find.text('Add section'));
-    await tester.pumpAndSettle();
+    await openAdd();
     for (final heading in ['One game', 'Several games', 'More']) {
       expect(inDialog(heading), findsOneWidget);
     }
+    // Each is shown as it will look.
+    expect(
+        find.descendant(
+            of: find.byType(UiDialog), matching: find.byType(HomeSectionBody)),
+        findsAtLeastNWidgets(10));
     // Each of them once as one game and once as a row.
     expect(inDialog('Closest to beat'), findsNWidgets(2));
     await tester.tap(inDialog('Last played'));
@@ -858,8 +874,7 @@ void main() {
     final one = layout.sections.last;
     expect((one.kind, one.single), (HomeKind.jumpBackIn, true));
 
-    await tester.tap(find.text('Add section'));
-    await tester.pumpAndSettle();
+    await openAdd();
     await tester.ensureVisible(inDialog('Most played'));
     await tester.tap(inDialog('Most played'));
     await tester.pumpAndSettle();

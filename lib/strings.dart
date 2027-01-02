@@ -398,6 +398,8 @@ abstract final class HomeEditStrings {
   static const showWhole = 'Show it whole';
   static const text = 'Text';
   static const textAbout = 'A heading and a few lines you write';
+  static const textSample =
+      'Finish the two games I started, then pick a new one.';
   static const changeText = 'Change text';
   static const textHeading = 'Heading';
   static const textSize = 'Text size';
